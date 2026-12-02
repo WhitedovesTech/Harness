@@ -78,12 +78,6 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 if let Ok(mut l) = state.logs.lock() {
                     *l = logs;
                 }
-
-                if let Some(window) = app.get_webview_window("main") {
-                    if let Ok(parsed) = app_url.parse() {
-                        let _ = window.navigate(parsed);
-                    }
-                }
             }
             Err(message) => {
                 if let Ok(mut s) = state.status.lock() {

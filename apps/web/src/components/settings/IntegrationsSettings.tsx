@@ -1148,6 +1148,48 @@ function AgentBrowserAccessSetting() {
   );
 }
 
+function ObscuraBrowserPathSetting() {
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const value = settings.obscuraBinaryPath ?? "";
+
+  return (
+    <SettingsRow
+      id="browser-obscura-path"
+      serverScoped
+      settingKeys={["obscuraBinaryPath"]}
+      title={gt("Obscura headless browser")}
+      description={gt(
+        "Path to the Obscura Rust browser executable. Leave blank to auto-detect from Ocean tools or PATH.",
+      )}
+      resetAction={
+        value !== DEFAULT_SERVER_SETTINGS.obscuraBinaryPath ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset Obscura browser path to default")}
+            onClick={() =>
+              updateSettings({ obscuraBinaryPath: DEFAULT_SERVER_SETTINGS.obscuraBinaryPath })
+            }
+          />
+        ) : null
+      }
+      control={
+        <DraftInput
+          nativeInput
+          size="sm"
+          className="w-full sm:w-72"
+          aria-label={gt("Obscura headless browser path")}
+          placeholder={gt("Auto-detect (~/.ocean/tools/obscura/obscura.exe)")}
+          autoCapitalize="none"
+          spellCheck={false}
+          value={value}
+          onCommit={(next) => updateSettings({ obscuraBinaryPath: next.trim() })}
+        />
+      }
+    />
+  );
+}
+
 function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1702,6 +1744,7 @@ export function BrowserSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="browser-agent-access" title={gt("Agent access")}>
         <AgentBrowserAccessSetting />
+        <ObscuraBrowserPathSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt("Browsing")}>
         <SettingsUnavailableGroup message={desktopOnlyMessage}>

@@ -157,6 +157,27 @@ impl ManagedServer {
             }
         }
 
+        if let Some(home_dir) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+            let home_path = PathBuf::from(home_dir);
+            let mut extra_dirs = Vec::new();
+            let gemini_bin = home_path.join(".gemini").join("bin");
+            if gemini_bin.is_dir() {
+                extra_dirs.push(gemini_bin);
+            }
+            let obscura_bin = home_path.join(".ocean").join("tools").join("obscura");
+            if obscura_bin.is_dir() {
+                extra_dirs.push(obscura_bin);
+            }
+            if !extra_dirs.is_empty() {
+                let current_path = std::env::var_os("PATH").unwrap_or_default();
+                let mut paths: Vec<PathBuf> = extra_dirs;
+                paths.extend(std::env::split_paths(&current_path));
+                if let Ok(joined) = std::env::join_paths(paths) {
+                    cmd.env("PATH", joined);
+                }
+            }
+        }
+
         cmd.env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -203,7 +224,7 @@ impl ManagedServer {
         let mut discovered_url: Option<String> = None;
 
         while Instant::now() < deadline {
-            if let Ok(url) = rx.recv_timeout(Duration::from_millis(150)) {
+            if let Ok(url) = rx.recv_timeout(Duration::from_millis(25)) {
                 discovered_url = Some(url);
                 break;
             }

@@ -631,6 +631,14 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       const resolved = yield* commandPath(command, { ...processEnvironment, PATH: entry });
       if (resolved !== null) candidates.push(resolved);
     }
+    if (command === "agy") {
+      const home = yield* HostProcess.HomeDirectory;
+      const geminiBin = path.join(home, ".gemini", "bin");
+      const resolved = yield* commandPath(command, { ...processEnvironment, PATH: geminiBin });
+      if (resolved !== null && !candidates.includes(resolved)) {
+        candidates.push(resolved);
+      }
+    }
     return candidates;
   });
 

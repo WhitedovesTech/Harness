@@ -8,9 +8,7 @@
       :root {
         color-scheme: dark;
         --bg: #06162c;
-        --bg-2: #0b345c;
         --fg: #f0f9ff;
-        --muted: #7dd3fc;
         --border: rgba(125, 211, 252, 0.22);
         --error: #fda4af;
       }
@@ -20,57 +18,92 @@
       html,
       body {
         margin: 0;
+        width: 100%;
         height: 100%;
+        overflow: hidden;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        background: radial-gradient(circle at 50% 35%, var(--bg-2), var(--bg) 70%);
+        background: var(--bg);
         color: var(--fg);
         display: grid;
         place-items: center;
         user-select: none;
       }
-      .shell {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 16px;
-        max-width: 520px;
-        padding: 32px;
-        text-align: center;
+      .stage {
+        position: relative;
+        display: grid;
+        place-items: center;
+        transition:
+          opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .stage.exiting {
+        opacity: 0;
+        transform: scale(1.03);
+      }
+      .glow {
+        position: absolute;
+        width: 180px;
+        height: 180px;
+        border-radius: 999px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(6, 22, 44, 0) 70%);
+        opacity: 0;
+        transform: scale(0.75);
+        animation: glowIn 1150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        pointer-events: none;
       }
       .mark {
-        width: 56px;
-        height: 56px;
+        position: relative;
+        width: 88px;
+        height: 88px;
         color: #38bdf8;
-        animation: float 2.8s ease-in-out infinite;
       }
-      @keyframes float {
-        0%,
+      .ribbon {
+        opacity: 0;
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform, opacity;
+      }
+      .r1 {
+        animation: ribbonIn 820ms cubic-bezier(0.22, 1, 0.36, 1) 0ms forwards;
+      }
+      .r2 {
+        animation: ribbonIn 820ms cubic-bezier(0.22, 1, 0.36, 1) 130ms forwards;
+      }
+      .r3 {
+        animation: ribbonIn 820ms cubic-bezier(0.22, 1, 0.36, 1) 260ms forwards;
+      }
+      @keyframes ribbonIn {
+        0% {
+          opacity: 0;
+          transform: translateY(10px) scale(0.86);
+        }
         100% {
-          transform: translateY(0px);
-        }
-        50% {
-          transform: translateY(-4px);
+          opacity: 1;
+          transform: translateY(0px) scale(1);
         }
       }
-      .title {
-        font-size: 20px;
-        font-weight: 600;
-        letter-spacing: -0.02em;
-        margin: 0;
-      }
-      .status {
-        font-size: 13px;
-        color: var(--muted);
-        margin: 0;
+      @keyframes glowIn {
+        0% {
+          opacity: 0;
+          transform: scale(0.72);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(1.04);
+        }
+        100% {
+          opacity: 0.78;
+          transform: scale(1);
+        }
       }
       .error-box {
         display: none;
-        width: 100%;
-        margin-top: 8px;
+        width: min(460px, 88vw);
+        margin-top: 20px;
         padding: 14px;
         border-radius: 12px;
         border: 1px solid var(--border);
-        background: rgba(6, 22, 44, 0.72);
+        background: rgba(11, 52, 92, 0.48);
         text-align: left;
       }
       .error-box.visible {
@@ -110,15 +143,25 @@
     </style>
   </head>
   <body>
-    <main class="shell">
-      <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-        <path d="M19 30 A13 13 0 0 1 45 30 Z" fill="currentColor" fill-opacity="0.35" />
-        <path d="M10 33 Q21 27 32 33 T54 33 L54 38 Q43 32 32 38 T10 38 Z" fill="currentColor" />
-        <path d="M10 41 Q21 36 32 41 T54 41 L54 46 Q43 41 32 46 T10 46 Z" fill="currentColor" fill-opacity="0.82" />
-        <path d="M10 49 Q21 44 32 49 T54 49 L54 54 Q43 49 32 54 T10 54 Z" fill="currentColor" fill-opacity="0.62" />
+    <main id="stage" class="stage">
+      <div class="glow" aria-hidden="true"></div>
+      <svg class="mark" viewBox="0 0 64 64" fill="none" aria-label="Ocean">
+        <path
+          class="ribbon r1"
+          d="M23.5 11.5 C34.5 7.5 47.5 13.5 51.5 25.5 C54.5 34.5 51.5 44.5 43.5 50.8 C48.2 43.5 49.5 34.2 46.8 26.2 C43.2 16.5 33.2 12.6 24.8 16.2 C23.4 16.8 22.0 16.4 21.3 15.2 C20.6 13.8 21.5 12.2 23.5 11.5 Z"
+          fill="#E0F2FE"
+        />
+        <path
+          class="ribbon r2"
+          d="M22.0 21.0 C31.2 16.2 42.6 20.6 45.6 30.8 C48.6 41.2 42.2 52.8 30.5 55.6 C22.0 57.6 13.8 54.4 8.8 48.2 C16.0 51.4 24.4 51.2 31.2 46.8 C38.2 42.2 41.2 33.6 37.8 27.6 C34.8 22.4 28.4 22.8 24.4 25.4 C21.2 27.4 17.6 26.2 17.4 23.2 C17.2 21.8 19.2 22.4 22.0 21.0 Z"
+          fill="#38BDF8"
+        />
+        <path
+          class="ribbon r3"
+          d="M27.8 29.8 C33.0 29.4 37.6 33.4 37.8 39.2 C38.0 44.6 34.2 49.4 28.6 51.4 C32.6 47.6 34.4 42.8 33.4 38.4 C32.5 34.8 29.8 32.8 27.2 32.8 C25.8 32.8 25.4 30.0 27.8 29.8 Z"
+          fill="#0284C7"
+        />
       </svg>
-      <h1 class="title">Ocean</h1>
-      <p id="status" class="status">Starting Ocean server…</p>
       <section id="error-box" class="error-box" aria-live="polite">
         <p id="error-title" class="error-title">Could not start Ocean server</p>
         <pre id="error-logs" class="error-logs"></pre>
@@ -126,46 +169,64 @@
       </section>
     </main>
     <script>
-      const statusEl = document.getElementById("status");
+      const MIN_SPLASH_MS = 1150;
+      const startedAt = performance.now();
+      const stage = document.getElementById("stage");
       const errorBox = document.getElementById("error-box");
       const errorTitle = document.getElementById("error-title");
       const errorLogs = document.getElementById("error-logs");
       const retryBtn = document.getElementById("retry-btn");
+      let prewarmed = false;
+      let navigating = false;
 
       function showError(message, logs) {
-        statusEl.textContent = "Startup interrupted";
         errorTitle.textContent = message || "Could not start Ocean server";
         errorLogs.textContent = Array.isArray(logs) ? logs.join("\n") : String(logs || "");
         errorBox.classList.add("visible");
       }
 
+      function enterApp(targetUrl) {
+        if (navigating) return;
+        navigating = true;
+        if (!prewarmed) {
+          prewarmed = true;
+          try {
+            fetch(new URL("/favicon.ico", targetUrl).href).catch(() => {});
+          } catch {}
+        }
+        const remaining = Math.max(0, MIN_SPLASH_MS - (performance.now() - startedAt));
+        setTimeout(() => {
+          stage.classList.add("exiting");
+          setTimeout(() => {
+            window.location.replace(targetUrl);
+          }, 160);
+        }, remaining);
+      }
+
       async function pollStartupState() {
         const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-        if (!invoke) return;
+        if (!invoke || navigating) return;
         try {
           const state = await invoke("get_startup_state");
-          if (state && state.status) {
-            statusEl.textContent = state.status;
-          }
           if (state && state.error) {
             showError(state.error, state.logs || []);
             return;
           }
           if (state && state.url) {
-            window.location.replace(state.url);
+            enterApp(state.url);
             return;
           }
         } catch {
           // Ignore transient IPC errors during initial window attach
         }
-        setTimeout(pollStartupState, 250);
+        setTimeout(pollStartupState, 30);
       }
 
       retryBtn.addEventListener("click", async () => {
         const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
         if (!invoke) return;
+        navigating = false;
         errorBox.classList.remove("visible");
-        statusEl.textContent = "Retrying Ocean server…";
         try {
           await invoke("retry_start_server");
         } catch (err) {
@@ -178,4 +239,3 @@
     </script>
   </body>
 </html>
-
