@@ -115,13 +115,26 @@ function InstanceRows({
   return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
 }
 
+function formatContextPercentage(pct: number): string {
+  if (pct > 0 && pct < 1) {
+    return "<1";
+  }
+  if (pct >= 90 && pct < 100) {
+    return pct.toFixed(1);
+  }
+  return String(Math.round(pct));
+}
+
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
 export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
+  const rawUsedPct =
+    maxTokens !== null
+      ? usage.usedPercentage !== null
+        ? Math.max(0, Math.min(100, usage.usedPercentage))
+        : Math.max(0, Math.min(100, (usage.usedTokens / maxTokens) * 100))
       : null;
+  const usedLabel = rawUsedPct !== null ? formatContextPercentage(rawUsedPct) : null;
   const threshold = usage.autoCompactThreshold ?? null;
   const tick =
     maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
@@ -132,6 +145,18 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const locale = useLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens);
   const tokensLeft = maxTokens !== null ? Math.max(0, maxTokens - usage.usedTokens) : null;
+  const tokensBeforeCompact =
+    threshold !== null && threshold > 0 ? Math.max(0, threshold - usage.usedTokens) : null;
+  const liveInputTokens = usage.lastInputTokens ?? usage.inputTokens ?? null;
+  const liveCachedTokens = usage.lastCachedInputTokens ?? usage.cachedInputTokens ?? null;
+  const liveOutputTokens = usage.lastOutputTokens ?? usage.outputTokens ?? null;
+  const liveReasoningTokens = usage.lastReasoningOutputTokens ?? usage.reasoningOutputTokens ?? null;
+  const cacheHitPercent =
+    liveInputTokens !== null &&
+    liveCachedTokens !== null &&
+    liveInputTokens + liveCachedTokens > 0
+      ? Math.round((liveCachedTokens / (liveInputTokens + liveCachedTokens)) * 100)
+      : null;
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -141,8 +166,16 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
           label={gt("Context", { $context: "context window row label" })}
-          fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+          fill={rawUsedPct}
+          tone={
+            rawUsedPct === null
+              ? null
+              : rawUsedPct >= 90
+                ? "error"
+                : rawUsedPct >= 80
+                  ? "warning"
+                  : null
+          }
           tick={tick}
           muted
           value={
@@ -151,15 +184,15 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
               : usedTokens
           }
           ariaValue={
-            used !== null
-              ? gt("{used}% used", { used })
+            usedLabel !== null
+              ? gt("{used}% used", { used: usedLabel })
               : gt("{usedTokens} tokens used", { usedTokens })
           }
           tooltip={
             <>
               <span className="text-foreground">
-                {used !== null
-                  ? gt("Context: {used}% used", { used })
+                {usedLabel !== null
+                  ? gt("Context: {used}% used", { used: usedLabel })
                   : gt("Context: {usedTokens} tokens used", { usedTokens })}
               </span>
               {maxTokens !== null ? (
@@ -174,6 +207,34 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
                 <span className="text-muted-foreground">
                   {gt("{left} tokens left", {
                     left: formatContextWindowTokens(tokensLeft),
+                  })}
+                </span>
+              ) : null}
+              {tokensBeforeCompact !== null ? (
+                <span className="text-muted-foreground">
+                  {gt("{tokens} before compact", {
+                    tokens: formatContextWindowTokens(tokensBeforeCompact),
+                  })}
+                </span>
+              ) : null}
+              {cacheHitPercent !== null && cacheHitPercent > 0 ? (
+                <span className="text-muted-foreground">
+                  {gt("Cache hit: {percent}%", { percent: cacheHitPercent })}
+                </span>
+              ) : null}
+              {liveInputTokens !== null || liveOutputTokens !== null ? (
+                <span className="text-muted-foreground">
+                  {gt("In {input} · Cached {cached} · Out {output}", {
+                    input: formatContextWindowTokens(liveInputTokens ?? 0),
+                    cached: formatContextWindowTokens(liveCachedTokens ?? 0),
+                    output: formatContextWindowTokens(liveOutputTokens ?? 0),
+                  })}
+                </span>
+              ) : null}
+              {liveReasoningTokens !== null && liveReasoningTokens > 0 ? (
+                <span className="text-muted-foreground">
+                  {gt("Reasoning: {tokens} tokens", {
+                    tokens: formatContextWindowTokens(liveReasoningTokens),
                   })}
                 </span>
               ) : null}
@@ -347,19 +408,21 @@ function UsageRow({
         {fill !== null ? (
           <span className="relative h-1.5 rounded-full bg-muted-foreground/20">
             {fill > 0 ? (
-              <span
-                className={cn(
-                  "absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
-                )}
-                style={{ width: `max(${fill}%, 6px)` }}
-              />
+              <span className="absolute inset-0 overflow-hidden rounded-full">
+                <span
+                  className={cn(
+                    "block h-full w-full origin-left rounded-full transition-transform duration-300 ease-out will-change-transform",
+                    tone === "error"
+                      ? "bg-error"
+                      : tone === "warning"
+                        ? "bg-warning"
+                        : muted
+                          ? "bg-muted-foreground"
+                          : "bg-foreground/80",
+                  )}
+                  style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, fill / 100))})` }}
+                />
+              </span>
             ) : null}
             {tick !== null ? (
               <span

@@ -414,8 +414,11 @@ function SegmentTriggers({
           <div className="absolute inset-0" style={paceMark?.gap}>
             <div
               aria-hidden
-              className="absolute inset-y-0 left-0 rounded-md opacity-35"
-              style={{ width: `${remaining}%`, backgroundColor: color }}
+              className="absolute inset-0 origin-left rounded-md opacity-35 transition-transform duration-300 ease-out will-change-transform"
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(1, remaining / 100))})`,
+                backgroundColor: color,
+              }}
             />
             {remaining < 100 && reset && refillPercent > 0 ? (
               <div
@@ -773,10 +776,10 @@ export function UsageLimitsPooled({
                         {remaining > 0 ? (
                           <div
                             className={cn(
-                              "h-full rounded-full transition-[width] duration-300 ease-out",
+                              "h-full w-full origin-left rounded-full transition-transform duration-300 ease-out will-change-transform",
                               barFillClass,
                             )}
-                            style={{ width: `${remaining}%` }}
+                            style={{ transform: `scaleX(${Math.max(0, Math.min(1, remaining / 100))})` }}
                           />
                         ) : null}
                       </div>

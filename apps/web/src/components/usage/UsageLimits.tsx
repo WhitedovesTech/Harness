@@ -196,10 +196,15 @@ function WindowBar({
       <div className="absolute inset-0" style={paceMark?.gap}>
         <div className="absolute inset-x-0 inset-y-1.5 rounded-full bg-muted/80" />
         {remaining > 0 ? (
-          <div
-            className="absolute inset-y-1.5 left-0 rounded-full transition-[width] duration-300 ease-out"
-            style={{ width: `${remaining}%`, backgroundColor: color }}
-          />
+          <div className="absolute inset-x-0 inset-y-1.5 overflow-hidden rounded-full">
+            <div
+              className="h-full w-full origin-left rounded-full transition-transform duration-300 ease-out will-change-transform"
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(1, remaining / 100))})`,
+                backgroundColor: color,
+              }}
+            />
+          </div>
         ) : null}
       </div>
       {paceMark ? (
