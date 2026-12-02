@@ -1,0 +1,25 @@
+{
+  "name": "@ocean/source-control-definitions",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./registry": {
+      "types": "./src/registry.ts",
+      "import": "./src/registry.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@ocean/source-control-azure-devops": "workspace:*",
+    "@ocean/source-control-bitbucket": "workspace:*",
+    "@ocean/source-control-core": "workspace:*",
+    "@ocean/source-control-cursor-origin": "workspace:*",
+    "@ocean/source-control-forgejo": "workspace:*",
+    "@ocean/source-control-gitcafe": "workspace:*",
+    "@ocean/source-control-github": "workspace:*",
+    "@ocean/source-control-gitlab": "workspace:*",
+    "@ocean/source-control-tanstack-source": "workspace:*"
+  }
+}

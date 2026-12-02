@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "ARK85ZXQ4Z.com.ocean.app",
+          "ARK85ZXQ4Z.com.ocean.app.preview",
+          "ARK85ZXQ4Z.com.ocean.app.dev"
+        ],
+        "components": [{ "/": "/threads/*" }]
+      }
+    ]
+  }
+}
