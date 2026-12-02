@@ -153,8 +153,12 @@ export function ProviderAuthenticationSection({
       return;
     }
     const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
+    const isTauri = Boolean(
+      (window as Window & { readonly __OCEAN_TAURI__?: boolean }).__OCEAN_TAURI__,
+    );
     // Reserve tabs before awaiting consent; browsers block later opens.
-    const pending = requiresConsent && !window.desktopBridge ? window.open("", "_blank") : null;
+    const pending =
+      requiresConsent && !window.desktopBridge && !isTauri ? window.open("", "_blank") : null;
     if (pending) pending.opener = null;
     try {
       if (requiresConsent && !(await send({ type: "browser", action: "accept" }))) {

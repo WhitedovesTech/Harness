@@ -96,6 +96,18 @@ fn retry_start_server(app: AppHandle, state: tauri::State<'_, Arc<AppState>>) {
     spawn_server_async(app, Arc::clone(state.inner()));
 }
 
+#[tauri::command]
+fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    let parsed = url::Url::parse(url.trim()).map_err(|err| format!("Invalid URL: {err}"))?;
+    match parsed.scheme() {
+        "http" | "https" => app
+            .opener()
+            .open_url(parsed.as_str(), None::<&str>)
+            .map_err(|err| format!("Failed to open browser: {err}")),
+        other => Err(format!("Unsupported URL scheme: {other}")),
+    }
+}
+
 fn focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -168,7 +180,11 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(state)
-        .invoke_handler(tauri::generate_handler![get_startup_state, retry_start_server])
+        .invoke_handler(tauri::generate_handler![
+            get_startup_state,
+            retry_start_server,
+            open_external_url
+        ])
         .setup(move |app| {
             let app_handle = app.handle().clone();
             let window_config = app
@@ -181,7 +197,10 @@ pub fn run() {
 
             let nav_state = Arc::clone(&state_for_setup);
             let nav_app = app_handle.clone();
+            let new_win_state = Arc::clone(&state_for_setup);
+            let new_win_app = app_handle.clone();
             WebviewWindowBuilder::from_config(&app_handle, &window_config)?
+                .initialization_script("window.__OCEAN_TAURI__ = true;")
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
                     if is_local_app_url(url, port) {
@@ -190,6 +209,15 @@ pub fn run() {
                         let _ = nav_app.opener().open_url(url.as_str(), None::<&str>);
                         false
                     }
+                })
+                .on_new_window(move |url, _features| {
+                    let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+                    if (url.scheme() == "http" || url.scheme() == "https")
+                        && !is_local_app_url(&url, port)
+                    {
+                        let _ = new_win_app.opener().open_url(url.as_str(), None::<&str>);
+                    }
+                    tauri::webview::NewWindowResponse::Deny
                 })
                 .build()?;
 

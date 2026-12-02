@@ -14,6 +14,13 @@ import { m } from "./i18n/messages";
 
 let cachedApi: LocalApi | undefined;
 
+type TauriWindow = Window & {
+  readonly __OCEAN_TAURI__?: boolean;
+  readonly __TAURI_INTERNALS__?: {
+    readonly invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+  };
+};
+
 export function createLocalApi(): LocalApi {
   return {
     dialogs: {
@@ -36,6 +43,16 @@ export function createLocalApi(): LocalApi {
         }
 
         if (!isWebUrl(url)) throw new Error(m(msg("Unable to open link.")));
+        const tauriWindow = window as TauriWindow;
+        if (tauriWindow.__OCEAN_TAURI__) {
+          const invoke = tauriWindow.__TAURI_INTERNALS__?.invoke;
+          if (invoke) {
+            await invoke("open_external_url", { url });
+            return;
+          }
+          window.location.assign(url);
+          return;
+        }
         window.open(url, "_blank", "noopener,noreferrer");
       },
       openSystemSettings: async (pane) => {
