@@ -52,7 +52,12 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
     yield* service.setKey(provider === "openai" ? "xai" : "openai", Redacted.make("other"));
     expect((yield* Effect.flip(transcribe()))._tag).toBe("CloudSpeechError");
     yield* service.setKey(provider, Redacted.make("chosen"));
-    expect(yield* service.configured).toEqual({ openai: true, xai: true, openrouter: false });
+    expect(yield* service.configured).toEqual({
+      openai: true,
+      xai: true,
+      gemini: false,
+      openrouter: false,
+    });
     yield* Effect.flip(transcribe(new Uint8Array(3)));
     expect(upstream).not.toHaveBeenCalled();
     expect(yield* transcribe()).toBe("hello");
@@ -203,5 +208,268 @@ it.effect("removing a key while a catalog read is pending prevents the upload", 
     const exit = yield* Fiber.await(job);
     expect(uploads).toEqual([]);
     expect(exit._tag).toBe("Failure");
+  }),
+);
+
+class MockGeminiWebSocket implements CloudSpeech.GeminiLiveWebSocketLike {
+  readyState = 0;
+  readonly url: string;
+  private readonly onSend?:
+    | ((socket: MockGeminiWebSocket, payload: Record<string, unknown>) => void)
+    | undefined;
+  readonly sent: Array<Record<string, unknown>> = [];
+  private readonly listeners = new Map<string, Array<(event: any) => void>>();
+
+  constructor(
+    url: string,
+    onSend?: (
+      socket: MockGeminiWebSocket,
+      payload: Record<string, unknown>,
+    ) => void,
+  ) {
+    this.url = url;
+    this.onSend = onSend;
+    queueMicrotask(() => {
+      this.readyState = 1;
+      this.emit("open", {});
+    });
+  }
+
+  addEventListener(type: string, listener: (event: any) => void) {
+    const existing = this.listeners.get(type) ?? [];
+    existing.push(listener);
+    this.listeners.set(type, existing);
+  }
+
+  send(data: string) {
+    const payload = JSON.parse(data) as Record<string, unknown>;
+    this.sent.push(payload);
+    this.onSend?.(this, payload);
+  }
+
+  close(code = 1000, reason = "") {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.emit("close", { code, reason });
+  }
+
+  emit(type: string, event: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
+
+  emitJson(payload: Record<string, unknown>) {
+    this.emit("message", { data: JSON.stringify(payload) });
+  }
+}
+
+it.effect(
+  "streams PCM16 over WebSocket to Gemini 3.5 Transcribe Live in SMART and VERBATIM modes",
+  () =>
+    Effect.gen(function* () {
+      const sockets: MockGeminiWebSocket[] = [];
+      const service = yield* CloudSpeech.CloudSpeech.pipe(
+        Effect.provide(
+          CloudSpeech.layer.pipe(
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+          ),
+        ),
+      );
+      yield* service.setKey("gemini", Redacted.make("gem-key-123"));
+      expect((yield* service.configured).gemini).toBe(true);
+
+      const smartFactory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
+        const socket = new MockGeminiWebSocket(url, (ws, payload) => {
+          if ("setup" in payload) {
+            ws.emitJson({ setupComplete: {} });
+            return;
+          }
+          const rt = payload.realtimeInput as { audioStreamEnd?: boolean } | undefined;
+          if (rt?.audioStreamEnd) {
+            ws.emitJson({
+              serverContent: { interimInputTranscription: { text: "ocean" } },
+            });
+            ws.emitJson({
+              serverContent: { inputTranscription: { text: "Hello ocean" } },
+            });
+            ws.emitJson({
+              serverContent: { inputTranscription: { text: "Hello ocean world", finished: true } },
+            });
+          }
+        });
+        sockets.push(socket);
+        return socket;
+      });
+
+      const smartResult = yield* service
+        .transcribe(
+          "gemini",
+          new Uint8Array(new Float32Array([0, 0.5]).buffer),
+          {
+            ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+            speechLanguage: "en",
+            speechCustomWords: [{ term: "Ocean", aliases: ["ocean"] }],
+            speechHints: ["Server"],
+          },
+        )
+        .pipe(Effect.provide(smartFactory));
+
+      expect(smartResult).toBe("Hello Ocean world");
+      expect(sockets[0]!.url).toBe(
+        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=gem-key-123",
+      );
+      expect(sockets[0]!.sent[0]).toEqual({
+        setup: {
+          model: "models/gemini-3.5-transcribe-live",
+          generationConfig: { responseModalities: ["TEXT"] },
+          inputAudioTranscription: {
+            mode: "SMART",
+            languageCodes: ["en"],
+            customVocabulary: ["Server", "Ocean"],
+          },
+        },
+      });
+      const audioMsg = sockets[0]!.sent[1] as {
+        realtimeInput: { audio: { mimeType: string; data: string } };
+      };
+      expect(audioMsg.realtimeInput.audio.mimeType).toBe("audio/pcm;rate=16000");
+      expect(Buffer.from(audioMsg.realtimeInput.audio.data, "base64").readInt16LE(2)).toBe(16384);
+      expect(sockets[0]!.sent[2]).toEqual({ realtimeInput: { audioStreamEnd: true } });
+
+      // VERBATIM mode appends segments when filler removal is off.
+      const verbatimFactory = Layer.succeed(
+        CloudSpeech.GeminiLiveWebSocketFactory,
+        (url: string) => {
+          const socket = new MockGeminiWebSocket(url, (ws, payload) => {
+            if ("setup" in payload) {
+              ws.emitJson({ setupComplete: {} });
+              return;
+            }
+            const rt = payload.realtimeInput as { audioStreamEnd?: boolean } | undefined;
+            if (rt?.audioStreamEnd) {
+              ws.emitJson({
+                serverContent: { inputTranscription: { text: "Hello " } },
+              });
+              ws.emitJson({
+                serverContent: { inputTranscription: { text: "um world" }, turnComplete: true },
+              });
+            }
+          });
+          sockets.push(socket);
+          return socket;
+        },
+      );
+
+      const verbatimResult = yield* service
+        .transcribe("gemini", new Uint8Array(new Float32Array([0, 0.5]).buffer), {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechRemoveFillerWords: false,
+        })
+        .pipe(Effect.provide(verbatimFactory));
+      expect(verbatimResult).toBe("Hello um world");
+      expect(sockets[1]!.sent[0]).toEqual({
+        setup: {
+          model: "models/gemini-3.5-transcribe-live",
+          generationConfig: { responseModalities: ["TEXT"] },
+          inputAudioTranscription: { mode: "VERBATIM" },
+        },
+      });
+    }),
+);
+
+it.effect("retries Gemini setup with minimal config on 1007 and maps auth/rate-limit closes", () =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+        ),
+      ),
+    );
+    yield* service.setKey("gemini", Redacted.make("gem-key"));
+
+    let attempt = 0;
+    const retrySockets: MockGeminiWebSocket[] = [];
+    const retryFactory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
+      attempt++;
+      const socket = new MockGeminiWebSocket(url, (ws, payload) => {
+        if ("setup" in payload) {
+          if (attempt === 1) {
+            ws.close(1007, "Unsupported field");
+          } else {
+            ws.emitJson({ setupComplete: {} });
+          }
+          return;
+        }
+        const rt = payload.realtimeInput as { audioStreamEnd?: boolean } | undefined;
+        if (rt?.audioStreamEnd) {
+          ws.emitJson({
+            serverContent: { inputTranscription: { text: "retried ok" }, turnComplete: true },
+          });
+        }
+      });
+      retrySockets.push(socket);
+      return socket;
+    });
+
+    const text = yield* service
+      .transcribe(
+        "gemini",
+        new Uint8Array(new Float32Array([0, 0.5]).buffer),
+        DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      )
+      .pipe(Effect.provide(retryFactory));
+    expect(text).toBe("retried ok");
+    expect(retrySockets).toHaveLength(2);
+    expect(retrySockets[1]!.sent[0]).toEqual({
+      setup: {
+        model: "models/gemini-3.5-transcribe-live",
+        generationConfig: { responseModalities: ["TEXT"] },
+        inputAudioTranscription: {},
+      },
+    });
+
+    const badKeyFactory = Layer.succeed(
+      CloudSpeech.GeminiLiveWebSocketFactory,
+      (url: string) =>
+        new MockGeminiWebSocket(url, (ws) => {
+          ws.close(1008, "API key not valid");
+        }),
+    );
+    expect(
+      yield* Effect.flip(
+        service
+          .transcribe(
+            "gemini",
+            new Uint8Array(new Float32Array([0, 0.5]).buffer),
+            DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          )
+          .pipe(Effect.provide(badKeyFactory)),
+      ),
+    ).toMatchObject({ provider: "gemini", reason: "rejected-key" });
+
+    const rateLimitFactory = Layer.succeed(
+      CloudSpeech.GeminiLiveWebSocketFactory,
+      (url: string) =>
+        new MockGeminiWebSocket(url, (ws) => {
+          ws.close(1011, "RESOURCE_EXHAUSTED: quota exceeded");
+        }),
+    );
+    expect(
+      yield* Effect.flip(
+        service
+          .transcribe(
+            "gemini",
+            new Uint8Array(new Float32Array([0, 0.5]).buffer),
+            DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          )
+          .pipe(Effect.provide(rateLimitFactory)),
+      ),
+    ).toMatchObject({ provider: "gemini", reason: "rate-limit" });
   }),
 );

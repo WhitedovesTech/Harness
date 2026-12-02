@@ -11,7 +11,7 @@ import { resolveOfficialAcpRegistryIconUrl } from "@ocean/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import { cn } from "../lib/cn";
-import { getProviderClient, openRouterIcon } from "@ocean/client-runtime/provider-clients";
+import { geminiIcon, getProviderClient, openRouterIcon } from "@ocean/client-runtime/provider-clients";
 
 type ProviderIconProps = {
   readonly provider: string | null | undefined;
@@ -100,7 +100,11 @@ export function ProviderIcon(props: ProviderIconProps) {
   }
 
   const packageIcon =
-    props.provider === "openrouter" ? openRouterIcon : getProviderClient(props.provider)?.icon;
+    props.provider === "openrouter"
+      ? openRouterIcon
+      : props.provider === "gemini"
+        ? geminiIcon
+        : getProviderClient(props.provider)?.icon;
   if (packageIcon) {
     const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
       isDarkMode ? fill.dark : fill.light;

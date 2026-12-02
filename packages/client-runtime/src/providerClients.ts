@@ -27,6 +27,16 @@ export const openRouterIcon: ProviderIcon = {
   ],
 };
 
+export const geminiIcon: ProviderIcon = {
+  viewBox: "0 0 24 24",
+  fill: { light: "#4285F4", dark: "#8AB4F8" },
+  paths: [
+    {
+      d: "M12 1C12 7.075 16.925 12 23 12C16.925 12 12 16.925 12 23C12 16.925 7.075 12 1 12C7.075 12 12 7.075 12 1Z",
+    },
+  ],
+};
+
 export const providerClients = makeProviderClientRegistry([
   {
     driverKind: ProviderDriverKind.make("codex"),
