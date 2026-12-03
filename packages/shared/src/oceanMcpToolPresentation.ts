@@ -1,11 +1,11 @@
-export type T3McpToolLogo = "ocean";
+export type OceanMcpToolLogo = "ocean";
 
-export interface T3McpToolPresentation {
+export interface OceanMcpToolPresentation {
   readonly displayName: string;
-  readonly logo: T3McpToolLogo;
+  readonly logo: OceanMcpToolLogo;
 }
 
-export type T3McpToolSummaryAction =
+export type OceanMcpToolSummaryAction =
   | "capabilities"
   | "delegate"
   | "task-status"
@@ -90,34 +90,30 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user";
 
-export interface T3McpToolDefinition {
+export interface OceanMcpToolDefinition {
   readonly displayName: string;
   readonly labels: readonly [action: string, running: string, completed: string, detail: string];
   readonly icon: "ocean" | "browser" | "device" | "pull-request";
-  readonly summaryAction: T3McpToolSummaryAction;
+  readonly summaryAction: OceanMcpToolSummaryAction;
 }
 
 function tool(
-  labels: T3McpToolDefinition["labels"],
-  summaryAction: T3McpToolSummaryAction,
-  icon: T3McpToolDefinition["icon"] = "ocean",
+  labels: OceanMcpToolDefinition["labels"],
+  summaryAction: OceanMcpToolSummaryAction,
+  icon: OceanMcpToolDefinition["icon"] = "ocean",
   displayName = `${labels[0]} ${labels[3]}`,
-): T3McpToolDefinition {
+): OceanMcpToolDefinition {
   return { displayName, labels, icon, summaryAction };
 }
 
 // Codex registers "ocean-direct" for Ocean tools kept out of Code Mode.
-const T3_MCP_SERVER_ALIASES = new Set([
+const OCEAN_MCP_SERVER_ALIASES = new Set([
   "ocean",
   "ocean-direct",
   "ocean_direct",
-  "t3-code",
-  "t3_code",
-  "t3-code-direct",
-  "t3_code_direct",
 ]);
 
-const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -445,9 +441,9 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
 };
 
-export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));
+export const OCEAN_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(OCEAN_MCP_TOOLS));
 
-function normalizeT3McpToolLabel(value: string): string {
+function normalizeOceanMcpToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
 }
 
@@ -457,67 +453,53 @@ const toolNameCache = new Map<string, string | null>();
 const TOOL_NAME_CACHE_LIMIT = 10_000;
 const TOOL_NAME_CACHE_MAX_KEY_LENGTH = 256;
 
-function resolveT3McpToolName(value: string): string | null {
-  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseT3McpToolName(value);
+function resolveOceanMcpToolName(value: string): string | null {
+  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseOceanMcpToolName(value);
   const cached = toolNameCache.get(value);
   if (cached !== undefined) return cached;
-  const name = parseT3McpToolName(value);
+  const name = parseOceanMcpToolName(value);
   if (toolNameCache.size >= TOOL_NAME_CACHE_LIMIT) toolNameCache.clear();
   toolNameCache.set(value, name);
   return name;
 }
 
-function normalizeLegacyToolName(tool: string): string {
-  if (Object.hasOwn(T3_MCP_TOOLS, tool)) return tool;
-  if (tool.startsWith("t3_")) {
-    const migrated = `ocean_${tool.slice(3)}`;
-    if (Object.hasOwn(T3_MCP_TOOLS, migrated)) return migrated;
-  }
-  return tool;
-}
-
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
-function parseT3McpToolName(value: string): string | null {
-  const label = normalizeT3McpToolLabel(value);
+function parseOceanMcpToolName(value: string): string | null {
+  const label = normalizeOceanMcpToolLabel(value);
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;
     return server !== undefined &&
       tool !== undefined &&
-      T3_MCP_SERVER_ALIASES.has(server.toLowerCase())
-      ? normalizeLegacyToolName(tool)
+      OCEAN_MCP_SERVER_ALIASES.has(server.toLowerCase())
+      ? tool
       : null;
   }
 
-  const namespaceMatch =
-    /^(?<server>ocean[-_]direct|t3[-_]code[-_]direct|t3-code|t3_code|ocean)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
-      label,
-    );
-  if (namespaceMatch?.groups) {
-    const tool = namespaceMatch.groups.tool;
-    return tool !== undefined ? normalizeLegacyToolName(tool) : null;
-  }
-
-  const directCandidate = normalizeLegacyToolName(label);
-  if (Object.hasOwn(T3_MCP_TOOLS, directCandidate)) return directCandidate;
-
-  const prefixed = /^(?:mcp[-_]{1,2})?(?:ocean|t3[-_ ]?code)(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(
+  const namespaceMatch = /^(?<server>ocean[-_]direct|ocean)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
     label,
   );
-  const candidate = normalizeLegacyToolName(prefixed?.groups?.tool ?? label);
-  if (Object.hasOwn(T3_MCP_TOOLS, candidate)) return candidate;
+  if (namespaceMatch?.groups) {
+    return namespaceMatch.groups.tool ?? null;
+  }
+
+  if (Object.hasOwn(OCEAN_MCP_TOOLS, label)) return label;
+
+  const prefixed = /^(?:mcp[-_]{1,2})?ocean(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
+  const candidate = prefixed?.groups?.tool ?? label;
+  if (Object.hasOwn(OCEAN_MCP_TOOLS, candidate)) return candidate;
   // OpenCode 2 thread prefixes can contain underscores; choose the longest known tool-name suffix.
-  if (!/^(?:ocean|t3-code)-/i.test(label)) return null;
+  if (!/^ocean-/i.test(label)) return null;
   let longest: string | null = null;
-  for (const tool of Object.keys(T3_MCP_TOOLS)) {
+  for (const tool of Object.keys(OCEAN_MCP_TOOLS)) {
     if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
   }
   return longest;
 }
 
-export function resolveT3McpToolId(toolName: string | null | undefined): string | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
-  return name !== null && Object.hasOwn(T3_MCP_TOOLS, name) ? name : null;
+export function resolveOceanMcpToolId(toolName: string | null | undefined): string | null {
+  const name = toolName == null ? null : resolveOceanMcpToolName(toolName);
+  return name !== null && Object.hasOwn(OCEAN_MCP_TOOLS, name) ? name : null;
 }
 
 type SummaryInput = Readonly<Record<string, unknown>>;
@@ -537,22 +519,22 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
 };
 
 /** Pass the call's input so an action tool resolves to the labels and summary of its action. */
-export function resolveT3McpToolDefinition(
+export function resolveOceanMcpToolDefinition(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolDefinition | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
-  if (name === null || !Object.hasOwn(T3_MCP_TOOLS, name)) return null;
+): OceanMcpToolDefinition | null {
+  const name = toolName == null ? null : resolveOceanMcpToolName(toolName);
+  if (name === null || !Object.hasOwn(OCEAN_MCP_TOOLS, name)) return null;
   const action = asSummaryInput(input)?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;
-  return actionTool !== undefined && Object.hasOwn(T3_MCP_TOOLS, actionTool)
-    ? T3_MCP_TOOLS[actionTool]!
-    : T3_MCP_TOOLS[name]!;
+  return actionTool !== undefined && Object.hasOwn(OCEAN_MCP_TOOLS, actionTool)
+    ? OCEAN_MCP_TOOLS[actionTool]!
+    : OCEAN_MCP_TOOLS[name]!;
 }
 
 /** Tools whose summary depends on which fields a call sets. */
 const ACTION_SUMMARIES: Readonly<
-  Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
+  Record<string, (input: SummaryInput) => OceanMcpToolSummaryAction | undefined>
 > = {
   ocean_thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
@@ -560,21 +542,21 @@ const ACTION_SUMMARIES: Readonly<
     scheduledTaskId === undefined ? "schedule-create" : "schedule-update",
 };
 
-export function resolveT3McpSummaryAction(
+export function resolveOceanMcpSummaryAction(
   toolName: string | null | undefined,
   input: unknown,
-): T3McpToolSummaryAction | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+): OceanMcpToolSummaryAction | null {
+  const definition = resolveOceanMcpToolDefinition(toolName, input);
   if (definition === null) return null;
-  const summarize = ACTION_SUMMARIES[resolveT3McpToolName(toolName!) ?? ""];
+  const summarize = ACTION_SUMMARIES[resolveOceanMcpToolName(toolName!) ?? ""];
   const fields = asSummaryInput(input);
   return (fields && summarize?.(fields)) ?? definition.summaryAction;
 }
 
-export function resolveT3McpToolPresentation(
+export function resolveOceanMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolPresentation | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+): OceanMcpToolPresentation | null {
+  const definition = resolveOceanMcpToolDefinition(toolName, input);
   return definition === null ? null : { displayName: definition.displayName, logo: "ocean" };
 }

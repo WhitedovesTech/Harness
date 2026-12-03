@@ -15,7 +15,7 @@ import {
   readMcpAppReference,
   type McpAppReference,
 } from "./mcpApp.ts";
-import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+import { resolveOceanMcpToolId } from "./oceanMcpToolPresentation.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -251,7 +251,7 @@ export function htmlRenderFromToolItem(item: {
 }): HtmlRenderReference | undefined {
   if (
     item.toolName !== OPENCODE_CODE_MODE_TOOL_NAME &&
-    resolveT3McpToolId(item.toolName) !== HTML_RENDER_TOOL_NAME
+    resolveOceanMcpToolId(item.toolName) !== HTML_RENDER_TOOL_NAME
   ) {
     return undefined;
   }
@@ -266,7 +266,7 @@ export function sentMessageFromToolItem(item: {
 }): string | undefined {
   if (
     item.toolName !== OPENCODE_CODE_MODE_TOOL_NAME &&
-    resolveT3McpToolId(item.toolName) !== SEND_TO_USER_TOOL_NAME
+    resolveOceanMcpToolId(item.toolName) !== SEND_TO_USER_TOOL_NAME
   ) {
     return undefined;
   }
@@ -279,7 +279,7 @@ export function previewRecordingIdFromToolItem(item: {
   readonly toolName: string | null | undefined;
   readonly output?: unknown;
 }): string | undefined {
-  if (resolveT3McpToolId(item.toolName) !== "preview_recording_stop") return undefined;
+  if (resolveOceanMcpToolId(item.toolName) !== "preview_recording_stop") return undefined;
   const budget: ResultReadBudget = {
     remainingBytes: MAX_PARSED_BYTES,
     remainingNodes: MAX_ENVELOPE_NODES,
@@ -297,7 +297,7 @@ export function compactT3McpToolOutput(
   toolName: string | null | undefined,
   value: unknown,
 ): Record<string, unknown> | undefined {
-  const resolved = resolveT3McpToolId(toolName);
+  const resolved = resolveOceanMcpToolId(toolName);
   if (resolved === null) return undefined;
   const compact = compactDynamicToolOutput(value);
   if (resolved === "preview_recording_stop" && !compact?.isError) {

@@ -2,7 +2,7 @@ import { msg } from "gt-i18n";
 
 /**
  * Whole sentences for each T3 MCP tool row, keyed by the tool's labels from
- * `@ocean/shared/t3McpToolPresentation`. Resolve with `{ status }`, and for
+ * `@ocean/shared/oceanMcpToolPresentation`. Resolve with `{ status }`, and for
  * `changeRequest` also `{ changeRequest, number }`.
  */
 export interface T3ToolSentence {
@@ -242,50 +242,50 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Create\nCreating\nCreated\nT3 threads",
+    "Create\nCreating\nCreated\nOcean threads",
     {
       detail: msg(
-        "{status, select, inProgress {Creating T3 threads} completed {Created T3 threads} failed {Failed to create T3 threads} declined {Declined to create T3 threads} stopped {Stopped creating T3 threads} other {Creating T3 threads}}",
+        "{status, select, inProgress {Creating Ocean threads} completed {Created Ocean threads} failed {Failed to create Ocean threads} declined {Declined to create Ocean threads} stopped {Stopped creating Ocean threads} other {Creating Ocean threads}}",
       ),
     },
   ],
   [
-    "Start\nStarting\nStarted\na T3 thread",
+    "Start\nStarting\nStarted\nan Ocean thread",
     {
       detail: msg(
-        "{status, select, inProgress {Starting a T3 thread} completed {Started a T3 thread} failed {Failed to start a T3 thread} declined {Declined to start a T3 thread} stopped {Stopped starting a T3 thread} other {Starting a T3 thread}}",
+        "{status, select, inProgress {Starting an Ocean thread} completed {Started an Ocean thread} failed {Failed to start an Ocean thread} declined {Declined to start an Ocean thread} stopped {Stopped starting an Ocean thread} other {Starting an Ocean thread}}",
       ),
     },
   ],
   [
-    "List\nListing\nListed\nT3 threads",
+    "List\nListing\nListed\nOcean threads",
     {
       detail: msg(
-        "{status, select, inProgress {Listing T3 threads} completed {Listed T3 threads} failed {Failed to list T3 threads} declined {Declined to list T3 threads} stopped {Stopped listing T3 threads} other {Listing T3 threads}}",
+        "{status, select, inProgress {Listing Ocean threads} completed {Listed Ocean threads} failed {Failed to list Ocean threads} declined {Declined to list Ocean threads} stopped {Stopped listing Ocean threads} other {Listing Ocean threads}}",
       ),
     },
   ],
   [
-    "Read\nReading\nRead\na T3 thread",
+    "Read\nReading\nRead\nan Ocean thread",
     {
       detail: msg(
-        "{status, select, inProgress {Reading a T3 thread} completed {Read a T3 thread} failed {Failed to read a T3 thread} declined {Declined to read a T3 thread} stopped {Stopped reading a T3 thread} other {Reading a T3 thread}}",
+        "{status, select, inProgress {Reading an Ocean thread} completed {Read an Ocean thread} failed {Failed to read an Ocean thread} declined {Declined to read an Ocean thread} stopped {Stopped reading an Ocean thread} other {Reading an Ocean thread}}",
       ),
     },
   ],
   [
-    "Send\nSending\nSent\nto a T3 thread",
+    "Send\nSending\nSent\nto an Ocean thread",
     {
       detail: msg(
-        "{status, select, inProgress {Sending to a T3 thread} completed {Sent to a T3 thread} failed {Failed to send to a T3 thread} declined {Declined to send to a T3 thread} stopped {Stopped sending to a T3 thread} other {Sending to a T3 thread}}",
+        "{status, select, inProgress {Sending to an Ocean thread} completed {Sent to an Ocean thread} failed {Failed to send to an Ocean thread} declined {Declined to send to an Ocean thread} stopped {Stopped sending to an Ocean thread} other {Sending to an Ocean thread}}",
       ),
     },
   ],
   [
-    "Wait\nWaiting\nWaited\nfor a T3 thread",
+    "Wait\nWaiting\nWaited\nfor an Ocean thread",
     {
       detail: msg(
-        "{status, select, inProgress {Waiting for a T3 thread} completed {Waited for a T3 thread} failed {Failed to wait for a T3 thread} declined {Declined to wait for a T3 thread} stopped {Stopped waiting for a T3 thread} other {Waiting for a T3 thread}}",
+        "{status, select, inProgress {Waiting for an Ocean thread} completed {Waited for an Ocean thread} failed {Failed to wait for an Ocean thread} declined {Declined to wait for an Ocean thread} stopped {Stopped waiting for an Ocean thread} other {Waiting for an Ocean thread}}",
       ),
     },
   ],
@@ -306,10 +306,10 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Interrupt\nInterrupting\nRequested an interrupt of\na T3 thread",
+    "Interrupt\nInterrupting\nRequested an interrupt of\nan Ocean thread",
     {
       detail: msg(
-        "{status, select, inProgress {Interrupting a T3 thread} completed {Requested an interrupt of a T3 thread} failed {Failed to interrupt a T3 thread} declined {Declined to interrupt a T3 thread} stopped {Stopped interrupting a T3 thread} other {Interrupting a T3 thread}}",
+        "{status, select, inProgress {Interrupting an Ocean thread} completed {Requested an interrupt of an Ocean thread} failed {Failed to interrupt an Ocean thread} declined {Declined to interrupt an Ocean thread} stopped {Stopped interrupting an Ocean thread} other {Interrupting an Ocean thread}}",
       ),
     },
   ],
@@ -682,10 +682,10 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Update\nUpdating\nUpdated\nT3 thread metadata",
+    "Update\nUpdating\nUpdated\nOcean thread metadata",
     {
       detail: msg(
-        "{status, select, inProgress {Updating T3 thread metadata} completed {Updated T3 thread metadata} failed {Failed to update T3 thread metadata} declined {Declined to update T3 thread metadata} stopped {Stopped updating T3 thread metadata} other {Updating T3 thread metadata}}",
+        "{status, select, inProgress {Updating Ocean thread metadata} completed {Updated Ocean thread metadata} failed {Failed to update Ocean thread metadata} declined {Declined to update Ocean thread metadata} stopped {Stopped updating Ocean thread metadata} other {Updating Ocean thread metadata}}",
       ),
     },
   ],

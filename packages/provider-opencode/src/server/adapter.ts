@@ -66,7 +66,7 @@ import {
   summarizeNativeProtocolPayload,
 } from "@ocean/provider-core/server/nativeProtocolLogging";
 import { mergeProviderInstanceEnvironment } from "@ocean/provider-core/server/instanceEnvironment";
-import { t3OrchestrationSystemPrompt } from "@ocean/provider-core/server/orchestrationInstructions";
+import { oceanOrchestrationSystemPrompt } from "@ocean/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@ocean/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
@@ -1094,12 +1094,12 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         });
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
-        const hasT3Mcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
-          hasT3Mcp,
+        const hasOceanMcp = mcpSession !== undefined && !connection.external;
+        const orchestrationSystemPrompt = oceanOrchestrationSystemPrompt(
+          hasOceanMcp,
           mcpSession?.capabilities?.has("device") === true,
         );
-        if (hasT3Mcp) {
+        if (hasOceanMcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({
               name: "ocean",
@@ -3524,7 +3524,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               buildRuntimeInstructions({
                 harness: "OpenCode",
                 model: turn.modelSelection.model,
-                agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
+                agentFeedback: hasOceanMcp ? turn.agentFeedback : "off",
                 runtimePolicy: turn.runtimePolicy,
               }),
             ]

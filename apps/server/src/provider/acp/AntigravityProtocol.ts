@@ -4,7 +4,7 @@ import type {
   UserInputQuestion,
 } from "@ocean/contracts";
 import { isWorkspaceImagePreviewPath } from "@ocean/shared/filePreview";
-import { resolveT3McpToolId } from "@ocean/shared/t3McpToolPresentation";
+import { resolveOceanMcpToolId } from "@ocean/shared/oceanMcpToolPresentation";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -456,7 +456,7 @@ function withoutT3McpToolSummary(
     });
     if (
       identity === undefined ||
-      resolveT3McpToolId(`${identity.server}.${identity.tool}`) === null
+      resolveOceanMcpToolId(`${identity.server}.${identity.tool}`) === null
     ) {
       return rawInput;
     }

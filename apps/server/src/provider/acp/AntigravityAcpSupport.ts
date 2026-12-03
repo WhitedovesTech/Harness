@@ -30,7 +30,7 @@ import {
   type AcpRuntimePolicy,
 } from "@ocean/provider-acp/server/clientPolicy";
 import type { AcpSessionModeState } from "@ocean/provider-acp/server/runtimeModel";
-import { T3_MCP_TOOL_NAMES } from "@ocean/shared/t3McpToolPresentation";
+import { OCEAN_MCP_TOOL_NAMES } from "@ocean/shared/oceanMcpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
 
@@ -196,12 +196,12 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
     return (
       rawInput?.ServerName === "ocean" &&
       rawInput.ToolName === proxiedTool &&
-      T3_MCP_TOOL_NAMES.has(proxiedTool)
+      OCEAN_MCP_TOOL_NAMES.has(proxiedTool)
     );
   }
   if (typeof rawInput?.CommandLine === "string") return false;
   const tool = ANTIGRAVITY_T3_MCP_TITLE.exec(title)?.groups?.tool;
-  return tool !== undefined && T3_MCP_TOOL_NAMES.has(tool);
+  return tool !== undefined && OCEAN_MCP_TOOL_NAMES.has(tool);
 }
 
 export function antigravityPermissionDisposition(

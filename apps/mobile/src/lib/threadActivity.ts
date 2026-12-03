@@ -39,11 +39,11 @@ import {
 } from "@ocean/client-runtime/work-log/presentation";
 import type { ToolCallVisibility } from "@ocean/contracts/settings";
 import {
-  resolveT3McpToolDefinition,
-  type T3McpToolLogo,
-  type T3McpToolPresentation,
-} from "@ocean/shared/t3McpToolPresentation";
-import { resolveT3McpToolPresentation } from "@ocean/shared/t3McpToolPresentationCopy";
+  resolveOceanMcpToolDefinition,
+  type OceanMcpToolLogo,
+  type OceanMcpToolPresentation,
+} from "@ocean/shared/oceanMcpToolPresentation";
+import { resolveOceanMcpToolPresentation } from "@ocean/shared/oceanMcpToolPresentationCopy";
 import type {
   ChatAttachment,
   MessageId,
@@ -123,7 +123,7 @@ export interface ThreadFeedActivity {
     | "warning"
     | "wrench"
     | "zap";
-  readonly logo: T3McpToolLogo | null;
+  readonly logo: OceanMcpToolLogo | null;
   readonly toolLike: boolean;
   readonly prominent: boolean;
   readonly status: "success" | "failure" | "neutral" | null;
@@ -640,19 +640,19 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
 function itemToolPresentation(
   item: OrchestrationV2TurnItem,
   resolve: MessageResolver,
-): T3McpToolPresentation | null {
+): OceanMcpToolPresentation | null {
   if (item.type !== "dynamic_tool") {
     return null;
   }
   return (
-    resolveT3McpToolPresentation(item.toolName, item.input, resolve) ??
-    resolveT3McpToolPresentation(item.title, item.input, resolve)
+    resolveOceanMcpToolPresentation(item.toolName, item.input, resolve) ??
+    resolveOceanMcpToolPresentation(item.title, item.input, resolve)
   );
 }
 
 function itemSummary(
   item: OrchestrationV2TurnItem,
-  toolPresentation: T3McpToolPresentation | null,
+  toolPresentation: OceanMcpToolPresentation | null,
   resolve: MessageResolver,
 ): string {
   if (item.type === "notification") return item.summary;
@@ -1027,7 +1027,7 @@ function groupAdjacentActivities(
         item.type === "dynamic_tool" &&
         item.runId !== null &&
         (item.status === "running" || item.status === "completed") &&
-        resolveT3McpToolDefinition(item.toolName)?.summaryAction === "delegate" &&
+        resolveOceanMcpToolDefinition(item.toolName)?.summaryAction === "delegate" &&
         !workEntryDisplayIndicatesToolFailure(entry.activity.workEntry)
       ) {
         const output = compactDynamicToolOutput(item.output);

@@ -470,10 +470,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const h = yield* makeHarness({
           environment: [
             { name: "OCEAN_THREAD_ID", value: "thread-antigravity-ambient" },
-            { name: "T3_ACP_MCP_ENDPOINT", value: "http://127.0.0.1:9/ambient" },
-            { name: "T3_ACP_MCP_AUTHORIZATION", value: "Bearer ambient-token" },
-            { name: "T3_ACP_MCP_NODE", value: "/ambient/node" },
-            { name: "T3_ACP_MCP_ENTRYPOINT", value: "/ambient/entrypoint.mjs" },
+            { name: "OCEAN_ACP_MCP_ENDPOINT", value: "http://127.0.0.1:9/ambient" },
+            { name: "OCEAN_ACP_MCP_AUTHORIZATION", value: "Bearer ambient-token" },
+            { name: "OCEAN_ACP_MCP_NODE", value: "/ambient/node" },
+            { name: "OCEAN_ACP_MCP_ENTRYPOINT", value: "/ambient/entrypoint.mjs" },
           ],
         });
         yield* h.refresh();
@@ -519,18 +519,18 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(agentLaunches).toHaveLength(2);
         expect(agentLaunches[1]?.environment).toMatchObject({
           OCEAN_THREAD_ID: threadId,
-          T3_ACP_MCP_ENDPOINT: endpoint,
-          T3_ACP_MCP_AUTHORIZATION: "Bearer antigravity-thread-token",
-          T3_ACP_MCP_NODE: process.execPath,
-          T3_ACP_MCP_ENTRYPOINT: entrypoint,
+          OCEAN_ACP_MCP_ENDPOINT: endpoint,
+          OCEAN_ACP_MCP_AUTHORIZATION: "Bearer antigravity-thread-token",
+          OCEAN_ACP_MCP_NODE: process.execPath,
+          OCEAN_ACP_MCP_ENTRYPOINT: entrypoint,
         });
         // Model refresh and sign-in launches are not part of a thread.
         expect(agentLaunches[0]?.environment).toMatchObject({
           OCEAN_THREAD_ID: "thread-antigravity-ambient",
-          T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:9/ambient",
-          T3_ACP_MCP_AUTHORIZATION: "Bearer ambient-token",
-          T3_ACP_MCP_NODE: "/ambient/node",
-          T3_ACP_MCP_ENTRYPOINT: "/ambient/entrypoint.mjs",
+          OCEAN_ACP_MCP_ENDPOINT: "http://127.0.0.1:9/ambient",
+          OCEAN_ACP_MCP_AUTHORIZATION: "Bearer ambient-token",
+          OCEAN_ACP_MCP_NODE: "/ambient/node",
+          OCEAN_ACP_MCP_ENTRYPOINT: "/ambient/entrypoint.mjs",
         });
         yield* h.assertClosed;
       }),

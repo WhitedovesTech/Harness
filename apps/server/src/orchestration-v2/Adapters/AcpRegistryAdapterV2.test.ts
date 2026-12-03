@@ -46,7 +46,7 @@ import * as AcpRegistrySupport from "@ocean/provider-acp-registry/server/AcpRegi
 import * as AcpRegistryRuntimeCoordinator from "@ocean/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import { ACP_SESSION_MODE_OPTION_ID } from "@ocean/provider-acp/server/sessionConfig";
 import * as AcpSessionRuntime from "@ocean/provider-acp/server/AcpSessionRuntime";
-import { t3AcpPromptWithInstructions } from "@ocean/provider-core/server/orchestrationInstructions";
+import { oceanAcpPromptWithInstructions } from "@ocean/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@ocean/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@ocean/provider-core/server/IdAllocator";
 import {
@@ -1591,21 +1591,21 @@ describe("AcpRegistryAdapterV2", () => {
           args: [...selfInvocationArgs(selfInvocation, ["acp-mcp-bridge"])],
           env: [
             { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-            { name: "T3_ACP_MCP_ENDPOINT", value: endpoint },
-            { name: "T3_ACP_MCP_AUTHORIZATION", value: authorization },
+            { name: "OCEAN_ACP_MCP_ENDPOINT", value: endpoint },
+            { name: "OCEAN_ACP_MCP_AUTHORIZATION", value: authorization },
           ],
         },
       ];
 
       assert.deepEqual(
-        yield* sessionMcpServers({ agentId: "github-copilot-cli" }, { T3_ACP_MCP_HTTP: "1" }),
+        yield* sessionMcpServers({ agentId: "github-copilot-cli" }, { OCEAN_ACP_MCP_HTTP: "1" }),
         { new: http("Bearer opened-token"), load: http("Bearer rotated-token") },
       );
       const acp = [{ type: "acp", name: "ocean", serverId: "ocean" }];
       assert.deepEqual(
         yield* sessionMcpServers(
           { agentId: "github-copilot-cli" },
-          { T3_ACP_MCP_HTTP: "1", T3_ACP_MCP_ACP: "1" },
+          { OCEAN_ACP_MCP_HTTP: "1", OCEAN_ACP_MCP_ACP: "1" },
         ),
         { new: acp, load: acp },
       );
@@ -1613,7 +1613,7 @@ describe("AcpRegistryAdapterV2", () => {
         new: stdio("Bearer opened-token"),
         load: stdio("Bearer rotated-token"),
       });
-      assert.deepEqual(yield* sessionMcpServers({ agentId: "gemini" }, { T3_ACP_MCP_HTTP: "1" }), {
+      assert.deepEqual(yield* sessionMcpServers({ agentId: "gemini" }, { OCEAN_ACP_MCP_HTTP: "1" }), {
         new: stdio("Bearer opened-token"),
         load: stdio("Bearer rotated-token"),
       });
@@ -1625,7 +1625,7 @@ describe("AcpRegistryAdapterV2", () => {
         commandArgs: ["acp"],
       };
       // Command Code is not Copilot: no deferred tool-exposure header.
-      assert.deepEqual(yield* sessionMcpServers(commandCode, { T3_ACP_MCP_HTTP: "1" }), {
+      assert.deepEqual(yield* sessionMcpServers(commandCode, { OCEAN_ACP_MCP_HTTP: "1" }), {
         new: plainHttp("Bearer opened-token"),
         load: plainHttp("Bearer rotated-token"),
       });
@@ -1637,7 +1637,7 @@ describe("AcpRegistryAdapterV2", () => {
       assert.deepEqual(
         yield* sessionMcpServers(
           { source: "local", commandPath: "C:\\tools\\node.exe", commandArgs: ["agent.mjs"] },
-          { T3_ACP_MCP_HTTP: "1" },
+          { OCEAN_ACP_MCP_HTTP: "1" },
         ),
         { new: stdio("Bearer opened-token"), load: stdio("Bearer rotated-token") },
       );
@@ -1718,8 +1718,8 @@ describe("AcpRegistryAdapterV2", () => {
       );
       assert.isDefined(agentEnvironment, "the agent itself must have been spawned");
       assert.equal(agentEnvironment?.OCEAN_THREAD_ID, "thread-acp-registry-thread-env");
-      assert.equal(agentEnvironment?.T3_ACP_MCP_ENDPOINT, endpoint);
-      assert.equal(agentEnvironment?.T3_ACP_MCP_AUTHORIZATION, "Bearer thread-env-token");
+      assert.equal(agentEnvironment?.OCEAN_ACP_MCP_ENDPOINT, endpoint);
+      assert.equal(agentEnvironment?.OCEAN_ACP_MCP_AUTHORIZATION, "Bearer thread-env-token");
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -1736,9 +1736,9 @@ describe("AcpRegistryAdapterV2", () => {
             type: "text",
             text:
               ordinal === 1
-                ? t3AcpPromptWithInstructions({
+                ? oceanAcpPromptWithInstructions({
                     prompt: "test prompt",
-                    state: { interactionMode: "default", hasT3Mcp: false, hasDeviceTools: false },
+                    state: { interactionMode: "default", hasOceanMcp: false, hasDeviceTools: false },
                   })
                 : "test prompt",
           },

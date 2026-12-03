@@ -10,7 +10,7 @@ import {
   deriveToolActivityPresentation,
   mergeToolActivityData,
 } from "@ocean/shared/toolActivity";
-import { T3_MCP_TOOL_NAMES } from "@ocean/shared/t3McpToolPresentation";
+import { OCEAN_MCP_TOOL_NAMES } from "@ocean/shared/oceanMcpToolPresentation";
 import {
   acpChangedPathsOfToolCall,
   mergeAcpChangedPaths,
@@ -1190,7 +1190,7 @@ export function extractMcpToolCallIdentity(
   const metaServerId = typeof meta?.serverId === "string" ? meta.serverId.trim() : "";
   const metaToolName = typeof meta?.toolName === "string" ? meta.toolName.trim() : "";
   if (/^t3[-_ ]?code$/i.test(metaServerId) && metaToolName.length > 0) {
-    for (const knownTool of T3_MCP_TOOL_NAMES) {
+    for (const knownTool of OCEAN_MCP_TOOL_NAMES) {
       const boundary = metaToolName.length - knownTool.length - 1;
       if (
         metaToolName === knownTool ||
@@ -1221,7 +1221,7 @@ export function extractMcpToolCallIdentity(
   const devicePath = typeof rawInput?.path === "string" ? rawInput.path : "";
   if (devicePath.startsWith("xd://") && typeof rawInput?.content === "string") {
     const deviceTool = T3_MCP_TITLE_CALL.exec(devicePath.slice("xd://".length))?.groups?.tool;
-    if (deviceTool !== undefined && T3_MCP_TOOL_NAMES.has(deviceTool)) {
+    if (deviceTool !== undefined && OCEAN_MCP_TOOL_NAMES.has(deviceTool)) {
       const input = acpMcpFallbackInput(rawInput.content);
       return { server: "ocean", tool: deviceTool, ...(input === undefined ? {} : { input }) };
     }
@@ -1240,7 +1240,7 @@ export function extractMcpToolCallIdentity(
       qualified?.[1] &&
       qualified[2] &&
       /^editor_t3_?code_[0-9a-f]{8}$/.test(qualified[1]) &&
-      T3_MCP_TOOL_NAMES.has(qualified[2])
+      OCEAN_MCP_TOOL_NAMES.has(qualified[2])
     ) {
       return { server: "ocean", tool: qualified[2] };
     }
@@ -1252,7 +1252,7 @@ export function extractMcpToolCallIdentity(
       T3_MCP_TITLE_SUFFIX_CALL.exec(name) ??
       T3_MCP_BARE_TITLE_CALL.exec(name);
     const candidateTool = match?.groups?.tool;
-    if (candidateTool !== undefined && T3_MCP_TOOL_NAMES.has(candidateTool)) {
+    if (candidateTool !== undefined && OCEAN_MCP_TOOL_NAMES.has(candidateTool)) {
       return { server: "ocean", tool: candidateTool };
     }
   }

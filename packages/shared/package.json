@@ -475,13 +475,13 @@
       "types": "./src/orchestrationV2Timeline.ts",
       "import": "./src/orchestrationV2Timeline.ts"
     },
-    "./t3McpToolPresentation": {
-      "types": "./src/t3McpToolPresentation.ts",
-      "import": "./src/t3McpToolPresentation.ts"
+    "./oceanMcpToolPresentation": {
+      "types": "./src/oceanMcpToolPresentation.ts",
+      "import": "./src/oceanMcpToolPresentation.ts"
     },
-    "./t3McpToolPresentationCopy": {
-      "types": "./src/t3McpToolPresentationCopy.ts",
-      "import": "./src/t3McpToolPresentationCopy.ts"
+    "./oceanMcpToolPresentationCopy": {
+      "types": "./src/oceanMcpToolPresentationCopy.ts",
+      "import": "./src/oceanMcpToolPresentationCopy.ts"
     },
     "./Array": {
       "types": "./src/Array.ts",

@@ -1,6 +1,6 @@
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import type { T3McpToolSummaryAction } from "@ocean/shared/t3McpToolPresentation";
+import type { OceanMcpToolSummaryAction } from "@ocean/shared/oceanMcpToolPresentation";
 
 export interface T3ToolSummaryCall {
   readonly input: unknown;
@@ -72,7 +72,7 @@ export function t3ToolResultIndicatesFailure(output: unknown): boolean {
 
 // A row's static past-tense verb ("Opened a pull request") is wrong when the call reports another outcome.
 export function t3ToolOutcomeLabel(
-  action: T3McpToolSummaryAction,
+  action: OceanMcpToolSummaryAction,
   call: T3ToolSummaryCall,
   resolve: MFunctionType = mFallback,
 ): string | undefined {
@@ -128,7 +128,7 @@ function pullRequestCount(
 }
 
 export function summarizeT3ToolCalls(
-  action: T3McpToolSummaryAction,
+  action: OceanMcpToolSummaryAction,
   calls: ReadonlyArray<T3ToolSummaryCall>,
   resolve: MFunctionType = mFallback,
 ): { label: string; failedCount: number } {

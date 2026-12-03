@@ -10,7 +10,7 @@ import type {
 import { isOrchestrationV2WorkActive } from "@ocean/contracts";
 import * as Predicate from "effect/Predicate";
 
-import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+import { resolveOceanMcpToolId } from "./oceanMcpToolPresentation.ts";
 
 const BACKGROUND_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "command_execution",
@@ -71,7 +71,7 @@ export function deriveBlockedOnThreadWait(input: {
       continue;
     }
     if (item.type !== "dynamic_tool") return false;
-    const tool = resolveT3McpToolId(item.toolName);
+    const tool = resolveOceanMcpToolId(item.toolName);
     if (
       tool !== "ocean_thread_wait" &&
       !(

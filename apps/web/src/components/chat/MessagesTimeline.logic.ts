@@ -69,7 +69,7 @@ import {
 } from "@ocean/contracts";
 import type { ThreadRunSummary } from "@ocean/client-runtime/state/shell";
 import type { ToolCallVisibility } from "@ocean/contracts/settings";
-import { resolveT3McpToolDefinition } from "@ocean/shared/t3McpToolPresentation";
+import { resolveOceanMcpToolDefinition } from "@ocean/shared/oceanMcpToolPresentation";
 import { compactDynamicToolOutput } from "@ocean/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@ocean/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@ocean/shared/mcpApp";
@@ -214,7 +214,7 @@ export function workEntryDisplayLabel(
 export function threadReadTargetId(entry: Pick<WorkLogEntry, "structuredPayload">) {
   const item = entry.structuredPayload;
   if (item?.type !== "dynamic_tool") return null;
-  if (resolveT3McpToolDefinition(item.toolName)?.summaryAction !== "thread-read") return null;
+  if (resolveOceanMcpToolDefinition(item.toolName)?.summaryAction !== "thread-read") return null;
   const input = item.input;
   const threadId =
     input !== null && typeof input === "object" && "threadId" in input ? input.threadId : null;
@@ -1414,7 +1414,7 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
       item?.type !== "dynamic_tool" ||
       item.runId === null ||
       (item.status !== "running" && item.status !== "completed") ||
-      resolveT3McpToolDefinition(item.toolName)?.summaryAction !== "delegate"
+      resolveOceanMcpToolDefinition(item.toolName)?.summaryAction !== "delegate"
     )
       return true;
     const output = compactDynamicToolOutput(item.output);

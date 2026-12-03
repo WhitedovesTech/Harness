@@ -1,7 +1,7 @@
 import type { OrchestrationV2TurnItem } from "@ocean/contracts";
 import { parseGrepOutput } from "@ocean/shared/grepOutput";
 import { HTML_RENDER_TOOL_NAME } from "@ocean/shared/htmlRender";
-import { resolveT3McpToolId } from "@ocean/shared/t3McpToolPresentation";
+import { resolveOceanMcpToolId } from "@ocean/shared/oceanMcpToolPresentation";
 import { formatReadToolLabel, formatSearchToolLabel } from "@ocean/shared/toolActivity";
 import {
   MAX_TOOL_OUTPUT_IMAGES,
@@ -40,7 +40,7 @@ type ToolItemBase = Omit<
 function openCodeToolProjectionKind(
   toolName: string,
 ): "command_execution" | "file_change" | "file_search" | "web_search" | "dynamic_tool" {
-  if (toolName.startsWith("mcp__") || resolveT3McpToolId(toolName) !== null) return "dynamic_tool";
+  if (toolName.startsWith("mcp__") || resolveOceanMcpToolId(toolName) !== null) return "dynamic_tool";
   const normalized = toolName.toLowerCase();
   if (normalized === "todowrite") {
     return "dynamic_tool";
