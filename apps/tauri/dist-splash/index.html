@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ocean</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #06162c;
+        --bg-2: #0b345c;
+        --fg: #f0f9ff;
+        --muted: #7dd3fc;
+        --border: rgba(125, 211, 252, 0.22);
+        --error: #fda4af;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        background: radial-gradient(circle at 50% 35%, var(--bg-2), var(--bg) 70%);
+        color: var(--fg);
+        display: grid;
+        place-items: center;
+        user-select: none;
+      }
+      .shell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        max-width: 520px;
+        padding: 32px;
+        text-align: center;
+      }
+      .mark {
+        width: 56px;
+        height: 56px;
+        color: #38bdf8;
+        animation: float 2.8s ease-in-out infinite;
+      }
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-4px);
+        }
+      }
+      .title {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+      .status {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0;
+      }
+      .error-box {
+        display: none;
+        width: 100%;
+        margin-top: 8px;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: rgba(6, 22, 44, 0.72);
+        text-align: left;
+      }
+      .error-box.visible {
+        display: block;
+      }
+      .error-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--error);
+        margin: 0 0 8px;
+      }
+      .error-logs {
+        margin: 0;
+        max-height: 160px;
+        overflow: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11px;
+        line-height: 1.45;
+        color: #cbd5e1;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .retry-btn {
+        margin-top: 12px;
+        padding: 7px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: rgba(56, 189, 248, 0.16);
+        color: var(--fg);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .retry-btn:hover {
+        background: rgba(56, 189, 248, 0.28);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M19 30 A13 13 0 0 1 45 30 Z" fill="currentColor" fill-opacity="0.35" />
+        <path d="M10 33 Q21 27 32 33 T54 33 L54 38 Q43 32 32 38 T10 38 Z" fill="currentColor" />
+        <path d="M10 41 Q21 36 32 41 T54 41 L54 46 Q43 41 32 46 T10 46 Z" fill="currentColor" fill-opacity="0.82" />
+        <path d="M10 49 Q21 44 32 49 T54 49 L54 54 Q43 49 32 54 T10 54 Z" fill="currentColor" fill-opacity="0.62" />
+      </svg>
+      <h1 class="title">Ocean</h1>
+      <p id="status" class="status">Starting Ocean server…</p>
+      <section id="error-box" class="error-box" aria-live="polite">
+        <p id="error-title" class="error-title">Could not start Ocean server</p>
+        <pre id="error-logs" class="error-logs"></pre>
+        <button id="retry-btn" class="retry-btn" type="button">Retry</button>
+      </section>
+    </main>
+    <script>
+      const statusEl = document.getElementById("status");
+      const errorBox = document.getElementById("error-box");
+      const errorTitle = document.getElementById("error-title");
+      const errorLogs = document.getElementById("error-logs");
+      const retryBtn = document.getElementById("retry-btn");
+
+      function showError(message, logs) {
+        statusEl.textContent = "Startup interrupted";
+        errorTitle.textContent = message || "Could not start Ocean server";
+        errorLogs.textContent = Array.isArray(logs) ? logs.join("\n") : String(logs || "");
+        errorBox.classList.add("visible");
+      }
+
+      async function pollStartupState() {
+        const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+        if (!invoke) return;
+        try {
+          const state = await invoke("get_startup_state");
+          if (state && state.status) {
+            statusEl.textContent = state.status;
+          }
+          if (state && state.error) {
+            showError(state.error, state.logs || []);
+            return;
+          }
+          if (state && state.url) {
+            window.location.replace(state.url);
+            return;
+          }
+        } catch {
+          // Ignore transient IPC errors during initial window attach
+        }
+        setTimeout(pollStartupState, 250);
+      }
+
+      retryBtn.addEventListener("click", async () => {
+        const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+        if (!invoke) return;
+        errorBox.classList.remove("visible");
+        statusEl.textContent = "Retrying Ocean server…";
+        try {
+          await invoke("retry_start_server");
+        } catch (err) {
+          showError(String(err), []);
+        }
+        pollStartupState();
+      });
+
+      pollStartupState();
+    </script>
+  </body>
+</html>
+

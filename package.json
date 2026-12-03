@@ -11,6 +11,8 @@
     "dev:web": "node scripts/dev-runner.ts dev:web",
     "dev:marketing": "vp run --filter @ocean/marketing dev",
     "dev:desktop": "node scripts/dev-runner.ts dev:desktop",
+    "dev:tauri": "node apps/tauri/scripts/run-tauri.mjs dev",
+    "build:tauri": "node apps/tauri/scripts/run-tauri.mjs build",
     "migrate-dev-db": "node apps/server/scripts/migrate-dev-db.ts",
     "start": "vp run --filter ocean start",
     "start:desktop": "vp run --filter @ocean/desktop start",
