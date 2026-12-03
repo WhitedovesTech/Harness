@@ -64,6 +64,7 @@ import {
 } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { ProviderQuotaStrip } from "../usage/ProviderQuotaStrip";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
@@ -1347,6 +1348,9 @@ export function ProviderInstanceCard({
     <>
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
         <SettingsRow title={gt("Status")} status={statusContent} />
+        {enabled && effectiveProvider ? (
+          <ProviderQuotaStrip provider={effectiveProvider} variant="settings" />
+        ) : null}
         <SettingsRow
           title={gt("Display name")}
           control={

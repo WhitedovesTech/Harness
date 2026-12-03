@@ -7,6 +7,7 @@ import { Atom } from "effect/reactivity";
 import {
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
+  type ServerProvider,
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@ocean/contracts";
@@ -79,6 +80,7 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageLimitsSection } from "./UsageLimits";
+import { ProviderQuotaStrip } from "./ProviderQuotaStrip";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -573,6 +575,8 @@ export function UsagePage() {
                 hiddenProviders={hiddenProviders}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
+                presentationsWithProviders={presentationsWithProviders}
+                onShowLimits={() => selectMetric("limits")}
                 onSelectModel={selectUsageModel}
               />
             )}
@@ -621,6 +625,8 @@ function UsageOverview({
   hiddenProviders,
   refreshingUsage,
   showChatGptSharing,
+  presentationsWithProviders,
+  onShowLimits,
   onSelectModel,
 }: {
   readonly merged: MergedUsage;
@@ -634,6 +640,11 @@ function UsageOverview({
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
+  readonly presentationsWithProviders: ReadonlyMap<
+    EnvironmentId,
+    { readonly serverConfig: { readonly providers: readonly ServerProvider[] } | null }
+  >;
+  readonly onShowLimits: () => void;
   readonly onSelectModel: (key: string) => void;
 }) {
   const gt = useGT();
@@ -679,8 +690,68 @@ function UsageOverview({
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
 
+  const selectedEnvIdSet = new Set(selectedEnvironments.map((env) => env.environmentId));
+  const hiddenDrivers = new Set(
+    [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
+  );
+  const liveProvidersMap = new Map<string, ServerProvider>();
+  for (const [envId, presentation] of presentationsWithProviders) {
+    if (!selectedEnvIdSet.has(envId)) continue;
+    for (const provider of presentation.serverConfig?.providers ?? []) {
+      if (!provider.enabled || !provider.installed || hiddenDrivers.has(provider.driver)) continue;
+      const key = `${provider.driver}:${provider.instanceId}`;
+      const existing = liveProvidersMap.get(key);
+      if (!existing || ((provider.usageLimits?.windows.length ?? 0) > (existing.usageLimits?.windows.length ?? 0))) {
+        liveProvidersMap.set(key, provider);
+      }
+    }
+  }
+  const liveProviders = [...liveProvidersMap.values()].toSorted((a, b) => {
+    const aHas = (a.usageLimits?.windows.length ?? 0) > 0 ? 0 : 1;
+    const bHas = (b.usageLimits?.windows.length ?? 0) > 0 ? 0 : 1;
+    return aHas - bHas;
+  });
+
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
+      {liveProviders.length > 0 ? (
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-foreground">
+              <T>Live quotas & headroom</T>
+            </h2>
+            <InlineButton tone="muted" onClick={onShowLimits}>
+              <T>View pooled limits →</T>
+            </InlineButton>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {liveProviders.map((provider) => {
+              const usageKind = (Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[]).find(
+                (kind) => PROVIDER_PRESENTATION[kind].driverKind === provider.driver,
+              );
+              const totals = usageKind
+                ? merged.providers.find((entry) => entry.provider === usageKind)
+                : undefined;
+              return (
+                <ProviderQuotaStrip
+                  key={`${provider.driver}:${provider.instanceId}`}
+                  provider={provider}
+                  variant="overview-card"
+                  usageTotals={
+                    totals
+                      ? {
+                          totalTokens: totals.totalTokens,
+                          costUsd: totals.costUsd,
+                          sessions: totals.sessions,
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
       {sourceMessages.map((message) => (
         <p key={message} className="mb-4 text-sm text-muted-foreground">
           {message}

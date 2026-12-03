@@ -30,6 +30,7 @@ import {
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { ProviderQuotaStrip } from "../usage/ProviderQuotaStrip";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
@@ -1252,6 +1253,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
+            {selectedInstanceId !== "favorites" &&
+            !isSearching &&
+            entryByInstanceId.get(selectedInstanceId) !== undefined ? (
+              <ProviderQuotaStrip
+                provider={entryByInstanceId.get(selectedInstanceId)!.snapshot}
+                variant="picker"
+                onOpenUsage={onRequestClose}
+              />
+            ) : null}
             {props.listFooter}
           </div>
         </Combobox>

@@ -59,9 +59,9 @@
 
 ## Features
 
-- **Multi-Agent Control Plane:** Run Claude Code, Codex, Antigravity, OpenCode, Cursor, Grok Build, Kiro, Pi, Muse Code, or ACP agents using your existing subscriptions.
+- **Multi-Agent Control Plane & Normal-Usage Subagent Guardrails:** Run Claude Code, Codex, Antigravity, OpenCode, Cursor, Grok Build, Kiro, Pi, Muse Code, or ACP agents using your existing subscriptions or API keys. Built-in `DelegationGuard` enforces depth caps, active concurrency limits, human-paced dispatch staggering, and circular-loop blocking across cross-model `delegate_task` and `ocean_*` MCP tools.
 - **Cross-Provider & Cross-Subscription Context Handoff:** Switch models mid-thread or hand work across providers/accounts automatically via Ocean's context handoff pipeline (`ContextHandoffService` + shared workspace on disk).
-- **GPU-Accelerated Token Window & Usage Limits UI:** High-precision context percentage formatting (`<1%`, `toFixed(1)` near capacity), compaction countdown, cache-hit tracking, live token breakdown, and 60fps `scaleX` progress bars.
+- **1-Look Usage Dashboard, Model Picker & Settings Quota Strips:** Live **5h** and **Weekly** `% left` bars with even-pace indicators, reset countdowns, and local token/cost cards in the Usage tab, a compact quota strip inside the Model Picker + sidebar health dots, a Subscription vs API pacing card in Settings → Providers, and 60fps `scaleX` progress bars.
 - **Chrome-Like Side Browser + Visual DOM & Area Marking:** Browse arbitrary `http(s)` websites and local dev servers with persistent Chrome profiles, full agent control (`preview_*` MCP tools), screenshot capture, and an interactive **Area / Element / Draw** overlay that inspects live DOM selectors & React components and attaches annotated crops directly to your prompt.
 - **Headless Rust Browser (`Obscura`) & Unified CLI Sync:** Automatically syncs MCP servers (`~/.ocean/mcp.json`) and skills (`~/.ocean/skills`) across **Codex**, **Claude Code**, **Antigravity**, and **OpenCode**.
 - **Voice Dictation (`Gemini 3.5 Transcribe Live`):** Low-latency cloud speech-to-text dictation right in the composer.

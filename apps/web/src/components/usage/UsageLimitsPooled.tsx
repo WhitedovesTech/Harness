@@ -39,6 +39,7 @@ import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import { shortQuotaWindowLabel } from "./ProviderQuotaStrip";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -708,8 +709,73 @@ export function UsageLimitsPooled({
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
+  const localTrackedProviders = [
+    ...new Map(
+      [...presentations.values()].flatMap((presentation) =>
+        (presentation.serverConfig?.providers ?? [])
+          .filter(
+            (provider) =>
+              provider.enabled &&
+              provider.installed &&
+              (provider.usageLimits === undefined || provider.usageLimits.windows.length === 0),
+          )
+          .map((provider) => [`${provider.driver}:${provider.instanceId}`, provider] as const),
+      ),
+    ).values(),
+  ];
   return (
     <div className="flex flex-col gap-8">
+      {pools.length > 0 ? (
+        <section
+          aria-label={gt("At-a-glance limits")}
+          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-border/60 bg-card/50 px-4 py-3 shadow-xs"
+        >
+          {pools.map((pool) => {
+            const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+            const windows = displayLimitWindows(pool);
+            return (
+              <div
+                key={pool.driver}
+                className="flex items-center gap-2.5 rounded-xl border border-border/40 bg-background/60 px-3 py-1.5 text-xs"
+              >
+                <ProviderInstanceIcon
+                  driverKind={pool.driver}
+                  displayName={label}
+                  indicatorBackground="var(--background)"
+                  className="size-4"
+                  iconClassName="size-3.5 text-foreground/80"
+                />
+                <span className="font-medium text-foreground">{label}</span>
+                {windows.map((window) => {
+                  const toneClass =
+                    window.remainingPercent <= 10
+                      ? "text-error-foreground"
+                      : window.remainingPercent <= 20
+                        ? "text-warning-foreground"
+                        : "text-foreground";
+                  return (
+                    <span
+                      key={`${window.kind}:${window.id}`}
+                      className="inline-flex items-baseline gap-1 tabular-nums"
+                    >
+                      <span className="text-muted-foreground">
+                        {shortQuotaWindowLabel({
+                          id: window.id,
+                          kind: window.kind,
+                          label: window.label,
+                        })}
+                      </span>
+                      <span className={cn("font-semibold", toneClass)}>
+                        {window.remainingPercent}%
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
@@ -831,6 +897,21 @@ export function UsageLimitsPooled({
         </section>
       ))}
       <LimitNotices notices={notices} />
+      {localTrackedProviders.length > 0 ? (
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/30 px-4 py-3 text-xs text-muted-foreground">
+          <span>
+            <T>
+              Local token & cost history active for{" "}
+              <Var>
+                {localTrackedProviders
+                  .map((p) => p.displayName?.trim() || String(p.driver))
+                  .join(", ")}
+              </Var>{" "}
+              (no remote % window reported).
+            </T>
+          </span>
+        </section>
+      ) : null}
     </div>
   );
 }

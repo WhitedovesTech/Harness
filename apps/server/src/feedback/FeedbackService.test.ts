@@ -100,7 +100,7 @@ const turnItems = [
       item(turn, { type: "assistant_message", text: "z".repeat(2_000) }),
     ),
   ),
-  item(6, { type: "dynamic_tool", toolName: "t3-code.t3_thread_read", status: "running" }),
+  item(6, { type: "dynamic_tool", toolName: "t3-code.ocean_thread_read", status: "running" }),
   item(5, { type: "dynamic_tool", toolName: "mcp__t3-code__t3_feedback", status: "running" }),
   item(6, { type: "dynamic_tool", toolName: "mcp__t3-code__t3_feedback", status: "failed" }),
   // The call making the card in the active run, as Claude names it and as OpenCode 2 does.
@@ -272,7 +272,7 @@ const harness = Effect.gen(function* () {
       });
     }),
   );
-  const layer = Feedback.layer(() => ["t3_thread_read", "t3_feedback"]).pipe(
+  const layer = Feedback.layer(() => ["ocean_thread_read", "ocean_feedback"]).pipe(
     Layer.provideMerge(Store.layer),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -384,7 +384,7 @@ const approved = (
 
 const input = {
   kind: "bug" as const,
-  subject: "t3_thread_read",
+  subject: "ocean_thread_read",
   expected: "Items for a completed thread.",
   actual: "No items.",
   workaround: "",
@@ -436,7 +436,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       );
       expect(local).toMatchObject({
         kind: "other",
-        subject: "t3_thread_read",
+        subject: "ocean_thread_read",
         expected: "Reading [redacted] on [redacted] as [redacted]",
         actual: "[redacted] in [redacted] with [redacted]",
         workaround: "x".repeat(300),
@@ -482,7 +482,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       yield* feedback.submit({ ...input, subject: "mcp__t3_code__t3_thread_read" }, fromThread);
       // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
       for (const subject of [
-        "t3-code-direct.t3_thread_read",
+        "t3-code-direct.ocean_thread_read",
         "mcp__t3-code-direct__t3_thread_read",
       ])
         yield* feedback.submit({ ...input, subject }, { source: "cli" });
@@ -494,12 +494,12 @@ it.effect("scrubs the caller's private values and sends only the event contract"
           threadId,
         })),
       ).toEqual([
-        { subject: "t3_thread_read", userRequested: false, sent: true, threadId: null },
-        { subject: "t3_thread_read", userRequested: false, sent: true, threadId: null },
-        { subject: "t3_thread_read", userRequested: false, sent: true, threadId },
+        { subject: "ocean_thread_read", userRequested: false, sent: true, threadId: null },
+        { subject: "ocean_thread_read", userRequested: false, sent: true, threadId: null },
+        { subject: "ocean_thread_read", userRequested: false, sent: true, threadId },
         { subject: "general", userRequested: false, sent: true, threadId: null },
         { subject: "t3 thread show", userRequested: false, sent: true, threadId },
-        { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
+        { subject: "ocean_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }).pipe(Effect.provide(layer));
   }),
@@ -587,16 +587,16 @@ it.effect("a card holds the outline and the conversation, and sends the one the 
         1, 2, 3, 4, 5,
       ]);
       expect(outline.entries.filter((entry) => entry.turn === 5 && entry.type === "tool")).toEqual([
-        { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "error", durationMs: 1_500 },
+        { turn: 5, type: "tool", tool: "ocean_thread_read", outcome: "error", durationMs: 1_500 },
         { turn: 5, type: "tool", tool: "mcp", outcome: "ok" },
         { turn: 5, type: "tool", tool: "Read", outcome: "ok" },
         { turn: 5, type: "tool", tool: "shell", outcome: "error" },
-        { turn: 5, type: "tool", tool: "t3_thread_read", outcome: "unfinished" },
-        { turn: 5, type: "tool", tool: "t3_feedback", outcome: "error" },
+        { turn: 5, type: "tool", tool: "ocean_thread_read", outcome: "unfinished" },
+        { turn: 5, type: "tool", tool: "ocean_feedback", outcome: "error" },
       ]);
-      expect(outline.entries.filter((entry) => entry.tool === "t3_feedback")).toEqual([
-        { turn: 4, type: "tool", tool: "t3_feedback", outcome: "unfinished" },
-        { turn: 5, type: "tool", tool: "t3_feedback", outcome: "error" },
+      expect(outline.entries.filter((entry) => entry.tool === "ocean_feedback")).toEqual([
+        { turn: 4, type: "tool", tool: "ocean_feedback", outcome: "unfinished" },
+        { turn: 5, type: "tool", tool: "ocean_feedback", outcome: "error" },
       ]);
 
       // The conversation is the same outline with the scrubbed text of its turns, newest kept

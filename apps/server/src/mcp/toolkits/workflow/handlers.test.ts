@@ -47,7 +47,7 @@ it.effect("start passes an explicit null payload through and defaults an omitted
       const toolkit = yield* WorkflowToolkit;
       for (const input of [{ input: null }, {}]) {
         yield* toolkit
-          .handle("t3_workflow", {
+          .handle("ocean_workflow", {
             action: "start",
             workflow: "echo",
             idempotencyKey: "trial",
@@ -84,7 +84,7 @@ it.effect("signal refuses a run destination mixed with a channel destination", (
         ],
         (address) =>
           toolkit
-            .handle("t3_workflow", { action: "signal", value: { choice: "yes" }, ...address })
+            .handle("ocean_workflow", { action: "signal", value: { choice: "yes" }, ...address })
             .pipe(
               Stream.unwrap,
               Stream.runCollect,
@@ -114,7 +114,7 @@ const emptyRun = { run: undefined, steps: [], references: [] } as never;
 const call = (input: Record<string, unknown>) =>
   Effect.gen(function* () {
     const toolkit = yield* WorkflowToolkit;
-    return yield* toolkit.handle("t3_workflow", input as never).pipe(
+    return yield* toolkit.handle("ocean_workflow", input as never).pipe(
       Stream.unwrap,
       Stream.runCollect,
       Effect.map((parts) => parts.at(-1)?.result),
@@ -225,7 +225,7 @@ it.effect("questions are narrowed to a kind, and runs to a tag", () =>
           { action: "list" as const, tag: "backlog" },
         ],
         (input) =>
-          toolkit.handle("t3_workflow", input).pipe(
+          toolkit.handle("ocean_workflow", input).pipe(
             Stream.unwrap,
             Stream.runCollect,
             Effect.map((parts) => parts.at(-1)?.result),
@@ -298,7 +298,7 @@ it.effect(
         const answer = (invocation: McpInvocationContext.McpInvocationScope) =>
           server
             .callTool({
-              name: "t3_workflow",
+              name: "ocean_workflow",
               arguments: {
                 action: "signal",
                 runId: "run-1",
@@ -350,8 +350,8 @@ it.effect(
         ),
       );
       expect(result.refusals).toEqual([
-        "Tool 't3_workflow' not found",
-        "Tool 't3_workflow' not found",
+        "Tool 'ocean_workflow' not found",
+        "Tool 'ocean_workflow' not found",
       ]);
       expect(result.sent).toBe(false);
       expect(named).toEqual(["t3 CLI"]);

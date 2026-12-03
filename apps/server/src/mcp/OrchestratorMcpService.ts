@@ -143,6 +143,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { DelegationGuard } from "./DelegationGuard.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -170,6 +171,7 @@ const THREAD_READ_RESULT_MAX_BYTES = 30_000;
 interface ResolvedTarget {
   readonly modelSelection: ModelSelection;
   readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly provider: ServerProvider;
 }
 
 type TerminalTaskStatus = Extract<
@@ -1426,6 +1428,8 @@ const make = Effect.gen(function* () {
         ),
       );
 
+  const delegationGuard = new DelegationGuard();
+
   // Runs on every MCP call, and long threads hold thousands of records; callers need only active runs.
   const loadCallerRecords = <K extends "runs">(threadId: ThreadId, fields: ReadonlyArray<K>) =>
     loadThreadRecords(threadId, fields, {
@@ -1848,6 +1852,7 @@ const make = Effect.gen(function* () {
     return {
       modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
       supportedRuntimeModes: provider.supportedRuntimeModes,
+      provider,
     };
   });
 
@@ -2989,6 +2994,13 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
+      if (!isRetryOfAcceptedDelegation) {
+        yield* delegationGuard.checkAndPaceDelegation({
+          reader: threadManagement,
+          parentThreadId: scope.thread.threadId,
+          targetProvider: target.provider,
+        });
+      }
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (
         input.isolation === "worktree" &&
@@ -3765,6 +3777,13 @@ const make = Effect.gen(function* () {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
       yield* assertLiveCallerForOtherThread(scope, parent, target);
       yield* assertTargetWithinLimits(limits, target.thread);
+      if (parent !== undefined && parent.thread.id !== input.threadId) {
+        yield* delegationGuard.assertNoCircularThreadSend({
+          reader: threadManagement,
+          callerThreadId: parent.thread.id,
+          targetThreadId: input.threadId,
+        });
+      }
 
       const mode = input.mode ?? "auto";
       const key = yield* requestKey(input.clientRequestId);
@@ -3880,6 +3899,13 @@ const make = Effect.gen(function* () {
       const { parent, limits, target } = yield* loadScopedThread(scope, input.threadId, ["runs"]);
       yield* assertLiveCallerForOtherThread(scope, parent, target);
       yield* assertTargetWithinLimits(limits, target.thread);
+      if (parent !== undefined && parent.thread.id !== input.threadId) {
+        yield* delegationGuard.assertNoCircularThreadSend({
+          reader: threadManagement,
+          callerThreadId: parent.thread.id,
+          targetThreadId: input.threadId,
+        });
+      }
       const key = yield* requestKey(input.clientRequestId);
       // A peer from before `stop` drops it when decoding, so it interrupts
       // the run instead, as this call did then.

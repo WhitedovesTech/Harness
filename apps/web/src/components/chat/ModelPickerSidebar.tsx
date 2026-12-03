@@ -5,6 +5,8 @@ import { msg, T, useMessages } from "gt-react";
 import { StarIcon } from "lucide-react";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { summarizeProviderQuota } from "../usage/ProviderQuotaStrip";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -58,6 +60,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   getDisabledInstanceTooltip?: (entry: ProviderInstanceEntry) => string;
 }) {
   const m = useMessages();
+  const nowMinute = useNowMinute();
+  const now = Date.parse(`${nowMinute}:00Z`);
   const handleSelect = (instanceId: ProviderInstanceId | "favorites") => {
     props.onSelectInstance(instanceId);
   };
@@ -152,12 +156,20 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             const isSelected = props.selectedInstanceId === entry.instanceId;
             const isHovered = hoveredInstanceId === entry.instanceId;
             const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
+            const quotaSummary = !isUnavailable ? summarizeProviderQuota(entry.snapshot, now) : null;
+            const quotaTooltipSuffix =
+              quotaSummary && quotaSummary.windows.length > 0
+                ? ` · ${quotaSummary.windows
+                    .slice(0, 2)
+                    .map((w) => `${w.shortLabel} ${w.remainingPercent}%`)
+                    .join(" · ")}`
+                : "";
 
             const tooltip = isUnavailable
               ? describeUnavailableInstance(entry, m)
               : isContextDisabled
                 ? (props.getDisabledInstanceTooltip?.(entry) ?? entry.displayName)
-                : entry.displayName;
+                : `${entry.displayName}${quotaTooltipSuffix}`;
 
             const button = (
               <Toolbar.Button
@@ -199,6 +211,17 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   }
                   {...(entry.accentColor ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" } : {})}
                 />
+                {quotaSummary &&
+                quotaSummary.lowestRemainingPercent !== null &&
+                quotaSummary.lowestRemainingPercent <= 20 ? (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute top-1 left-1 z-40 size-1.5 rounded-full ring-1 ring-background",
+                      quotaSummary.lowestTone === "error" ? "bg-error" : "bg-warning",
+                    )}
+                  />
+                ) : null}
               </Toolbar.Button>
             );
 

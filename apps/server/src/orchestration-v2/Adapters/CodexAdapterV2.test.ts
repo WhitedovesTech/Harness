@@ -1885,7 +1885,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     { serverName: "ocean", asked: true, expected: { own: true } },
-    { serverName: "t3-code-direct", asked: true, expected: { own: true } },
+    { serverName: "ocean-direct", asked: true, expected: { own: true } },
     // A server Ocean did not register, or a request Ocean did not make: named as ever.
     { serverName: "deploys", asked: true, expected: { own: false } },
     { serverName: "ocean", asked: false, expected: { own: false } },
@@ -3024,13 +3024,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              disabled_tools: ["t3_thread_wait", "delegate_task"],
+              disabled_tools: ["ocean_thread_wait", "delegate_task"],
             },
-            "mcp_servers.t3-code-direct": {
+            "mcp_servers.ocean-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              enabled_tools: ["t3_thread_wait", "delegate_task"],
+              enabled_tools: ["ocean_thread_wait", "delegate_task"],
               omit_tools_from: ["code_mode", "deferred"],
             },
           },
@@ -10405,7 +10405,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               type: "mcpToolCall",
               id: COMPLETED_WAIT_ITEM,
               server: "ocean",
-              tool: "t3_thread_wait",
+              tool: "ocean_thread_wait",
               status: "inProgress",
               arguments: { threadId: "thread:completed-wait", timeoutMs: 30000 },
             },
@@ -10425,7 +10425,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               type: "mcpToolCall",
               id: COMPLETED_WAIT_ITEM,
               server: "ocean",
-              tool: "t3_thread_wait",
+              tool: "ocean_thread_wait",
               status: "completed",
               arguments: { threadId: "thread:completed-wait", timeoutMs: 30000 },
               result: { content: [{ type: "text", text: "idle" }] },
@@ -10446,7 +10446,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               type: "mcpToolCall",
               id: ORPHAN_WAIT_ITEM,
               server: "ocean",
-              tool: "t3_thread_wait",
+              tool: "ocean_thread_wait",
               status: "inProgress",
               arguments: {
                 threadId:

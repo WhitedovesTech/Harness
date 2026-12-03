@@ -106,11 +106,13 @@ function tool(
   return { displayName, labels, icon, summaryAction };
 }
 
-// Codex registers "t3-code-direct" for T3 tools kept out of Code Mode.
+// Codex registers "ocean-direct" for Ocean tools kept out of Code Mode.
 const T3_MCP_SERVER_ALIASES = new Set([
   "ocean",
+  "ocean-direct",
+  "ocean_direct",
+  "t3-code",
   "t3_code",
-  "ocean",
   "t3-code-direct",
   "t3_code_direct",
 ]);
@@ -226,29 +228,29 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "schedule-delete",
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
-  create_threads: tool(["Create", "Creating", "Created", "T3 threads"], "thread-create"),
-  t3_thread_start: tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),
-  t3_thread_list: tool(["List", "Listing", "Listed", "T3 threads"], "thread-list"),
-  t3_thread_read: tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
-  t3_thread_send: tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
-  t3_thread_wait: tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),
-  t3_workflow_stop: tool(
+  create_threads: tool(["Create", "Creating", "Created", "Ocean threads"], "thread-create"),
+  ocean_thread_start: tool(["Start", "Starting", "Started", "an Ocean thread"], "thread-create"),
+  ocean_thread_list: tool(["List", "Listing", "Listed", "Ocean threads"], "thread-list"),
+  ocean_thread_read: tool(["Read", "Reading", "Read", "an Ocean thread"], "thread-read"),
+  ocean_thread_send: tool(["Send", "Sending", "Sent", "to an Ocean thread"], "thread-send"),
+  ocean_thread_wait: tool(["Wait", "Waiting", "Waited", "for an Ocean thread"], "thread-wait"),
+  ocean_workflow_stop: tool(
     ["Stop", "Stopping", "Requested a stop for", "a workflow"],
     "workflow-stop",
   ),
-  t3_background_wait: tool(
+  ocean_background_wait: tool(
     ["Update", "Updating", "Updated", "background waits"],
     "background-wait",
   ),
-  t3_thread_interrupt: tool(
-    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+  ocean_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "an Ocean thread"],
     "thread-interrupt",
   ),
-  t3_worktree_handoff: tool(
+  ocean_worktree_handoff: tool(
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",
   ),
-  t3_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
+  ocean_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
   preview_status: tool(["Get", "Getting", "Got", "preview browser status"], "browser", "browser"),
   preview_open: tool(
     ["Open", "Opening", "Opened", "a page in the preview browser"],
@@ -354,90 +356,90 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Run", "Running", "Requested a run of", "a scheduled task"],
     "schedule-run",
   ),
-  t3_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
-  t3_pending_request: tool(
+  ocean_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
+  ocean_pending_request: tool(
     ["Handle", "Handling", "Handled", "pending questions"],
     "question-respond",
   ),
-  t3_workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
-  t3_submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
-  t3_queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
-  t3_queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
-  t3_queue_edit: tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
-  t3_queue_cancel: tool(
+  ocean_workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
+  ocean_submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
+  ocean_queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
+  ocean_queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
+  ocean_queue_edit: tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
+  ocean_queue_cancel: tool(
     ["Cancel", "Canceling", "Requested cancellation of", "a queued run"],
     "queue-cancel",
   ),
-  t3_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
-  t3_queue_promote_to_steer: tool(
+  ocean_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
+  ocean_queue_promote_to_steer: tool(
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
   ),
-  t3_pending_request_list: tool(
+  ocean_pending_request_list: tool(
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
   ),
-  t3_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
-  t3_pending_request_respond: tool(
+  ocean_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
+  ocean_pending_request_respond: tool(
     ["Answer", "Answering", "Answered", "pending questions"],
     "question-respond",
   ),
-  t3_thread_configuration: tool(
+  ocean_thread_configuration: tool(
     ["Read", "Reading", "Read", "thread configuration"],
     "thread-configuration",
   ),
-  t3_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
-  t3_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
-  t3_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
-  t3_thread_merge_back: tool(
+  ocean_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
+  ocean_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
+  ocean_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
+  ocean_thread_merge_back: tool(
     ["Merge", "Merging", "Requested a merge of", "thread context"],
     "thread-merge",
   ),
-  t3_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
-  t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
-  t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
-  t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
-  t3_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
-  t3_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
-  t3_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
-  t3_environment_read: tool(
+  ocean_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
+  ocean_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
+  ocean_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  ocean_thread_update: tool(["Update", "Updating", "Updated", "Ocean thread metadata"], "thread-update"),
+  ocean_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+  ocean_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
+  ocean_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
+  ocean_environment_read: tool(
     ["Read", "Reading", "Read", "environment preferences"],
     "environment-read",
   ),
-  t3_environment_links: tool(
+  ocean_environment_links: tool(
     ["List", "Listing", "Listed", "linked environments"],
     "environment-links",
   ),
-  t3_environment_link: tool(
+  ocean_environment_link: tool(
     ["Ask to link", "Asking to link", "Asked to link", "an environment"],
     "environment-link",
   ),
-  t3_environment_unlink: tool(
+  ocean_environment_unlink: tool(
     ["Forget", "Forgetting", "Forgot", "a linked environment"],
     "environment-unlink",
   ),
-  t3_environment_preferences_update: tool(
+  ocean_environment_preferences_update: tool(
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
-  t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
-  t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  t3_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
-  t3_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
-  t3_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
-  t3_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
-  t3_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
-  t3_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
-  t3_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
-  t3_attachment_prepare_upload: tool(
+  ocean_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
+  ocean_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  ocean_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  ocean_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
+  ocean_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
+  ocean_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
+  ocean_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
+  ocean_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
+  ocean_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
+  ocean_attachment_prepare_upload: tool(
     ["Prepare", "Preparing", "Prepared", "an attachment upload"],
     "attachment-prepare",
   ),
-  t3_attachment_discard: tool(
+  ocean_attachment_discard: tool(
     ["Discard", "Discarding", "Discarded", "a pending attachment"],
     "attachment-discard",
   ),
-  t3_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
+  ocean_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
@@ -465,6 +467,15 @@ function resolveT3McpToolName(value: string): string | null {
   return name;
 }
 
+function normalizeLegacyToolName(tool: string): string {
+  if (Object.hasOwn(T3_MCP_TOOLS, tool)) return tool;
+  if (tool.startsWith("t3_")) {
+    const migrated = `ocean_${tool.slice(3)}`;
+    if (Object.hasOwn(T3_MCP_TOOLS, migrated)) return migrated;
+  }
+  return tool;
+}
+
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
 function parseT3McpToolName(value: string): string | null {
   const label = normalizeT3McpToolLabel(value);
@@ -474,23 +485,29 @@ function parseT3McpToolName(value: string): string | null {
     return server !== undefined &&
       tool !== undefined &&
       T3_MCP_SERVER_ALIASES.has(server.toLowerCase())
-      ? tool
+      ? normalizeLegacyToolName(tool)
       : null;
   }
 
   const namespaceMatch =
-    /^(?<server>t3[-_]code[-_]direct|t3-code|t3_code|ocean)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
+    /^(?<server>ocean[-_]direct|t3[-_]code[-_]direct|t3-code|t3_code|ocean)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
       label,
     );
   if (namespaceMatch?.groups) {
-    return namespaceMatch.groups.tool ?? null;
+    const tool = namespaceMatch.groups.tool;
+    return tool !== undefined ? normalizeLegacyToolName(tool) : null;
   }
 
-  const prefixed = /^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
-  const candidate = prefixed?.groups?.tool ?? label;
+  const directCandidate = normalizeLegacyToolName(label);
+  if (Object.hasOwn(T3_MCP_TOOLS, directCandidate)) return directCandidate;
+
+  const prefixed = /^(?:mcp[-_]{1,2})?(?:ocean|t3[-_ ]?code)(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(
+    label,
+  );
+  const candidate = normalizeLegacyToolName(prefixed?.groups?.tool ?? label);
   if (Object.hasOwn(T3_MCP_TOOLS, candidate)) return candidate;
   // OpenCode 2 thread prefixes can contain underscores; choose the longest known tool-name suffix.
-  if (!/^t3-code-/i.test(label)) return null;
+  if (!/^(?:ocean|t3-code)-/i.test(label)) return null;
   let longest: string | null = null;
   for (const tool of Object.keys(T3_MCP_TOOLS)) {
     if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
@@ -511,10 +528,10 @@ const asSummaryInput = (input: unknown): SummaryInput | undefined =>
 /** Action tools present each call as the single-purpose tool its action replaced. */
 const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefined>> = {
   preview_act: (action) => `preview_${action}`,
-  t3_queue: (action) => `t3_queue_${action}`,
-  t3_pending_request: (action) => `t3_pending_request_${action}`,
-  t3_thread_transfer: (action) =>
-    ({ fork: "t3_thread_fork", merge_back: "t3_thread_merge_back", status: "t3_thread_transfers" })[
+  ocean_queue: (action) => `ocean_queue_${action}`,
+  ocean_pending_request: (action) => `ocean_pending_request_${action}`,
+  ocean_thread_transfer: (action) =>
+    ({ fork: "ocean_thread_fork", merge_back: "ocean_thread_merge_back", status: "ocean_thread_transfers" })[
       action
     ],
 };
@@ -537,7 +554,7 @@ export function resolveT3McpToolDefinition(
 const ACTION_SUMMARIES: Readonly<
   Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
 > = {
-  t3_thread_configure: ({ modelSelection }) =>
+  ocean_thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
   schedule_task: ({ scheduledTaskId }) =>
     scheduledTaskId === undefined ? "schedule-create" : "schedule-update",
