@@ -1,6 +1,6 @@
 [package]
 name = "ocean-tauri"
-version = "0.1.13"
+version = "0.1.0"
 description = "Lightweight Tauri v2 desktop shell for Ocean"
 authors = ["Ocean Contributors"]
 edition = "2021"
