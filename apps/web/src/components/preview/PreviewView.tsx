@@ -38,6 +38,7 @@ import {
 } from "~/browserHistoryStore";
 import { type ComposerImageAttachment, useComposerDraftStore } from "~/composerDraftStore";
 import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
+import { dataUrlToFile } from "~/lib/imageCompression";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 import { ensureLocalApi } from "~/localApi";
 import { getClientSettings } from "~/hooks/useSettings";
@@ -71,6 +72,7 @@ import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "~/keybind
 import { randomUUID } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
+import { ServerBrowserAnnotationOverlay } from "./ServerBrowserAnnotationOverlay";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
 import { closePreviewSession } from "./closePreviewSession";
@@ -191,6 +193,7 @@ export function PreviewView({
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [find, setFind] = useState<{ tabId: string; requestId: number } | null>(null);
   const [pickActive, setPickActive] = useState(false);
+  const [serverAnnotateTabId, setServerAnnotateTabId] = useState<string | null>(null);
   const canSendAnnotation =
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
     Boolean(onSendAnnotation);
@@ -224,6 +227,10 @@ export function PreviewView({
   const runtimeTabId = tabId
     ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
     : null;
+  const serverAnnotateActive = runtimeTabId !== null && serverAnnotateTabId === runtimeTabId;
+  const serverStreamAccess = usePreviewStreamAccess(threadRef.environmentId, {
+    retry: serverAnnotateActive,
+  });
   if (find !== null && find.tabId !== runtimeTabId) setFind(null);
   const recordingRuntimeTabId =
     tabId && runtimeTabId
@@ -583,6 +590,31 @@ export function PreviewView({
   };
 
   const handleCapture = (record: boolean) => {
+    if (isServerTab && !record) {
+      const dataUrl = serverSurfaceRef.current?.canvas()?.toDataURL("image/png");
+      if (!dataUrl) return;
+      const id = randomUUID();
+      const file = dataUrlToFile(dataUrl, `preview-screenshot-${Date.now()}.png`, "image/png");
+      if (file.size === 0) return;
+      void readComposerImageBytes(file).then(() => {
+        addImage(threadRef, {
+          type: "image",
+          id,
+          name: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          previewUrl: dataUrl,
+          file,
+        });
+        toastManager.add(
+          stackedThreadToast({
+            type: "success",
+            title: gt("Screenshot attached to composer"),
+          }),
+        );
+      });
+      return;
+    }
     if (!previewBridge || !runtimeTabId || !tabId) return;
     const bridge = previewBridge;
     if (recordingRuntimeTabId) {
@@ -820,7 +852,56 @@ export function PreviewView({
     );
   };
 
+  const commitPreviewAnnotation = async (
+    picked: PreviewAnnotationPayload,
+    submission: "attach" | "send",
+    screenshotFailed = false,
+  ) => {
+    // Send annotations even if the optional crop fails or stalls; drop failed screenshots so prompts cannot
+    // claim an attachment.
+    const capture = capturePreviewAnnotationScreenshot(picked);
+    const cropDropped = screenshotFailed || capture.status === "failed";
+    const annotation = capture.status === "failed" ? { ...picked, screenshot: null } : picked;
+    if (capture.status === "captured") await readComposerImageBytes(capture.file);
+    addPreviewAnnotation(threadRef, annotation);
+    if (cropDropped) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt("Could not capture the picked element"),
+          description: gt("The annotation was kept without the screenshot."),
+        }),
+      );
+    }
+    const screenshotFile = capture.status === "captured" ? capture.file : null;
+    const image =
+      screenshotFile && annotation.screenshot
+        ? ({
+            type: "image",
+            id: annotation.id,
+            name: screenshotFile.name,
+            mimeType: screenshotFile.type,
+            sizeBytes: screenshotFile.size,
+            previewUrl: annotation.screenshot.dataUrl,
+            file: screenshotFile,
+          } satisfies ComposerImageAttachment)
+        : null;
+    if (image) {
+      addImage(threadRef, image);
+    }
+    if (
+      submission === "send" &&
+      readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
+    ) {
+      onSendAnnotation?.(annotation, image);
+    }
+  };
+
   const handlePickElement = () => {
+    if (isServerTab) {
+      setServerAnnotateTabId((current) => (current === runtimeTabId ? null : runtimeTabId));
+      return;
+    }
     if (!previewBridge || !runtimeTabId) return;
     if (pickActiveRef.current) {
       pickActiveRef.current.cancelled = true;
@@ -881,44 +962,7 @@ export function PreviewView({
         submitted = true;
       }
       const { annotation: picked, submission, screenshotFailed = false } = result;
-      // Send annotations even if the optional crop fails or stalls; drop failed screenshots so prompts cannot
-      // claim an attachment.
-      const capture = capturePreviewAnnotationScreenshot(picked);
-      const cropDropped = screenshotFailed || capture.status === "failed";
-      const annotation = capture.status === "failed" ? { ...picked, screenshot: null } : picked;
-      if (capture.status === "captured") await readComposerImageBytes(capture.file);
-      addPreviewAnnotation(threadRef, annotation);
-      if (cropDropped) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt("Could not capture the picked element"),
-            description: gt("The annotation was kept without the screenshot."),
-          }),
-        );
-      }
-      const screenshotFile = capture.status === "captured" ? capture.file : null;
-      const image =
-        screenshotFile && annotation.screenshot
-          ? ({
-              type: "image",
-              id: annotation.id,
-              name: screenshotFile.name,
-              mimeType: screenshotFile.type,
-              sizeBytes: screenshotFile.size,
-              previewUrl: annotation.screenshot.dataUrl,
-              file: screenshotFile,
-            } satisfies ComposerImageAttachment)
-          : null;
-      if (image) {
-        addImage(threadRef, image);
-      }
-      if (
-        submission === "send" &&
-        readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
-      ) {
-        onSendAnnotation?.(annotation, image);
-      }
+      await commitPreviewAnnotation(picked, submission, screenshotFailed);
     }).then(finishPick);
   };
 
@@ -1052,8 +1096,10 @@ export function PreviewView({
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
-        onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-        captureDisabled={!desktopOverlay || isUnreachable}
+        onCapture={tabId && (previewBridge || isServerTab) ? handleCapture : undefined}
+        captureDisabled={
+          isServerTab ? isUnreachable || showEmptyState : !desktopOverlay || isUnreachable
+        }
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
           tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
@@ -1062,8 +1108,8 @@ export function PreviewView({
         pictureInPictureDisabled={
           isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
         }
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
-        pickActive={pickActive}
+        onPickElement={tabId && (previewBridge || isServerTab) ? handlePickElement : undefined}
+        pickActive={isServerTab ? serverAnnotateActive : pickActive}
         pickDisabled={!tabId || isUnreachable}
         pickDisabledReason={
           isUnreachable
@@ -1159,6 +1205,22 @@ export function PreviewView({
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />
+              {serverAnnotateActive && !showEmptyState && !isUnreachable ? (
+                <ServerBrowserAnnotationOverlay
+                  surfaceRef={serverSurfaceRef}
+                  access={serverStreamAccess}
+                  threadId={threadRef.threadId}
+                  tabId={snapshot.tabId}
+                  pageUrl={url}
+                  pageTitle={"title" in navStatus ? (navStatus.title || null) : null}
+                  canSend={canSendAnnotation}
+                  onCancel={() => setServerAnnotateTabId(null)}
+                  onSubmit={(annotation, submission) => {
+                    setServerAnnotateTabId(null);
+                    void commitPreviewAnnotation(annotation, submission);
+                  }}
+                />
+              ) : null}
             </div>
           </>
         ) : runtimeTabId && snapshot && !showEmptyState ? (

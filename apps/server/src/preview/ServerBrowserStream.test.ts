@@ -104,6 +104,7 @@ it.effect.each([
       clearProfile: () => Effect.void,
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
       attachViewer: (input) =>
         Effect.sync(() => {
@@ -180,6 +181,7 @@ it.effect("sends replies ahead of stale frames and only the newest frame after a
       clearProfile: () => Effect.void,
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
       attachViewer: () => Effect.succeed({ output, input: () => Effect.void }),
     });
@@ -260,6 +262,7 @@ it.effect.each([
       clearProfile: () => Effect.void,
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
       attachViewer: () => {
         attachments++;
@@ -307,6 +310,7 @@ it.effect("serves a tab's download only to an authorized session", () =>
             ? Option.some({ path, fileName: "Q3 report.csv" })
             : Option.none();
         }),
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
       attachViewer: () => Effect.die("unused"),
     });
@@ -349,6 +353,7 @@ it.effect("passes uploaded files to the page's open picker and needs operate sco
       clearProfile: () => Effect.void,
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: (input) =>
         Effect.sync(() => {
           answers.push({
@@ -418,6 +423,7 @@ it.effect.each([
       clearProfile: () => Effect.void,
       profileReporter: Effect.succeed(() => Effect.void),
       openDownload: () => Effect.succeedNone,
+      inspectPoint: () => Effect.succeedNone,
       answerFileChooser: () => Effect.succeed(false),
       attachViewer: () => Effect.fail(new ServerBrowser.ServerBrowserLaunchError({ cause: error })),
     });
@@ -454,5 +460,64 @@ it.effect.each([
       need,
       command: "sudo t3 browser setup",
     });
+  }),
+);
+
+it.effect("inspects an element at a point via /api/preview-stream/inspect", () =>
+  Effect.gen(function* () {
+    const inspected: Array<{ threadId: string; tabId: string; x: number; y: number }> = [];
+    const sampleElement = {
+      pageUrl: "https://example.com",
+      pageTitle: "Example",
+      tagName: "button",
+      selector: "#submit-btn",
+      htmlPreview: "<button id=\"submit-btn\">Save</button>",
+      componentName: "SaveButton",
+      source: null,
+      stack: [],
+      styles: "display: inline-flex; size: 120x36",
+      pickedAt: "2026-12-03T00:00:00.000Z",
+      rect: { x: 100, y: 200, width: 120, height: 36 },
+    };
+    const browser = ServerBrowser.ServerBrowser.of({
+      clearProfile: () => Effect.void,
+      profileReporter: Effect.succeed(() => Effect.void),
+      openDownload: () => Effect.succeedNone,
+      inspectPoint: (input) =>
+        Effect.sync(() => {
+          inspected.push(input);
+          return Option.some(sampleElement);
+        }),
+      answerFileChooser: () => Effect.succeed(false),
+      attachViewer: () => Effect.die("unexpected attachViewer"),
+    });
+    const webHandler = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        HttpRouter.toWebHandler(
+          routeLayer.pipe(
+            Layer.provide(Layer.succeed(ServerBrowser.ServerBrowser, browser)),
+            Layer.provide(platformLayer),
+            Layer.provideMerge(
+              makeAuth([AuthOrchestrationReadScope, AuthPreviewOperateScope], undefined).layer,
+            ),
+          ),
+          { disableLogger: true },
+        ),
+      ),
+      ({ dispose }) => Effect.promise(dispose),
+    );
+    const response = yield* Effect.promise(() =>
+      webHandler.handler(
+        new Request("http://ocean.test/api/preview-stream/inspect?threadId=thread-1&tabId=tab-1", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ x: 150, y: 215 }),
+        }),
+      ),
+    );
+    expect(response.status).toBe(200);
+    const json = (yield* Effect.promise(() => response.json())) as { element: unknown };
+    expect(inspected).toEqual([{ threadId: "thread-1", tabId: "tab-1", x: 150, y: 215 }]);
+    expect(json.element).toEqual(sampleElement);
   }),
 );

@@ -12,6 +12,8 @@ import {
   INCOGNITO_BROWSER_PROFILE_ID,
   isBuiltInBrowserProfileId,
   resolveBrowserProfiles,
+  type PickedElementPayload,
+  type PreviewAnnotationRect,
   type PreviewReportProfilesInput,
   type PreviewReportStatusInput,
   PREVIEW_AUTOMATION_SERVER_OPERATIONS,
@@ -400,6 +402,15 @@ export class ServerBrowser extends Context.Service<
       readonly tabId: string;
       readonly downloadId: string;
     }) => Effect.Effect<Option.Option<{ readonly path: string; readonly fileName: string }>>;
+
+    readonly inspectPoint: (input: {
+      readonly threadId: string;
+      readonly tabId: string;
+      readonly x: number;
+      readonly y: number;
+    }) => Effect.Effect<
+      Option.Option<PickedElementPayload & { readonly rect: PreviewAnnotationRect }>
+    >;
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
 
@@ -1759,6 +1770,159 @@ const make = Effect.gen(function* () {
       return download === undefined
         ? Option.none()
         : Option.some({ path: download.path, fileName: download.fileName });
+    });
+
+  const inspectPoint: ServerBrowser["Service"]["inspectPoint"] = (input) =>
+    Effect.promise(async () => {
+      const tab = tabs.get(tabKey(input.threadId, input.tabId));
+      if (!tab) return Option.none();
+      const result = await tab.page
+        .evaluate(
+          ({ x, y }) => {
+            interface DomAttr {
+              name: string;
+              value: string;
+            }
+            interface DomEl {
+              id: string;
+              tagName: string;
+              innerText?: string;
+              attributes: ArrayLike<DomAttr>;
+              parentElement: DomEl | null;
+              children: ArrayLike<DomEl>;
+              shadowRoot: { elementFromPoint(x: number, y: number): DomEl | null } | null;
+              getAttribute(name: string): string | null;
+              getBoundingClientRect(): { left: number; top: number; width: number; height: number };
+            }
+            const g = globalThis as unknown as {
+              document: {
+                title: string;
+                elementFromPoint(x: number, y: number): DomEl | null;
+              };
+              window: { location: { href: string } };
+              CSS?: { escape?: (value: string) => string };
+              getComputedStyle(el: DomEl): {
+                display: string;
+                position: string;
+                fontSize: string;
+                color: string;
+                backgroundColor: string;
+              };
+            };
+
+            const pickDeep = (px: number, py: number): DomEl | null => {
+              let el = g.document.elementFromPoint(px, py);
+              while (el?.shadowRoot) {
+                const inner = el.shadowRoot.elementFromPoint(px, py);
+                if (!inner || inner === el) break;
+                el = inner;
+              }
+              return el;
+            };
+            const el = pickDeep(x, y);
+            if (!el) return null;
+
+            const escapeIdent = (value: string) =>
+              typeof g.CSS !== "undefined" && typeof g.CSS.escape === "function"
+                ? g.CSS.escape(value)
+                : value.replace(/([^\w-])/g, "\\$1");
+
+            const buildSelector = (target: DomEl): string => {
+              if (target.id) return `#${escapeIdent(target.id)}`;
+              const testId = target.getAttribute("data-testid");
+              if (testId) return `[data-testid="${testId.replaceAll('"', '\\"')}"]`;
+              const ariaLabel = target.getAttribute("aria-label");
+              if (ariaLabel) {
+                return `${target.tagName.toLowerCase()}[aria-label="${ariaLabel.replaceAll('"', '\\"')}"]`;
+              }
+              const parts: string[] = [];
+              let current: DomEl | null = target;
+              for (let depth = 0; current && depth < 5; depth++) {
+                const tag = current.tagName.toLowerCase();
+                if (current.id) {
+                  parts.unshift(`#${escapeIdent(current.id)}`);
+                  break;
+                }
+                const parent: DomEl | null = current.parentElement;
+                if (!parent) {
+                  parts.unshift(tag);
+                  break;
+                }
+                const siblings = Array.from(parent.children).filter(
+                  (child) => child.tagName === current!.tagName,
+                );
+                const part =
+                  siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(current) + 1})` : tag;
+                parts.unshift(part);
+                current = parent;
+              }
+              return parts.join(" > ");
+            };
+
+            const findReactComponent = (node: DomEl): string | null => {
+              const fiberKey = Object.keys(node).find((key) => key.startsWith("__reactFiber$"));
+              if (!fiberKey) return null;
+              let fiber = (node as unknown as Record<string, unknown>)[fiberKey] as
+                | { type?: unknown; return?: unknown }
+                | undefined;
+              for (let i = 0; fiber && i < 12; i++) {
+                const type = fiber.type as
+                  | { displayName?: string; name?: string }
+                  | undefined;
+                if (type && typeof type !== "string") {
+                  const name = type.displayName ?? type.name;
+                  if (name && !name.startsWith("_")) return name;
+                }
+                fiber = fiber.return as typeof fiber;
+              }
+              return null;
+            };
+
+            const rect = el.getBoundingClientRect();
+            const cs = g.getComputedStyle(el);
+            const styles = [
+              `display: ${cs.display}`,
+              `position: ${cs.position}`,
+              `font-size: ${cs.fontSize}`,
+              `color: ${cs.color}`,
+              `background: ${cs.backgroundColor}`,
+              `size: ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+            ].join("; ");
+
+            const textSnippet =
+              typeof el.innerText === "string" ? el.innerText.replace(/\s+/g, " ").trim() : "";
+            const attrs = Array.from(el.attributes)
+              .slice(0, 4)
+              .map((attr) => `${attr.name}="${attr.value.slice(0, 40)}"`)
+              .join(" ");
+            const openTag = `<${el.tagName.toLowerCase()}${attrs ? ` ${attrs}` : ""}>`;
+            const htmlPreview = textSnippet
+              ? `${openTag}${textSnippet.slice(0, 180)}${textSnippet.length > 180 ? "…" : ""}</${el.tagName.toLowerCase()}>`
+              : openTag;
+
+            return {
+              pageUrl: g.window.location.href,
+              pageTitle: g.document.title || null,
+              tagName: el.tagName.toLowerCase(),
+              selector: buildSelector(el),
+              htmlPreview: htmlPreview.slice(0, 260),
+              componentName: findReactComponent(el),
+              source: null,
+              stack: [],
+              styles,
+              pickedAt: new Date().toISOString(),
+              rect: {
+                x: Math.round(rect.left),
+                y: Math.round(rect.top),
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+              },
+            };
+          },
+          { x: input.x, y: input.y },
+        )
+        .catch(() => null);
+      return result === null ? Option.none() : Option.some(result);
     });
 
   const preparedContexts = new WeakSet<BrowserContext>();
@@ -3801,6 +3965,7 @@ const make = Effect.gen(function* () {
     clearProfile,
     profileReporter,
     openDownload,
+    inspectPoint,
     answerFileChooser,
   });
 });

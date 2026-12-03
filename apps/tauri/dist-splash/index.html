@@ -50,55 +50,62 @@
         place-items: center;
         will-change: transform, opacity;
         transition:
-          opacity 160ms cubic-bezier(0.16, 1, 0.3, 1),
-          transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+          opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
       }
       .stage.exiting {
         opacity: 0;
-        transform: scale(1.025) translateZ(0);
+        transform: scale3d(1.02, 1.02, 1);
       }
       .glow {
         position: absolute;
-        width: 196px;
-        height: 196px;
+        width: 220px;
+        height: 220px;
         border-radius: 999px;
-        background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0%, rgba(9, 9, 11, 0) 68%);
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.13) 0%, rgba(9, 9, 11, 0) 68%);
         opacity: 0;
-        transform: scale(0.72) translateZ(0);
+        transform: scale3d(0.72, 0.72, 1);
         will-change: transform, opacity;
         animation: glowIn 1050ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
         pointer-events: none;
       }
       .mark-wrap {
         position: relative;
-        width: 88px;
-        height: 88px;
+        width: 104px;
+        height: 104px;
         transform: translateZ(0);
+      }
+      .ribbon-layer {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transform-origin: 50% 50%;
+        backface-visibility: hidden;
+        will-change: transform, opacity;
       }
       .mark {
         position: relative;
-        width: 88px;
-        height: 88px;
+        width: 104px;
+        height: 104px;
         display: block;
       }
-      .ribbon {
-        opacity: 0;
-        transform-box: fill-box;
-        transform-origin: center;
-        will-change: transform, opacity, clip-path;
+      .l1 {
+        animation: ribbonIn 700ms cubic-bezier(0.16, 1, 0.3, 1) 0ms forwards;
       }
-      .r1 {
-        animation: ribbonIn 720ms cubic-bezier(0.16, 1, 0.3, 1) 40ms forwards;
+      .l2 {
+        animation: ribbonIn 700ms cubic-bezier(0.16, 1, 0.3, 1) 90ms forwards;
       }
-      .r2 {
-        animation: ribbonIn 720ms cubic-bezier(0.16, 1, 0.3, 1) 140ms forwards;
+      .l3 {
+        animation: ribbonIn 700ms cubic-bezier(0.16, 1, 0.3, 1) 180ms forwards;
       }
-      .r3 {
-        animation: ribbonIn 720ms cubic-bezier(0.16, 1, 0.3, 1) 240ms forwards;
+      .sheen-svg {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
       }
       .sheen {
         opacity: 0;
-        transform: translate3d(-64px, 0, 0);
+        transform: translate3d(-260px, 0, 0);
         will-change: transform, opacity;
         animation: sheenSweep 640ms cubic-bezier(0.16, 1, 0.3, 1) 480ms forwards;
       }
@@ -118,40 +125,38 @@
       @keyframes ribbonIn {
         0% {
           opacity: 0;
-          clip-path: inset(0 100% 0 0);
-          transform: translate3d(-6px, 8px, 0) scale(0.9);
+          transform: translate3d(-6px, 10px, 0) scale3d(0.88, 0.88, 1) rotate(-8deg);
         }
         100% {
           opacity: 1;
-          clip-path: inset(0 0 0 0);
-          transform: translate3d(0, 0, 0) scale(1);
+          transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
         }
       }
       @keyframes sheenSweep {
         0% {
           opacity: 0;
-          transform: translate3d(-64px, 0, 0);
+          transform: translate3d(-260px, 0, 0);
         }
         25% {
           opacity: 0.9;
         }
         100% {
           opacity: 0;
-          transform: translate3d(68px, 0, 0);
+          transform: translate3d(280px, 0, 0);
         }
       }
       @keyframes glowIn {
         0% {
           opacity: 0;
-          transform: scale(0.72) translateZ(0);
+          transform: scale3d(0.72, 0.72, 1);
         }
         60% {
           opacity: 1;
-          transform: scale(1.03) translateZ(0);
+          transform: scale3d(1.03, 1.03, 1);
         }
         100% {
           opacity: 0.72;
-          transform: scale(1) translateZ(0);
+          transform: scale3d(1, 1, 1);
         }
       }
       .error-box {
@@ -204,20 +209,45 @@
     <div class="stripe-bg" aria-hidden="true"></div>
     <main id="stage" class="stage">
       <div class="glow" aria-hidden="true"></div>
-      <div class="mark-wrap">
-        <svg class="mark" viewBox="0 0 64 64" fill="none" aria-label="Ocean">
+      <div class="mark-wrap" role="img" aria-label="Ocean">
+        <div class="ribbon-layer l1">
+          <svg class="mark" viewBox="0 0 256 256" fill="none" shape-rendering="geometricPrecision">
+            <path
+              d="M94.0 46.0 C138.0 24.0 194.0 46.0 212.0 96.0 C225.0 132.0 215.0 174.0 184.0 202.0 C178.0 207.5 172.0 211.5 166.5 214.0 C188.0 189.0 200.0 156.0 196.0 120.0 C191.0 78.0 156.0 52.0 114.0 58.0 C104.0 59.5 96.0 62.5 89.5 65.5 C85.0 67.5 79.5 65.0 79.0 60.0 C78.5 54.0 84.5 50.5 94.0 46.0 Z"
+              fill="#FFFFFF"
+              fill-opacity="0.92"
+            />
+          </svg>
+        </div>
+        <div class="ribbon-layer l2">
+          <svg class="mark" viewBox="0 0 256 256" fill="none" shape-rendering="geometricPrecision">
+            <path
+              d="M86.0 82.0 C122.0 58.0 174.0 68.0 190.0 112.0 C206.0 156.0 180.0 208.0 130.0 222.0 C90.0 233.0 50.0 218.0 26.0 190.0 C48.0 202.0 76.0 206.0 104.0 197.0 C138.0 186.0 160.0 156.0 154.0 126.0 C148.5 100.0 124.0 94.0 102.0 106.0 C91.0 112.0 78.0 112.0 72.0 103.5 C66.0 95.0 72.0 91.0 86.0 82.0 Z"
+              fill="#F4F4F5"
+            />
+          </svg>
+        </div>
+        <div class="ribbon-layer l3">
+          <svg class="mark" viewBox="0 0 256 256" fill="none" shape-rendering="geometricPrecision">
+            <path
+              d="M106.0 118.0 C128.0 112.0 150.0 126.0 152.0 150.0 C154.0 172.0 140.0 194.0 118.0 205.0 C134.0 189.0 140.0 170.0 136.0 152.0 C132.0 134.0 118.0 126.0 104.0 129.0 C98.5 130.0 95.5 126.5 97.5 122.5 C99.0 119.5 101.5 119.2 106.0 118.0 Z"
+              fill="#A1A1AA"
+            />
+          </svg>
+        </div>
+        <svg class="mark sheen-svg" viewBox="0 0 256 256" fill="none" aria-hidden="true">
           <defs>
             <mask id="wave-mask">
               <path
-                d="M22.8 10.6 C34.8 6.4 48.4 13.0 52.2 25.4 C55.0 34.8 51.8 45.0 43.4 51.4 C48.4 43.8 49.8 34.2 47.0 26.0 C43.4 15.8 33.0 11.8 24.4 15.4 C22.8 16.0 21.4 15.6 20.8 14.4 C20.1 13.0 21.0 11.3 22.8 10.6 Z"
+                d="M94.0 46.0 C138.0 24.0 194.0 46.0 212.0 96.0 C225.0 132.0 215.0 174.0 184.0 202.0 C178.0 207.5 172.0 211.5 166.5 214.0 C188.0 189.0 200.0 156.0 196.0 120.0 C191.0 78.0 156.0 52.0 114.0 58.0 C104.0 59.5 96.0 62.5 89.5 65.5 C85.0 67.5 79.5 65.0 79.0 60.0 C78.5 54.0 84.5 50.5 94.0 46.0 Z"
                 fill="#FFFFFF"
               />
               <path
-                d="M21.4 20.2 C31.0 15.2 43.0 19.8 46.0 30.4 C49.0 41.2 42.4 53.2 30.2 56.0 C21.4 58.0 13.0 54.6 8.2 48.0 C15.6 51.4 24.4 51.2 31.4 46.6 C38.6 41.8 41.6 33.2 38.0 27.0 C35.0 21.8 28.4 22.2 24.2 24.8 C21.0 26.8 17.2 25.6 17.0 22.6 C16.9 21.2 18.8 21.6 21.4 20.2 Z"
+                d="M86.0 82.0 C122.0 58.0 174.0 68.0 190.0 112.0 C206.0 156.0 180.0 208.0 130.0 222.0 C90.0 233.0 50.0 218.0 26.0 190.0 C48.0 202.0 76.0 206.0 104.0 197.0 C138.0 186.0 160.0 156.0 154.0 126.0 C148.5 100.0 124.0 94.0 102.0 106.0 C91.0 112.0 78.0 112.0 72.0 103.5 C66.0 95.0 72.0 91.0 86.0 82.0 Z"
                 fill="#FFFFFF"
               />
               <path
-                d="M27.6 29.2 C33.2 28.8 38.0 33.0 38.2 39.0 C38.4 44.6 34.4 49.6 28.6 51.6 C32.8 47.6 34.6 42.8 33.6 38.2 C32.6 34.4 29.8 32.4 27.0 32.4 C25.5 32.4 25.2 29.4 27.6 29.2 Z"
+                d="M106.0 118.0 C128.0 112.0 150.0 126.0 152.0 150.0 C154.0 172.0 140.0 194.0 118.0 205.0 C134.0 189.0 140.0 170.0 136.0 152.0 C132.0 134.0 118.0 126.0 104.0 129.0 C98.5 130.0 95.5 126.5 97.5 122.5 C99.0 119.5 101.5 119.2 106.0 118.0 Z"
                 fill="#FFFFFF"
               />
             </mask>
@@ -227,24 +257,8 @@
               <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
             </linearGradient>
           </defs>
-          <path
-            class="ribbon r1"
-            d="M22.8 10.6 C34.8 6.4 48.4 13.0 52.2 25.4 C55.0 34.8 51.8 45.0 43.4 51.4 C48.4 43.8 49.8 34.2 47.0 26.0 C43.4 15.8 33.0 11.8 24.4 15.4 C22.8 16.0 21.4 15.6 20.8 14.4 C20.1 13.0 21.0 11.3 22.8 10.6 Z"
-            fill="#FFFFFF"
-            fill-opacity="0.94"
-          />
-          <path
-            class="ribbon r2"
-            d="M21.4 20.2 C31.0 15.2 43.0 19.8 46.0 30.4 C49.0 41.2 42.4 53.2 30.2 56.0 C21.4 58.0 13.0 54.6 8.2 48.0 C15.6 51.4 24.4 51.2 31.4 46.6 C38.6 41.8 41.6 33.2 38.0 27.0 C35.0 21.8 28.4 22.2 24.2 24.8 C21.0 26.8 17.2 25.6 17.0 22.6 C16.9 21.2 18.8 21.6 21.4 20.2 Z"
-            fill="#F4F4F5"
-          />
-          <path
-            class="ribbon r3"
-            d="M27.6 29.2 C33.2 28.8 38.0 33.0 38.2 39.0 C38.4 44.6 34.4 49.6 28.6 51.6 C32.8 47.6 34.6 42.8 33.6 38.2 C32.6 34.4 29.8 32.4 27.0 32.4 C25.5 32.4 25.2 29.4 27.6 29.2 Z"
-            fill="#A1A1AA"
-          />
           <g mask="url(#wave-mask)">
-            <rect class="sheen" x="-24" y="-12" width="32" height="88" fill="url(#sheen-grad)" />
+            <rect class="sheen" x="-80" y="-24" width="110" height="304" fill="url(#sheen-grad)" />
           </g>
         </svg>
       </div>

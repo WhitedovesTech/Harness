@@ -65,6 +65,11 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
       ? yield* receiveUpload(browser, url.value.searchParams)
       : HttpServerResponse.text("Method Not Allowed", { status: 405 });
   }
+  if (url.value.pathname === `${PREVIEW_STREAM_ROUTE_PREFIX}/inspect`) {
+    return request.method === "POST"
+      ? yield* inspectPointHandler(browser, url.value.searchParams)
+      : HttpServerResponse.text("Method Not Allowed", { status: 405 });
+  }
   if (
     url.value.pathname !== `${PREVIEW_STREAM_ROUTE_PREFIX}/ws` ||
     request.headers.upgrade?.toLowerCase() !== "websocket"
@@ -301,6 +306,29 @@ const receiveUpload = Effect.fnUntraced(
   (effect, _browser, _params) => effect.pipe(Effect.scoped),
 );
 
+const inspectPointHandler = Effect.fnUntraced(function* (
+  browser: ServerBrowser.ServerBrowser["Service"],
+  params: URLSearchParams,
+) {
+  yield* authenticateMediaRequest(AuthPreviewOperateScope);
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const body = yield* request.json.pipe(Effect.orElseSucceed(() => null));
+  const x =
+    typeof body === "object" && body !== null && "x" in body ? Number(body.x) : Number.NaN;
+  const y =
+    typeof body === "object" && body !== null && "y" in body ? Number(body.y) : Number.NaN;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return HttpServerResponse.text("Invalid coordinates", { status: 400 });
+  }
+  const element = yield* browser.inspectPoint({
+    threadId: params.get("threadId") ?? "",
+    tabId: params.get("tabId") ?? "",
+    x,
+    y,
+  });
+  return yield* HttpServerResponse.json({ element: Option.getOrNull(element) });
+});
+
 export const routeLayer = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const browser = yield* ServerBrowser.ServerBrowser;
@@ -310,5 +338,6 @@ export const routeLayer = HttpRouter.use((router) =>
     const handler = makeHandler(browser).pipe(Effect.provideContext(platform));
     yield* router.add("GET", `${PREVIEW_STREAM_ROUTE_PREFIX}/*`, handler);
     yield* router.add("POST", `${PREVIEW_STREAM_ROUTE_PREFIX}/upload`, handler);
+    yield* router.add("POST", `${PREVIEW_STREAM_ROUTE_PREFIX}/inspect`, handler);
   }),
 );

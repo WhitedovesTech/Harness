@@ -47,6 +47,16 @@ import { cn } from "~/lib/utils";
 import { refreshPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
 import { observeResize } from "~/lib/observeResize";
 
+export interface ServerBrowserFrameMetrics {
+  readonly canvasRect: DOMRect;
+  readonly drawLeft: number;
+  readonly drawTop: number;
+  readonly drawWidth: number;
+  readonly drawHeight: number;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+}
+
 export interface ServerBrowserHandle {
   readonly navigate: (url: string) => void;
   readonly history: (delta: -1 | 1) => void;
@@ -54,6 +64,7 @@ export interface ServerBrowserHandle {
   readonly stopLoading: () => void;
   readonly viewport: (setting: PreviewViewportSetting) => void;
   readonly canvas: () => HTMLCanvasElement | null;
+  readonly getFrameMetrics: () => ServerBrowserFrameMetrics | null;
 }
 
 const RESIZE_THROTTLE_MS = 150;
@@ -329,6 +340,25 @@ export function ServerBrowserSurface(props: {
       stopLoading: () => send({ type: "stopLoading" }),
       viewport: (setting) => send({ type: "viewport", setting }),
       canvas: () => (!pdfUrl && hasFrameRef.current ? canvasRef.current : null),
+      getFrameMetrics: () => {
+        const canvas = !pdfUrl && hasFrameRef.current ? canvasRef.current : null;
+        const viewport = viewportRef.current;
+        if (!canvas || !viewport || canvas.width <= 0 || canvas.height <= 0) return null;
+        const canvasRect = canvas.getBoundingClientRect();
+        const fit = Math.min(canvasRect.width / canvas.width, canvasRect.height / canvas.height);
+        const drawWidth = canvas.width * fit;
+        const drawHeight = canvas.height * fit;
+        if (!(drawWidth > 0 && drawHeight > 0)) return null;
+        return {
+          canvasRect,
+          drawLeft: (canvasRect.width - drawWidth) / 2,
+          drawTop: (canvasRect.height - drawHeight) / 2,
+          drawWidth,
+          drawHeight,
+          viewportWidth: viewport.width,
+          viewportHeight: viewport.height,
+        };
+      },
     }),
     [pdfUrl, send],
   );

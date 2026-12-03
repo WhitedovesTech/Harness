@@ -1,6 +1,9 @@
 // @effect-diagnostics globalTimers:off globalFetch:off - This browser and WebView transport runs without an Effect runtime.
 import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
+export type { DeviceHubAccess };
 import {
+  type PickedElementPayload,
+  type PreviewAnnotationRect,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
@@ -155,6 +158,34 @@ export const previewStreamDownloadUrl = (
     }).toString()}`,
     target.access,
   );
+
+export async function inspectPreviewStreamPoint(
+  target: Pick<PreviewStreamTarget, "access" | "threadId" | "tabId">,
+  point: { readonly x: number; readonly y: number },
+): Promise<(PickedElementPayload & { readonly rect: PreviewAnnotationRect }) | null> {
+  const url = withDeviceHubQuery(
+    `${target.access.httpBase}/inspect?${new URLSearchParams({
+      threadId: target.threadId,
+      tabId: target.tabId,
+    }).toString()}`,
+    target.access,
+  );
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(point),
+      credentials: target.access.credentials ? "include" : "omit",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      element?: (PickedElementPayload & { readonly rect: PreviewAnnotationRect }) | null;
+    };
+    return data.element ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** A native select the controller pressed; answer with a `selectMenu` input. Box in page CSS px. */
 export interface PreviewStreamSelectMenu {
