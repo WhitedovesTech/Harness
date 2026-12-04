@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off - Spawns the OS default browser detached for /api/shell/open-external.
+import * as NodeChildProcess from "node:child_process";
+import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Mime from "effect/http/Mime";
 import {
   AuthOrchestrationOperateScope,
@@ -430,6 +433,48 @@ class DecodeOtlpTraceRecordsError extends Schema.TaggedError<DecodeOtlpTraceReco
   "DecodeOtlpTraceRecordsError",
   { cause: Schema.Defect() },
 ) {}
+
+export const SHELL_OPEN_EXTERNAL_PATH = "/api/shell/open-external";
+
+export const layerOpenExternalRoute = HttpRouter.add(
+  "POST",
+  SHELL_OPEN_EXTERNAL_PATH,
+  Effect.gen(function* () {
+    yield* authenticateRawRouteWithScope(AuthOrchestrationOperateScope);
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const body = yield* request.json.pipe(Effect.orElseSucceed(() => null));
+    const rawUrl =
+      typeof body === "object" && body !== null && "url" in body && typeof body.url === "string"
+        ? body.url.trim()
+        : "";
+    const parsed = URL.parse(rawUrl);
+    if (!parsed) {
+      return HttpServerResponse.text("Invalid URL", { status: 400 });
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return HttpServerResponse.text("Unsupported URL scheme", { status: 400 });
+    }
+    const platform = yield* HostProcess.Platform;
+    yield* Effect.try({
+      try: () => {
+        const [command, args] =
+          platform === "win32"
+            ? (["rundll32", ["url.dll,FileProtocolHandler", parsed.href]] as const)
+            : platform === "darwin"
+              ? (["open", [parsed.href]] as const)
+              : (["xdg-open", [parsed.href]] as const);
+        const child = NodeChildProcess.spawn(command, [...args], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        child.unref();
+      },
+      catch: () => undefined,
+    }).pipe(Effect.ignore);
+    return HttpServerResponse.empty({ status: 204 });
+  }),
+);
 
 // Tracing once-per-second renderer exports would create more spans than it forwards.
 export const layerOtlpTracesProxyRoute = HttpRouter.add(

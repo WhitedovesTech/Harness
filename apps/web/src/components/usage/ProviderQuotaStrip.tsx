@@ -8,8 +8,10 @@ import {
 import { formatResetsIn } from "@ocean/shared/usageLimitsCopy";
 import { formatTokens, formatUsd } from "@ocean/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { GaugeIcon, ShieldCheckIcon, ZapIcon } from "lucide-react";
+
+import { m } from "~/i18n/messages";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -67,10 +69,10 @@ export function isSubscriptionProviderSnapshot(
 export function shortQuotaWindowLabel(window: Pick<ServerProviderUsageWindow, "id" | "kind" | "label" | "windowDurationMins">): string {
   if (window.kind === "session") {
     if (window.windowDurationMins === 300 || /5\s*h|5-hour/i.test(window.label)) return "5h";
-    return "Sess";
+    return m(msg("Sess"));
   }
   if (window.kind === "weekly") return "7d";
-  if (window.kind === "monthly") return "Mo";
+  if (window.kind === "monthly") return m(msg("Mo"));
   if (/5\s*h/i.test(window.label)) return "5h";
   if (/week|7\s*d/i.test(window.label)) return "7d";
   return window.label.slice(0, 6);

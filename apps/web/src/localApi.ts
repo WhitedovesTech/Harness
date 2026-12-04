@@ -21,6 +21,20 @@ type TauriWindow = Window & {
   };
 };
 
+async function openExternalViaLocalServer(url: string): Promise<boolean> {
+  try {
+    const response = await fetch("/api/shell/open-external", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      credentials: "include",
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function createLocalApi(): LocalApi {
   return {
     dialogs: {
@@ -47,13 +61,26 @@ export function createLocalApi(): LocalApi {
         if (tauriWindow.__OCEAN_TAURI__) {
           const invoke = tauriWindow.__TAURI_INTERNALS__?.invoke;
           if (invoke) {
-            await invoke("open_external_url", { url });
+            try {
+              await invoke("open_external_url", { url });
+              return;
+            } catch {
+              // Fall through to local server / navigation fallback below.
+            }
+          }
+          if (await openExternalViaLocalServer(url)) {
             return;
           }
           window.location.assign(url);
           return;
         }
-        window.open(url, "_blank", "noopener,noreferrer");
+        const popup = window.open(url, "_blank", "noopener,noreferrer");
+        if (
+          !popup &&
+          (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
+        ) {
+          await openExternalViaLocalServer(url);
+        }
       },
       openSystemSettings: async (pane) => {
         if (!window.desktopBridge) {

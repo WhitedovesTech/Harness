@@ -96,16 +96,45 @@ fn retry_start_server(app: AppHandle, state: tauri::State<'_, Arc<AppState>>) {
     spawn_server_async(app, Arc::clone(state.inner()));
 }
 
-#[tauri::command]
-fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
-    let parsed = url::Url::parse(url.trim()).map_err(|err| format!("Invalid URL: {err}"))?;
+fn open_url_in_system_browser(app: &AppHandle, raw_url: &str) -> Result<(), String> {
+    let parsed = url::Url::parse(raw_url.trim()).map_err(|err| format!("Invalid URL: {err}"))?;
     match parsed.scheme() {
-        "http" | "https" => app
-            .opener()
-            .open_url(parsed.as_str(), None::<&str>)
-            .map_err(|err| format!("Failed to open browser: {err}")),
+        "http" | "https" => {
+            if app.opener().open_url(parsed.as_str(), None::<&str>).is_ok() {
+                return Ok(());
+            }
+            #[cfg(windows)]
+            {
+                std::process::Command::new("rundll32")
+                    .args(["url.dll,FileProtocolHandler", parsed.as_str()])
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|err| format!("Failed to open browser: {err}"))
+            }
+            #[cfg(target_os = "macos")]
+            {
+                std::process::Command::new("open")
+                    .arg(parsed.as_str())
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|err| format!("Failed to open browser: {err}"))
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                std::process::Command::new("xdg-open")
+                    .arg(parsed.as_str())
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|err| format!("Failed to open browser: {err}"))
+            }
+        }
         other => Err(format!("Unsupported URL scheme: {other}")),
     }
+}
+
+#[tauri::command]
+fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    open_url_in_system_browser(&app, &url)
 }
 
 fn focus_main_window(app: &AppHandle) {
@@ -133,7 +162,7 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
             "browser" => {
                 if let Ok(guard) = state.url.lock() {
                     if let Some(url) = guard.as_ref() {
-                        let _ = app.opener().open_url(url, None::<&str>);
+                        let _ = open_url_in_system_browser(app, url);
                     }
                 }
             }
@@ -206,7 +235,7 @@ pub fn run() {
                     if is_local_app_url(url, port) {
                         true
                     } else {
-                        let _ = nav_app.opener().open_url(url.as_str(), None::<&str>);
+                        let _ = open_url_in_system_browser(&nav_app, url.as_str());
                         false
                     }
                 })
@@ -215,7 +244,7 @@ pub fn run() {
                     if (url.scheme() == "http" || url.scheme() == "https")
                         && !is_local_app_url(&url, port)
                     {
-                        let _ = new_win_app.opener().open_url(url.as_str(), None::<&str>);
+                        let _ = open_url_in_system_browser(&new_win_app, url.as_str());
                     }
                     tauri::webview::NewWindowResponse::Deny
                 })
