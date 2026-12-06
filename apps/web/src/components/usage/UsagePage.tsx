@@ -7,7 +7,6 @@ import { Atom } from "effect/reactivity";
 import {
   USAGE_CONTRACT_VERSION,
   type EnvironmentId,
-  type ServerProvider,
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@ocean/contracts";
@@ -80,7 +79,6 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageLimitsSection } from "./UsageLimits";
-import { ProviderQuotaStrip } from "./ProviderQuotaStrip";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -100,7 +98,6 @@ import {
 } from "./usageShortcuts";
 import {
   PROVIDER_ORDER,
-  liveQuotaCards,
   PROVIDER_PRESENTATION,
   providersWithUsage,
   rankProvidersByMetric,
@@ -576,8 +573,6 @@ export function UsagePage() {
                 hiddenProviders={hiddenProviders}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
-                presentationsWithProviders={presentationsWithProviders}
-                onShowLimits={() => selectMetric("limits")}
                 onSelectModel={selectUsageModel}
               />
             )}
@@ -626,8 +621,6 @@ function UsageOverview({
   hiddenProviders,
   refreshingUsage,
   showChatGptSharing,
-  presentationsWithProviders,
-  onShowLimits,
   onSelectModel,
 }: {
   readonly merged: MergedUsage;
@@ -641,11 +634,6 @@ function UsageOverview({
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
-  readonly presentationsWithProviders: ReadonlyMap<
-    EnvironmentId,
-    { readonly serverConfig: { readonly providers: readonly ServerProvider[] } | null }
-  >;
-  readonly onShowLimits: () => void;
   readonly onSelectModel: (key: string) => void;
 }) {
   const gt = useGT();
@@ -690,72 +678,26 @@ function UsageOverview({
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
-
-  const selectedEnvIdSet = new Set(selectedEnvironments.map((env) => env.environmentId));
-  const hiddenDrivers = new Set(
-    [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
-  );
-  const liveQuotas = liveQuotaCards(
-    [...presentationsWithProviders]
-      .filter(([envId]) => selectedEnvIdSet.has(envId))
-      .map(([environmentId, presentation]) => ({
-        environmentId,
-        providers: presentation.serverConfig?.providers ?? [],
-      })),
-    hiddenDrivers,
-  );
+  const showSpeedCost = metric === "cost" && merged.speedCost.fast + merged.speedCost.ultrafast > 0;
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
-      {liveQuotas.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-foreground">
-              <T>Live quotas & headroom</T>
-            </h2>
-            <InlineButton tone="muted" onClick={onShowLimits}>
-              <T>View pooled limits →</T>
-            </InlineButton>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {liveQuotas.map(({ key, provider, showsDriverTotals }) => {
-              const usageKind = (Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[]).find(
-                (kind) => PROVIDER_PRESENTATION[kind].driverKind === provider.driver,
-              );
-              const totals =
-                showsDriverTotals && usageKind
-                  ? merged.providers.find((entry) => entry.provider === usageKind)
-                  : undefined;
-              return (
-                <ProviderQuotaStrip
-                  key={key}
-                  provider={provider}
-                  variant="overview-card"
-                  usageTotals={
-                    totals
-                      ? {
-                          totalTokens: totals.totalTokens,
-                          costUsd: totals.costUsd,
-                          sessions: totals.sessions,
-                        }
-                      : undefined
-                  }
-                />
-              );
-            })}
-          </div>
-        </section>
+      {sourceMessages.length > 0 ? (
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {sourceMessages.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
       ) : null}
-      {sourceMessages.map((message) => (
-        <p key={message} className="mb-4 text-sm text-muted-foreground">
-          {message}
-        </p>
-      ))}
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
-          <div className="flex flex-col gap-1">
+
+      <section
+        aria-label={metric === "cost" ? gt("Estimated cost") : gt("Processed tokens")}
+        className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
             <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              {metric === "cost" ? gt("Estimated cost") : gt("Tokens")}
+              {metric === "cost" ? gt("Estimated cost") : gt("Processed tokens")}
             </span>
             <p
               className={cn(
@@ -767,7 +709,7 @@ function UsageOverview({
                 ? formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens)}
             </p>
-            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <p className="inline-flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
               <span>
                 <span className={figureClass(loadingPartial)}>
                   {gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
@@ -775,9 +717,9 @@ function UsageOverview({
                     formatted: formatCount(merged.sessions, locale),
                   })}
                 </span>
-                {metric === "cost" && ` · ${gt("API estimate")}`}
+                {metric === "cost" ? ` · ${gt("API estimate")}` : null}
               </span>
-              {metric === "cost" && merged.costQuality.unpricedShare > 0 && (
+              {metric === "cost" && merged.costQuality.unpricedShare > 0 ? (
                 <Popover>
                   <PopoverTrigger
                     openOnHover
@@ -793,193 +735,56 @@ function UsageOverview({
                     </T>
                   </PopoverPopup>
                 </Popover>
-              )}
+              ) : null}
             </p>
           </div>
 
           {showChatGptSharing ? (
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>
                 <T>ChatGPT shared usage</T>
               </span>
               <ChatGptUsageButton size="xs" />
             </div>
           ) : null}
-
-          {rankedProviders.map((provider) => {
-            const totals = merged.providers.find((entry) => entry.provider === provider);
-            const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-            const providerSessions = totals?.sessions ?? 0;
-            const sessionLabel = gt(
-              "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
-              { count: providerSessions, formatted: formatCount(providerSessions, locale) },
-            );
-            const providerLoading = loadingProviders.has(provider);
-            const awaitingData = providerLoading && !providersWithData.has(provider);
-            return (
-              <div
-                key={provider}
-                className="flex flex-col gap-1.5 rounded-xl border border-border/40 bg-background/60 px-3.5 py-2.5 transition-colors hover:border-border/80"
-              >
-                <dl className="flex items-baseline justify-between gap-4">
-                  <dt className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-                    <span
-                      aria-hidden
-                      className="size-2 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor: PROVIDER_PRESENTATION[provider].color,
-                      }}
-                    />
-                    <ProviderMark provider={provider} className="size-4" />
-                    <span className="flex min-w-0 items-baseline gap-1.5">
-                      <span className="truncate font-medium">
-                        {PROVIDER_PRESENTATION[provider].label}
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums",
-                          figureClass(providerLoading),
-                          awaitingData && "invisible",
-                        )}
-                      >
-                        {sessionLabel}
-                      </span>
-                    </span>
-                  </dt>
-                  <dd
-                    className={cn(
-                      "shrink-0 text-sm font-semibold text-foreground tabular-nums",
-                      figureClass(providerLoading),
-                    )}
-                  >
-                    {awaitingData
-                      ? "-"
-                      : metric === "cost"
-                        ? formatUsd(totals?.costUsd ?? 0, locale)
-                        : formatTokens(totals?.totalTokens ?? 0)}
-                  </dd>
-                </dl>
-                <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-muted/70">
-                  {share > 0 && !awaitingData ? (
-                    <div
-                      className="h-full rounded-full transition-[width] duration-300 ease-out"
-                      style={{
-                        width: `max(4%, ${share * 100}%)`,
-                        backgroundColor: PROVIDER_PRESENTATION[provider].color,
-                      }}
-                    />
-                  ) : null}
-                </div>
-                <p
-                  className={cn(
-                    "text-xs text-muted-foreground",
-                    figureClass(providerLoading),
-                    awaitingData && "invisible",
-                  )}
-                >
-                  {metric === "cost"
-                    ? gt("{share} of cost · {tokens} tokens", {
-                        share: formatPercent(share),
-                        tokens: formatTokens(totals?.totalTokens ?? 0),
-                      })
-                    : gt("{share} of tokens · {cost}", {
-                        share: formatPercent(share),
-                        cost: formatUsd(totals?.costUsd ?? 0, locale),
-                      })}
-                </p>
-              </div>
-            );
-          })}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
-          <h2 className="text-sm font-medium text-foreground">
-            {shownHourly
-              ? metric === "tokens"
-                ? gt("Hourly processed tokens")
-                : gt("Hourly cost")
-              : metric === "tokens"
-                ? gt("Daily processed tokens")
-                : gt("Daily cost")}
-          </h2>
-          <UsageProviderChart
-            providers={activeProviders}
-            loadingProviders={chartLoadingProviders}
-            days={days}
-            daily={merged.daily}
-            hours={hours}
-            hourly={merged.hourly}
-            metric={metric}
-            referenceTime={shownWindow.untilTime}
-            resolution={shownHourly ? "hour" : "day"}
-            timeZone={shownWindow.timeZone}
-            hour12={hour12}
-          />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-sm font-medium text-foreground">
-          <T>Totals</T>
-        </h2>
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Metric
-            loading={loadingPartial}
-            label={gt("Processed tokens")}
-            value={formatTokens(merged.totalTokens)}
-          />
-          <Metric
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border/50 pt-4 sm:grid-cols-3 md:grid-cols-5">
+          {metric === "cost" ? (
+            <SummaryStat
+              loading={loadingPartial}
+              label={gt("Processed tokens")}
+              value={formatTokens(merged.totalTokens)}
+            />
+          ) : (
+            <SummaryStat
+              loading={loadingPartial}
+              label={gt("Estimated cost")}
+              value={formatUsd(merged.costUsd, locale)}
+            />
+          )}
+          <SummaryStat
             loading={loadingPartial}
             label={gt("Cached input")}
             value={formatTokens(merged.cachedInputTokens)}
           />
-          <Metric
+          <SummaryStat
             loading={loadingPartial}
             label={gt("Uncached input")}
             value={formatTokens(merged.uncachedInputTokens)}
           />
-          <Metric
+          <SummaryStat
             loading={loadingPartial}
             label={gt("Output", { $context: "output tokens" })}
             value={formatTokens(merged.outputTokens)}
           />
-          <Metric
+          <SummaryStat
             loading={loadingPartial}
             label={gt("Cache savings")}
             value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
           />
         </dl>
       </section>
-
-      {merged.totalTokens > 0 ? (
-        <section
-          className={cn("grid gap-x-12 gap-y-8 lg:grid-cols-2", figureClass(loadingPartial))}
-        >
-          {metric === "tokens" ? (
-            <UsageShareBar
-              label={gt("Tokens by type")}
-              segments={tokenTypeSegments(merged)}
-              format={formatTokens}
-            />
-          ) : (
-            <>
-              <UsageShareBar
-                label={gt("Cost by type")}
-                segments={costTypeSegments(merged.categoryCost)}
-                format={(value: number) => formatUsd(value, locale)}
-              />
-              {merged.speedCost.fast + merged.speedCost.ultrafast > 0 ? (
-                <UsageShareBar
-                  label={gt("Cost by speed")}
-                  segments={speedCostSegments(merged.speedCost)}
-                  format={(value: number) => formatUsd(value, locale)}
-                  aside={<SpeedPremium premiumUsd={merged.speedCost.premium} />}
-                />
-              ) : null}
-            </>
-          )}
-        </section>
-      ) : null}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
@@ -1009,22 +814,22 @@ function UsageOverview({
         </div>
 
         {breakdown === "model" ? (
-          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/40">
+          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-xs">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30 text-right text-xs text-muted-foreground">
-                  <th className="py-2.5 pr-3 pl-4 text-left font-medium">#</th>
+                  <th className="w-10 py-2.5 pr-3 pl-4 text-left font-medium">#</th>
                   <th className="w-full py-2.5 text-left font-medium">
                     <T>Model</T>
                   </th>
-                  <th className="py-2.5 pl-6 font-medium">
-                    <T>Cost</T>
+                  <th className="py-2.5 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Cost</T> : <T>Tokens</T>}
                   </th>
-                  <th className="hidden py-2.5 pl-6 font-medium sm:table-cell">
+                  <th className="hidden py-2.5 pl-6 font-medium whitespace-nowrap sm:table-cell">
                     <T context="column heading, percentage share">Share</T>
                   </th>
-                  <th className="py-2.5 pr-4 pl-6 font-medium">
-                    <T>Tokens</T>
+                  <th className="py-2.5 pr-4 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Tokens</T> : <T>Cost</T>}
                   </th>
                 </tr>
               </thead>
@@ -1040,25 +845,32 @@ function UsageOverview({
                     const key = `${model.provider}:${model.model}`;
                     const value = metric === "tokens" ? model.totalTokens : model.costUsd;
                     const hasBar = value > 0 && breakdownPeak > 0;
-                    const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
+                    const share = modelShare(model, metric);
                     const rowFigures = figureClass(loadingProviders.has(model.provider));
+                    const costCell = isModelCostUnknown(model) ? (
+                      <span className="text-muted-foreground">
+                        <T>Unpriced</T>
+                      </span>
+                    ) : (
+                      formatUsd(model.costUsd, locale)
+                    );
+                    const tokensCell = formatTokens(model.totalTokens);
                     return (
                       <tr
                         key={key}
                         className="relative border-b border-border/40 text-right whitespace-nowrap text-muted-foreground tabular-nums transition-colors last:border-b-0 hover:bg-muted/40 has-focus-visible:bg-muted/40"
                       >
-                        <td className="py-3 pr-3 pl-4 text-left text-xs">{index + 1}</td>
-                        <td className="py-3 text-left whitespace-normal">
+                        <td className="py-3 pr-3 pl-4 align-middle text-left text-xs">
+                          {index + 1}
+                        </td>
+                        <td className="py-3 align-middle text-left whitespace-normal">
                           <button
                             type="button"
                             onClick={() => onSelectModel(key)}
-                            className={cn(
-                              "flex items-center gap-2 text-left font-medium text-foreground outline-none after:absolute after:inset-0",
-                              !hasBar && "py-0.5",
-                            )}
+                            className="flex items-center gap-2 text-left font-medium text-foreground outline-none after:absolute after:inset-0"
                           >
-                            <ProviderMark provider={model.provider} className="size-3.5" />
-                            {model.model}
+                            <ProviderMark provider={model.provider} className="size-3.5 shrink-0" />
+                            <span>{model.model}</span>
                           </button>
                           {hasBar ? (
                             <div
@@ -1078,22 +890,21 @@ function UsageOverview({
                             </div>
                           ) : null}
                         </td>
-                        <td className={cn("py-3 pl-6 text-foreground", rowFigures)}>
-                          {isModelCostUnknown(model) ? (
-                            <span className="text-muted-foreground">
-                              <T>Unpriced</T>
-                            </span>
-                          ) : (
-                            formatUsd(model.costUsd, locale)
+                        <td
+                          className={cn(
+                            "py-3 pl-6 align-middle font-medium text-foreground",
+                            rowFigures,
                           )}
-                        </td>
-                        <td className={cn("hidden py-3 pl-6 sm:table-cell", rowFigures)}>
-                          {share === null ? "" : formatPercent(share)}
+                        >
+                          {metric === "cost" ? costCell : tokensCell}
                         </td>
                         <td
-                          className={cn("py-3 pr-4 pl-6 font-medium text-foreground", rowFigures)}
+                          className={cn("hidden py-3 pl-6 align-middle sm:table-cell", rowFigures)}
                         >
-                          {formatTokens(model.totalTokens)}
+                          {share === null ? "" : formatPercent(share)}
+                        </td>
+                        <td className={cn("py-3 pr-4 pl-6 align-middle", rowFigures)}>
+                          {metric === "cost" ? tokensCell : costCell}
                         </td>
                       </tr>
                     );
@@ -1104,7 +915,7 @@ function UsageOverview({
           </div>
         ) : (
           <div
-            className="overflow-x-auto rounded-2xl border border-border/60 bg-card/40 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="overflow-x-auto rounded-2xl border border-border/60 bg-card/50 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             role="region"
             aria-label={gt("Usage breakdown by time")}
             tabIndex={0}
@@ -1127,7 +938,7 @@ function UsageOverview({
                     <T>Total</T>
                   </th>
                   <th className="py-2.5 pr-4 pl-4 text-right font-medium">
-                    <T>Tokens</T>
+                    {metric === "cost" ? <T>Tokens</T> : <T>Cost</T>}
                   </th>
                 </tr>
               </thead>
@@ -1152,24 +963,31 @@ function UsageOverview({
                           ? formatHourShort(period.hourStart, shownWindow.timeZone, hour12, locale)
                           : formatDayShort(period.day, locale)}
                       </td>
-                      {activeProviders.map((provider) => (
-                        <td
-                          key={provider}
-                          className={cn(
-                            "py-2.5 pl-4 text-right text-muted-foreground tabular-nums",
-                            figureClass(loadingProviders.has(provider)),
-                          )}
-                        >
-                          {formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
-                        </td>
-                      ))}
+                      {activeProviders.map((provider) => {
+                        const providerEntry = period.byProvider.get(provider);
+                        return (
+                          <td
+                            key={provider}
+                            className={cn(
+                              "py-2.5 pl-4 text-right text-muted-foreground tabular-nums",
+                              figureClass(loadingProviders.has(provider)),
+                            )}
+                          >
+                            {metric === "cost"
+                              ? formatUsd(providerEntry?.costUsd ?? 0, locale)
+                              : formatTokens(providerEntry?.totalTokens ?? 0)}
+                          </td>
+                        );
+                      })}
                       <td
                         className={cn(
                           "py-2.5 pl-4 text-right font-medium text-foreground tabular-nums",
                           figureClass(loadingPartial),
                         )}
                       >
-                        {formatUsd(period.costUsd, locale)}
+                        {metric === "cost"
+                          ? formatUsd(period.costUsd, locale)
+                          : formatTokens(period.totalTokens)}
                       </td>
                       <td
                         className={cn(
@@ -1177,7 +995,9 @@ function UsageOverview({
                           figureClass(loadingPartial),
                         )}
                       >
-                        {formatTokens(period.totalTokens)}
+                        {metric === "cost"
+                          ? formatTokens(period.totalTokens)
+                          : formatUsd(period.costUsd, locale)}
                       </td>
                     </tr>
                   ))
@@ -1187,6 +1007,170 @@ function UsageOverview({
           </div>
         )}
       </section>
+
+      <section
+        className={cn(
+          "grid gap-6",
+          rankedProviders.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]",
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+          <h2 className="text-sm font-medium text-foreground">
+            {shownHourly
+              ? metric === "tokens"
+                ? gt("Hourly processed tokens")
+                : gt("Hourly cost")
+              : metric === "tokens"
+                ? gt("Daily processed tokens")
+                : gt("Daily cost")}
+          </h2>
+          <UsageProviderChart
+            providers={activeProviders}
+            loadingProviders={chartLoadingProviders}
+            days={days}
+            daily={merged.daily}
+            hours={hours}
+            hourly={merged.hourly}
+            metric={metric}
+            referenceTime={shownWindow.untilTime}
+            resolution={shownHourly ? "hour" : "day"}
+            timeZone={shownWindow.timeZone}
+            hour12={hour12}
+          />
+        </div>
+
+        {rankedProviders.length > 0 ? (
+          <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+            <h2 className="text-sm font-medium text-foreground">
+              <T>Providers</T>
+            </h2>
+            <div className="flex flex-col gap-2.5">
+              {rankedProviders.map((provider) => {
+                const totals = merged.providers.find((entry) => entry.provider === provider);
+                const share =
+                  metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
+                const providerSessions = totals?.sessions ?? 0;
+                const sessionLabel = gt(
+                  "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
+                  { count: providerSessions, formatted: formatCount(providerSessions, locale) },
+                );
+                const providerLoading = loadingProviders.has(provider);
+                const awaitingData = providerLoading && !providersWithData.has(provider);
+                return (
+                  <div
+                    key={provider}
+                    className="flex flex-col gap-1.5 rounded-xl border border-border/40 bg-background/60 px-3.5 py-2.5 transition-colors hover:border-border/80"
+                  >
+                    <dl className="flex items-baseline justify-between gap-4">
+                      <dt className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+                        <span
+                          aria-hidden
+                          className="size-2 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                          }}
+                        />
+                        <ProviderMark provider={provider} className="size-4" />
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="truncate font-medium">
+                            {PROVIDER_PRESENTATION[provider].label}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums",
+                              figureClass(providerLoading),
+                              awaitingData && "invisible",
+                            )}
+                          >
+                            {sessionLabel}
+                          </span>
+                        </span>
+                      </dt>
+                      <dd
+                        className={cn(
+                          "shrink-0 text-sm font-semibold text-foreground tabular-nums",
+                          figureClass(providerLoading),
+                        )}
+                      >
+                        {awaitingData
+                          ? "-"
+                          : metric === "cost"
+                            ? formatUsd(totals?.costUsd ?? 0, locale)
+                            : formatTokens(totals?.totalTokens ?? 0)}
+                      </dd>
+                    </dl>
+                    <div
+                      aria-hidden
+                      className="h-1 w-full overflow-hidden rounded-full bg-muted/70"
+                    >
+                      {share > 0 && !awaitingData ? (
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-out"
+                          style={{
+                            width: `max(4%, ${share * 100}%)`,
+                            backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                    <p
+                      className={cn(
+                        "text-xs text-muted-foreground",
+                        figureClass(providerLoading),
+                        awaitingData && "invisible",
+                      )}
+                    >
+                      {metric === "cost"
+                        ? gt("{share} of cost · {tokens} tokens", {
+                            share: formatPercent(share),
+                            tokens: formatTokens(totals?.totalTokens ?? 0),
+                          })
+                        : gt("{share} of tokens · {cost}", {
+                            share: formatPercent(share),
+                            cost: formatUsd(totals?.costUsd ?? 0, locale),
+                          })}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {merged.totalTokens > 0 ? (
+        <section
+          className={cn(
+            "grid gap-6",
+            showSpeedCost && "lg:grid-cols-2",
+            figureClass(loadingPartial),
+          )}
+        >
+          {metric === "tokens" ? (
+            <UsageShareBar
+              label={gt("Tokens by type")}
+              segments={tokenTypeSegments(merged)}
+              format={formatTokens}
+            />
+          ) : (
+            <>
+              <UsageShareBar
+                label={gt("Cost by type")}
+                segments={costTypeSegments(merged.categoryCost)}
+                format={(value: number) => formatUsd(value, locale)}
+              />
+              {showSpeedCost ? (
+                <UsageShareBar
+                  label={gt("Cost by speed")}
+                  segments={speedCostSegments(merged.speedCost)}
+                  format={(value: number) => formatUsd(value, locale)}
+                  aside={<SpeedPremium premiumUsd={merged.speedCost.premium} />}
+                />
+              ) : null}
+            </>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -1212,7 +1196,7 @@ function figureClass(loading: boolean) {
   return cn("transition-opacity", loading && "opacity-40 delay-150");
 }
 
-function Metric({
+function SummaryStat({
   label,
   value,
   loading,
@@ -1222,11 +1206,11 @@ function Metric({
   readonly loading: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border/50 bg-card/40 px-4 py-3.5 transition-colors hover:border-border/80">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "text-xl font-semibold tracking-tight text-foreground tabular-nums",
+          "text-lg font-semibold tracking-tight text-foreground tabular-nums",
           figureClass(loading),
         )}
       >
@@ -1492,57 +1476,23 @@ function UsageProviderFilter({
 function UsageSkeleton() {
   const gt = useGT();
   return (
-    <>
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <Skeleton className="h-10 w-36" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          {PROVIDER_ORDER.map((provider) => (
-            <div key={provider} className="flex flex-col gap-1">
-              <div className="flex min-h-5 items-center justify-between gap-4">
-                <span className="flex items-center gap-2">
-                  <Skeleton shape="pill" className="size-2 shrink-0" />
-                  <Skeleton shape="pill" className="size-4 shrink-0" />
-                  <Skeleton className="h-3.5 w-20" />
-                </span>
-                <Skeleton className="h-3.5 w-14" />
-              </div>
-              <Skeleton className="h-4 w-36" />
-            </div>
-          ))}
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-24" />
+          <Skeleton className="h-10 w-36" />
+          <Skeleton className="h-4 w-32" />
         </div>
-
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-5 w-24" />
-          <div className="flex flex-col gap-1">
-            <Skeleton className="ml-16 h-56" />
-            <Skeleton className="ml-16 h-4" />
-          </div>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-foreground">
-          <T>Totals</T>
-        </h2>
-        <MetricSkeletons
-          labels={[
-            gt("Processed tokens"),
-            gt("Cached input"),
-            gt("Uncached input"),
-            gt("Output", { $context: "output tokens" }),
-            gt("Cache savings"),
-          ]}
-        />
-      </section>
-
-      <section className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
-        <div className="flex flex-col gap-2.5">
-          <Skeleton className="h-5 w-28" />
-          <Skeleton className="h-2" />
-          <Skeleton className="h-4 w-72" />
+        <div className="border-t border-border/50 pt-4">
+          <MetricSkeletons
+            labels={[
+              gt("Processed tokens"),
+              gt("Cached input"),
+              gt("Uncached input"),
+              gt("Output", { $context: "output tokens" }),
+              gt("Cache savings"),
+            ]}
+          />
         </div>
       </section>
 
@@ -1553,17 +1503,58 @@ function UsageSkeleton() {
           </h2>
           <Skeleton shape="card" className="h-7 w-28" />
         </div>
-        <Skeleton className="h-44" />
+        <Skeleton shape="card" className="h-48" />
       </section>
-    </>
+
+      <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+        <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+          <Skeleton className="h-5 w-28" />
+          <div className="flex flex-col gap-1">
+            <Skeleton className="ml-16 h-56" />
+            <Skeleton className="ml-16 h-4" />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+          <h2 className="text-sm font-medium text-foreground">
+            <T>Providers</T>
+          </h2>
+          <div className="flex flex-col gap-2.5">
+            {PROVIDER_ORDER.slice(0, 3).map((provider) => (
+              <div
+                key={provider}
+                className="flex flex-col gap-1.5 rounded-xl border border-border/40 px-3.5 py-2.5"
+              >
+                <div className="flex min-h-5 items-center justify-between gap-4">
+                  <span className="flex items-center gap-2">
+                    <Skeleton shape="pill" className="size-2 shrink-0" />
+                    <Skeleton shape="pill" className="size-4 shrink-0" />
+                    <Skeleton className="h-3.5 w-20" />
+                  </span>
+                  <Skeleton className="h-3.5 w-14" />
+                </div>
+                <Skeleton className="h-1 w-full" />
+                <Skeleton className="h-3 w-36" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-2.5 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs">
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="h-2.5" />
+        <Skeleton className="h-4 w-72" />
+      </section>
+    </div>
   );
 }
 
 function MetricSkeletons({ labels }: { readonly labels: readonly string[] }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 md:grid-cols-5">
       {labels.map((label) => (
-        <div key={label} className="flex flex-col gap-0.5">
+        <div key={label} className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">{label}</span>
           <Skeleton className="h-6 w-16" />
         </div>
