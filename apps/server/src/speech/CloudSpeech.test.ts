@@ -1,10 +1,15 @@
 import { it } from "@effect/vitest";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, SecretProviderId } from "@ocean/contracts";
+import {
+  DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  SecretProviderId,
+  type SpeechStreamText,
+} from "@ocean/contracts";
 import * as SecretResolver from "@ocean/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 import * as ServerSettings from "../serverSettings.ts";
@@ -512,5 +517,87 @@ it.effect("retries Gemini setup with minimal config on 1007 and maps auth/rate-l
           .pipe(Effect.provide(rateLimitFactory)),
       ),
     ).toMatchObject({ provider: "gemini", reason: "rate-limit" });
+  }),
+);
+
+it.effect("streams live Gemini partial and finalized transcripts and preserves earlier turns", () =>
+  Effect.gen(function* () {
+    const sockets: MockGeminiWebSocket[] = [];
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+        ),
+      ),
+    );
+    const factory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
+      let audioCount = 0;
+      const socket = new MockGeminiWebSocket(url, (ws, payload) => {
+        if ("setup" in payload) {
+          ws.emitJson({ setupComplete: {} });
+          return;
+        }
+        const rt = payload.realtimeInput as
+          | { audio?: { data: string }; audioStreamEnd?: boolean }
+          | undefined;
+        if (rt?.audio) {
+          audioCount++;
+          if (audioCount === 1) {
+            ws.emitJson({ serverContent: { interimInputTranscription: { text: "hel" } } });
+            ws.emitJson({ serverContent: { interimInputTranscription: { text: "hello oc" } } });
+            ws.emitJson({
+              serverContent: { inputTranscription: { text: "Hello ocean." }, turnComplete: true },
+            });
+          } else if (audioCount === 2) {
+            ws.emitJson({ serverContent: { interimInputTranscription: { text: "next" } } });
+          }
+        }
+        if (rt?.audioStreamEnd) {
+          ws.emitJson({
+            serverContent: {
+              inputTranscription: { text: "Next sentence.", finished: true },
+            },
+          });
+        }
+      });
+      sockets.push(socket);
+      return socket;
+    });
+
+    const updates: SpeechStreamText[] = [];
+    const finalText = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const stream = yield* service.startStream("gemini", {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechLanguage: "en",
+          speechCustomWords: [{ term: "Ocean", aliases: ["ocean"] }],
+        });
+        const collector = yield* stream.updates.pipe(
+          Stream.runForEach((text) =>
+            Effect.sync(() => {
+              updates.push(text);
+            }),
+          ),
+          Effect.forkScoped,
+        );
+        yield* stream.feed(new Uint8Array(new Float32Array([0, 0.25]).buffer));
+        yield* stream.feed(new Uint8Array(new Float32Array([0.5, 0.25]).buffer));
+        const text = yield* stream.finish;
+        yield* Fiber.await(collector);
+        return text;
+      }),
+    ).pipe(Effect.provide(factory));
+
+    expect(new URL(sockets[0]!.url).searchParams.get("key")).toBe(BUNDLED_GEMINI_SPEECH_KEY);
+    expect(updates).toEqual([
+      { committed: "", tentative: "hel" },
+      { committed: "", tentative: "hello oc" },
+      { committed: "Hello Ocean.", tentative: "" },
+      { committed: "Hello Ocean.", tentative: " next" },
+      { committed: "Hello Ocean. Next sentence.", tentative: "" },
+    ]);
+    expect(finalText).toBe("Hello Ocean. Next sentence.");
   }),
 );

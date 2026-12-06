@@ -33,6 +33,8 @@ export function createBrowserVoiceInputPlatform(input: {
   readonly cloudProvider?: CloudSpeechProvider | undefined;
   /** The exact OpenRouter model the grant names; required with that provider. */
   readonly cloudModel?: CloudSpeechModelId | undefined;
+  readonly supportsCloudStreaming?: boolean | undefined;
+  readonly shouldStreamInline?: (() => boolean) | undefined;
   readonly hasAudioConsent: () => boolean;
   readonly getTranscriptionOptions: () => SpeechTranscriptionOptions;
   readonly getStatusListener?: () => ((status: EnvironmentSpeechStatus) => void) | undefined;
@@ -90,14 +92,48 @@ export function createBrowserVoiceInputPlatform(input: {
           code: "unavailable",
           message: m(msg("Choose an OpenRouter model in Settings → Voice.")),
         });
+      const geminiLive =
+        input.cloudProvider === "gemini" && input.supportsCloudStreaming === true && canStream();
+      if (geminiLive) options.onStreamingState?.("connecting");
       await runEnvironmentSpeech(
         requireCloudSpeechKey(input.prepared, input.cloudProvider),
         options,
       );
       throwIfVoiceTranscriptionAborted(options.signal);
+      const locale = effectiveSpeechLanguage(cloudSpeechLanguages, recordingOptions.speechLanguage);
+      if (!geminiLive || !canStream()) {
+        return {
+          locale,
+          transcribe: transcribeRecording,
+        };
+      }
+      const url = await runEnvironmentSpeech(
+        getEnvironmentSpeechStreamUrl(input.prepared),
+        options,
+      );
+      if (!canStream()) {
+        return {
+          locale,
+          transcribe: transcribeRecording,
+        };
+      }
+      const useInline = input.shouldStreamInline?.() !== false && Boolean(options.onLiveTranscript);
       return {
-        locale: effectiveSpeechLanguage(cloudSpeechLanguages, recordingOptions.speechLanguage),
+        locale,
         transcribe: transcribeRecording,
+        streaming: openSpeechStream({
+          url,
+          provider: "gemini",
+          canSend: input.hasAudioConsent,
+          options: recordingOptions,
+          signal: options.signal,
+          onReady: () => options.onStreamingState?.("listening"),
+          onText: (text) => {
+            if (useInline) options.onLiveTranscript?.(text);
+            else input.onText(text);
+          },
+          onError: (error) => input.onError(error.message),
+        }),
       };
     }
     const status = await runEnvironmentSpeech(getEnvironmentSpeechStatus(input.prepared), options);

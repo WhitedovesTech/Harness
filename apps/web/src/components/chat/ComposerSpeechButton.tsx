@@ -38,12 +38,19 @@ export function resolveSpeechPresentation(
                 ),
               }),
             )
-          : resolve(msg("Starting…")),
+          : state.liveState === "connecting"
+            ? resolve(msg("Connecting…"))
+            : resolve(msg("Starting…")),
         active: true,
       };
     case "recording":
       return {
-        status: resolve(msg("Recording", { $context: "voice input status" })),
+        status:
+          state.liveState === "connecting"
+            ? resolve(msg("Connecting…"))
+            : state.liveState === "listening"
+              ? resolve(msg("Listening", { $context: "voice input status" }))
+              : resolve(msg("Recording", { $context: "voice input status" })),
         active: true,
       };
     case "transcribing":
@@ -60,6 +67,7 @@ function formatElapsed(seconds: number) {
 function RecordingStatus(props: {
   level: number;
   preparing: boolean;
+  label?: string | undefined;
   recordingStartedAt?: number | null | undefined;
   recordingLimitSeconds?: number | undefined;
 }) {
@@ -88,6 +96,9 @@ function RecordingStatus(props: {
           preparing ? "bg-muted-foreground/40" : "bg-destructive",
         )}
       />
+      {props.label ? (
+        <span className="shrink-0 text-xs text-muted-foreground">{props.label}</span>
+      ) : null}
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
         {formatElapsed(preparing ? 0 : elapsedSeconds)}
         {props.recordingLimitSeconds !== undefined
@@ -187,8 +198,11 @@ export function ComposerSpeechRecordingPill(props: {
   }
   const presentation = resolveSpeechPresentation(props.state, props.progress, m);
   if (!presentation.active) return null;
-  const recording = phase === "recording";
-  const starting = phase === "preparing" && props.progress === null;
+  const connecting =
+    (phase === "preparing" || phase === "recording") && props.state.liveState === "connecting";
+  const listening = phase === "recording" && props.state.liveState === "listening";
+  const recording = phase === "recording" && !connecting;
+  const starting = phase === "preparing" && props.progress === null && !connecting;
   const showRecordingLayout = starting || recording;
   const trailing = showRecordingLayout || phase === "post-processing";
 
@@ -222,6 +236,7 @@ export function ComposerSpeechRecordingPill(props: {
             <RecordingStatus
               preparing={starting}
               level={starting ? 0 : props.level}
+              label={listening ? (presentation.status ?? undefined) : undefined}
               recordingStartedAt={props.recordingStartedAt}
               recordingLimitSeconds={props.recordingLimitSeconds}
             />

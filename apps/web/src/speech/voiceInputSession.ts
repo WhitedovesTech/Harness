@@ -60,9 +60,15 @@ export type VoiceInputTarget = {
   readonly label: string | null;
   /** A target that can outlive its editor (a thread draft) keeps recording when the owner changes. */
   readonly persistent: boolean;
+  /** False keeps live transcripts in `activity.preview` rather than inline in the draft. */
+  readonly inlineLiveTranscript?: boolean | undefined;
   readonly open: (() => void) | null;
   readonly readDraft: () => DraftInput | null;
-  readonly commitDraft: (text: string, selection: DraftInput["selection"]) => void;
+  readonly commitDraft: (
+    text: string,
+    selection: DraftInput["selection"],
+    options?: { readonly live?: boolean },
+  ) => void;
   readonly readContext: () => VoiceRecordingContext;
 };
 
@@ -84,6 +90,7 @@ type SessionKey = {
   readonly grantId: string;
   readonly cloudProvider: CloudSpeechProvider | undefined;
   readonly cloudModel: CloudSpeechModelId | undefined;
+  readonly supportsCloudStreaming: boolean;
 };
 
 const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0, preview: null };
@@ -186,6 +193,8 @@ export class VoiceInputSession {
           prepared: key.prepared,
           cloudProvider: key.cloudProvider,
           cloudModel: key.cloudModel,
+          supportsCloudStreaming: key.supportsCloudStreaming,
+          shouldStreamInline: () => this.target?.inlineLiveTranscript !== false,
           onText: (preview) => {
             if (!this.disposed) this.publishActivity({ ...this.activity, preview });
           },
@@ -242,9 +251,10 @@ export class VoiceInputSession {
         const draft = target?.readDraft();
         return target && draft ? { ownerKey: target.ownerKey, ...draft } : null;
       },
-      commitDraft: (text, selection) => {
+      commitDraft: (text, selection, options) => {
         const ownerKey = this.target?.ownerKey ?? null;
-        this.target?.commitDraft(text, selection);
+        if (options) this.target?.commitDraft(text, selection, options);
+        else this.target?.commitDraft(text, selection);
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {
           this.pendingSubmission.text = text;
         }
@@ -252,7 +262,9 @@ export class VoiceInputSession {
       onStateChange: (state) => {
         if (this.disposed) return;
         const recordingStartedAt =
-          state.phase !== "recording" ? null : (this.snapshot.recordingStartedAt ?? Date.now());
+          state.phase !== "recording" || state.liveState === "connecting"
+            ? null
+            : (this.snapshot.recordingStartedAt ?? Date.now());
         this.publish({ ...this.snapshot, state, recordingStartedAt });
         if (state.phase !== "recording" && state.phase !== "transcribing")
           this.publishActivity(SILENT_ACTIVITY);
@@ -382,7 +394,8 @@ function sameKey(session: VoiceInputSession, key: SessionKey): boolean {
     session.key.prepared === key.prepared &&
     session.key.grantId === key.grantId &&
     session.key.cloudProvider === key.cloudProvider &&
-    session.key.cloudModel === key.cloudModel
+    session.key.cloudModel === key.cloudModel &&
+    session.key.supportsCloudStreaming === key.supportsCloudStreaming
   );
 }
 
@@ -423,17 +436,27 @@ export function useRetainedVoiceInputSession(input: {
   readonly onDevice?: boolean | undefined;
   readonly cloudProvider?: CloudSpeechProvider | undefined;
   readonly cloudModel?: CloudSpeechModelId | undefined;
+  readonly supportsCloudStreaming?: boolean | undefined;
 }): VoiceInputSession | null {
   const { grantId, cloudProvider, cloudModel } = input;
   const prepared = input.onDevice ? null : input.prepared;
+  const supportsCloudStreaming = input.supportsCloudStreaming === true;
   const ready = (input.onDevice === true || prepared !== null) && grantId !== null;
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- retains the shared recording session for this destination while mounted
   useEffect(() => {
     if (!ready || !grantId || typeof navigator === "undefined") return;
-    return retainVoiceInputSession({ prepared, grantId, cloudProvider, cloudModel });
-  }, [ready, prepared, grantId, cloudProvider, cloudModel]);
+    return retainVoiceInputSession({
+      prepared,
+      grantId,
+      cloudProvider,
+      cloudModel,
+      supportsCloudStreaming,
+    });
+  }, [ready, prepared, grantId, cloudProvider, cloudModel, supportsCloudStreaming]);
   return useSyncExternalStore(subscribeRegistry, () =>
-    ready && grantId ? findSession({ prepared, grantId, cloudProvider, cloudModel }) : null,
+    ready && grantId
+      ? findSession({ prepared, grantId, cloudProvider, cloudModel, supportsCloudStreaming })
+      : null,
   );
 }
 

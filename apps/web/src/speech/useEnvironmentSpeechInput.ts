@@ -92,10 +92,13 @@ type HookInput = {
   readonly offerSetup?: boolean | undefined;
   /** False keeps the transcript off the cleanup provider even when cleanup is on; the model test uses it. */
   readonly cleanup?: boolean | undefined;
+  /** False keeps live transcripts in `preview` rather than inserting into the draft. */
+  readonly inlineLiveTranscript?: boolean | undefined;
   readonly readDraft: () => DraftInput;
   readonly commitDraft: (
     text: string,
     selection: { readonly start: number; readonly end: number },
+    options?: { readonly live?: boolean },
   ) => void;
   /** Names the draft in the indicator shown while a recording's editor is off screen. */
   readonly label?: string | null | undefined;
@@ -141,12 +144,16 @@ export function useVoiceTranscriptionDestination() {
     environment?.serverConfig?.environment.capabilities[
       provider ? "cloudVoiceTranscription" : "voiceTranscription"
     ] === true;
+  const supportsCloudStreaming =
+    provider === "gemini" &&
+    environment?.serverConfig?.environment.capabilities.cloudVoiceStreaming === true;
   return {
     ...(hydrated && choice === null ? { offerFirstRunSetup: true } : {}),
     environmentId,
     ...(device ? { device: true, onDevice: appleSpeechAvailable } : {}),
     ...(provider ? { cloudProvider: provider } : {}),
     ...(model ? { cloudModel: model } : {}),
+    ...(supportsCloudStreaming ? { supportsCloudStreaming: true } : {}),
     grantId: grant?.id ?? null,
     label: device
       ? APPLE_SPEECH_LABEL
@@ -208,6 +215,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     onDevice,
     cloudProvider,
     cloudModel,
+    supportsCloudStreaming: destination.supportsCloudStreaming,
   });
   const snapshot = useVoiceInputSessionSnapshot(session);
   const owns = snapshot.target?.ownerKey === input.ownerKey;
@@ -327,19 +335,21 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       ownerKey: owner,
       label: latestRef.current.input.label ?? null,
       persistent: persistent !== null,
+      inlineLiveTranscript: latestRef.current.input.inlineLiveTranscript,
       open: persistent?.open ?? null,
       readDraft: () => {
         if (live()) return latestRef.current.input.readDraft();
         const text = persistent?.readStoredText();
         return text == null ? null : { text, selection: { start: text.length, end: text.length } };
       },
-      commitDraft: (text, selection) => {
+      commitDraft: (text, selection, options) => {
         if (!live()) {
           persistent?.commitStoredText(text);
           return;
         }
         if (latestRef.current.input.disabled) return;
-        latestRef.current.input.commitDraft(text, selection);
+        if (options) latestRef.current.input.commitDraft(text, selection, options);
+        else latestRef.current.input.commitDraft(text, selection);
       },
       readContext: () => (live() ? readContext() : startContext),
     };

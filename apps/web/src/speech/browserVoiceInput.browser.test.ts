@@ -350,3 +350,164 @@ it.each([
     );
   },
 );
+
+it("streams Gemini live transcription with connecting and listening transitions and partial transcripts", async () => {
+  using microphone = capture();
+  const sockets: Array<{
+    sent: Array<string | Uint8Array>;
+    dispatchMessage: (payload: unknown) => void;
+  }> = [];
+  using _socket = stubGlobal(
+    "WebSocket",
+    class extends EventTarget {
+      sent: Array<string | Uint8Array> = [];
+      constructor() {
+        super();
+        sockets.push({
+          sent: this.sent,
+          dispatchMessage: (payload) =>
+            this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) })),
+        });
+        queueMicrotask(() => this.dispatchEvent(new Event("open")));
+      }
+      send(data: string | Uint8Array) {
+        this.sent.push(data);
+      }
+      close() {}
+    },
+  );
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/api/voice/cloud/keys")) {
+      return Response.json({ openai: false, xai: false, gemini: true, geminiBuiltIn: true });
+    }
+    if (request.url.includes("/api/auth/websocket-ticket/")) {
+      return Response.json({ ticket: "gemini-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
+    }
+    throw new Error(`Unexpected request: ${request.url}`);
+  });
+
+  const abort = new AbortController();
+  using _abort = { [Symbol.dispose]: () => abort.abort() };
+  const states: string[] = [];
+  const liveTexts: Array<{ committed: string; tentative: string }> = [];
+  const fallbackTexts: Array<{ committed: string; tentative: string }> = [];
+  const platform = createBrowserVoiceInputPlatform({
+    prepared,
+    cloudProvider: "gemini",
+    supportsCloudStreaming: true,
+    hasAudioConsent: () => true,
+    getStreamingEnabled: () => false,
+    getTranscriptionOptions: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    getMicrophoneId: () => "",
+    onLevel() {},
+    onDurationLimit() {},
+    onText: (text) => fallbackTexts.push(text),
+    onError() {},
+  });
+
+  const transcription = await platform.transcriber.prepare({
+    signal: abort.signal,
+    onStreamingState: (state) => states.push(state),
+    onLiveTranscript: (text) => liveTexts.push(text),
+  });
+  await platform.recorder.prepareToRecordAsync(abort.signal);
+  platform.recorder.record({ forDuration: 1 });
+  microphone.feed(new Float32Array([0.1]));
+
+  await vi.waitFor(() => expect(sockets).toHaveLength(1));
+  expect(states).toEqual(["connecting"]);
+  await vi.waitFor(() => expect(sockets[0]!.sent).toHaveLength(1));
+  expect(JSON.parse(sockets[0]!.sent[0] as string)).toEqual({
+    type: "start",
+    provider: "gemini",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  });
+
+  sockets[0]!.dispatchMessage({ type: "ready" });
+  expect(states).toEqual(["connecting", "listening"]);
+  await vi.waitFor(() => expect(sockets[0]!.sent).toHaveLength(2));
+
+  sockets[0]!.dispatchMessage({ type: "update", revision: 1, text: null });
+  sockets[0]!.dispatchMessage({ type: "transcript", text: { committed: "", tentative: "hel" } });
+  sockets[0]!.dispatchMessage({
+    type: "transcript",
+    text: { committed: "Hello ", tentative: "world" },
+  });
+  expect(liveTexts).toEqual([
+    { committed: "", tentative: "hel" },
+    { committed: "Hello ", tentative: "world" },
+  ]);
+  expect(fallbackTexts).toEqual([]);
+
+  await platform.recorder.stop();
+  const finishing = transcription.streaming!.finish({ signal: abort.signal });
+  await vi.waitFor(() =>
+    expect(sockets[0]!.sent.some((entry) => entry === '{"type":"finish"}')).toBe(true),
+  );
+  sockets[0]!.dispatchMessage({ type: "finished", text: "Hello world." });
+  await expect(finishing).resolves.toBe("Hello world.");
+});
+
+it("falls back to batch cloud transcription for non-Gemini providers or older servers", async () => {
+  using microphone = capture();
+  const sockets: string[] = [];
+  using _socket = stubGlobal(
+    "WebSocket",
+    class extends EventTarget {
+      constructor(url: string) {
+        super();
+        sockets.push(url);
+      }
+      close() {}
+    },
+  );
+  const fetch = globalThis.fetch;
+  const uploaded: Uint8Array[] = [];
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.startsWith("blob:")) return fetch(input, init);
+    if (request.url.endsWith("/api/voice/cloud/keys")) {
+      return Response.json({ openai: true, xai: false, gemini: true, geminiBuiltIn: true });
+    }
+    if (request.url.endsWith("/api/voice/cloud/gemini/transcribe")) {
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      uploaded.push(bytes);
+      return Response.json({ text: "batch gemini" });
+    }
+    throw new Error(`Unexpected request: ${request.url}`);
+  });
+
+  const abort = new AbortController();
+  using _abort = { [Symbol.dispose]: () => abort.abort() };
+  const states: string[] = [];
+  const platform = createBrowserVoiceInputPlatform({
+    prepared,
+    cloudProvider: "gemini",
+    supportsCloudStreaming: false,
+    hasAudioConsent: () => true,
+    getStreamingEnabled: () => true,
+    getTranscriptionOptions: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    getMicrophoneId: () => "",
+    onLevel() {},
+    onDurationLimit() {},
+    onText() {},
+    onError() {},
+  });
+
+  const transcription = await platform.transcriber.prepare({
+    signal: abort.signal,
+    onStreamingState: (state) => states.push(state),
+  });
+  await platform.recorder.prepareToRecordAsync(abort.signal);
+  platform.recorder.record({ forDuration: 1 });
+  microphone.feed(new Float32Array([0.25]));
+  await platform.recorder.stop();
+
+  expect(states).toEqual([]);
+  expect(sockets).toEqual([]);
+  expect(transcription.streaming).toBeUndefined();
+  const text = await transcription.transcribe(platform.recorder.uri!, { signal: abort.signal });
+  expect(text).toBe("batch gemini");
+  expect(decodeSpeechPcmRequest(uploaded[0]!).pcm.byteLength).toBe(4);
+});
