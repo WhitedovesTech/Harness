@@ -125,6 +125,7 @@ export type BrowserDefaultSettings = Pick<
   | "browserRecordingShowMousePresses"
   | "browserLinkTarget"
   | "browserSearchEngine"
+  | "browserStartPage"
   | "browserCustomSearchUrl"
   | "browserAutoShowFloatingPreview"
   | "pullRequestLinksOpenInApp"
@@ -170,6 +171,9 @@ export function getChangedBrowserSettingLabels(
     ...(settings.browserSearchEngine !== DEFAULT_UNIFIED_SETTINGS.browserSearchEngine ||
     settings.browserCustomSearchUrl !== DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl
       ? [resolve(msg("Search engine"))]
+      : []),
+    ...(settings.browserStartPage !== DEFAULT_UNIFIED_SETTINGS.browserStartPage
+      ? [resolve(msg("Start page"))]
       : []),
     ...(settings.browserAutoShowFloatingPreview !==
     DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview

@@ -175,7 +175,7 @@ function SubagentMetadata(props: {
           showBadge
         />
       ) : driver === undefined ? (
-        <SymbolView name="robot" size={11} tintColorClassName="accent-icon-muted" />
+        <SymbolView name="robot" size={12} tintColorClassName="accent-icon-muted" />
       ) : (
         <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={12} />
       )}

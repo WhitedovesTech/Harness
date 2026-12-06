@@ -87,7 +87,7 @@ export function PreviewChromeRow({
   const submit = (event?: FormEvent | KeyboardEvent) => {
     event?.preventDefault();
     const next = draft.trim();
-    if (next.length === 0) return;
+    if (inputDisabled || next.length === 0) return;
     onSubmit(next);
     inputRef.current?.blur();
   };
@@ -192,7 +192,7 @@ export function PreviewChromeRow({
                   aria-label={gt("Search or enter URL")}
                   data-workspace-focus-default
                   spellCheck={false}
-                  disabled={inputDisabled}
+                  readOnly={inputDisabled}
                   data-preview-url-input
                   size="sm"
                 />

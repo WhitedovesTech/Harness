@@ -277,8 +277,14 @@ export function PreviewView({
   const refreshDisabled = navStatus._tag === "Idle";
   const isUnreachable = navStatus._tag === "LoadFailed";
   const showEmptyState = navStatus._tag === "Idle";
+  const pdfUrl =
+    navStatus._tag === "Success" ? previewPdfAssetUrl(url, environmentHttpBaseUrl) : null;
   const serverStreamPending =
-    isServerTab && !showEmptyState && !isUnreachable && serverStreamSettledTabId !== runtimeTabId;
+    isServerTab &&
+    !showEmptyState &&
+    !isUnreachable &&
+    !pdfUrl &&
+    serverStreamSettledTabId !== runtimeTabId;
   const controller = desktopOverlay?.controller ?? "none";
   const viewport = snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT;
   const browserDefaults = useBrowserDefaults();
@@ -1190,19 +1196,15 @@ export function PreviewView({
                 environmentId={threadRef.environmentId}
                 threadId={threadRef.threadId}
                 tabId={snapshot.tabId}
-                pdfUrl={
-                  navStatus._tag === "Success"
-                    ? previewPdfAssetUrl(url, environmentHttpBaseUrl)
-                    : null
-                }
+                pdfUrl={pdfUrl}
                 visible={visible}
+                framesVisible={!showEmptyState && !isUnreachable}
                 onFirstFrame={() => setServerStreamSettledTabId(runtimeTabId)}
                 onNoFrames={() => setServerStreamSettledTabId(runtimeTabId)}
                 onControl={(control) =>
                   setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
                 }
                 onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
-                // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />
               {serverAnnotateActive && !showEmptyState && !isUnreachable ? (
@@ -1212,7 +1214,7 @@ export function PreviewView({
                   threadId={threadRef.threadId}
                   tabId={snapshot.tabId}
                   pageUrl={url}
-                  pageTitle={"title" in navStatus ? (navStatus.title || null) : null}
+                  pageTitle={"title" in navStatus ? navStatus.title || null : null}
                   canSend={canSendAnnotation}
                   onCancel={() => setServerAnnotateTabId(null)}
                   onSubmit={(annotation, submission) => {

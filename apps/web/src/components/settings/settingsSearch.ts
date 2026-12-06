@@ -1222,6 +1222,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("links default browser in-app browser external open")],
   },
   {
+    id: "browser-start-page",
+    title: msg("Start page"),
+    to: "/settings/browser",
+  },
+  {
     id: "browser-search-engine",
     title: msg("Search engine"),
     to: "/settings/browser",

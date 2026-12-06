@@ -159,8 +159,9 @@ it.effect.each([
         tabId: "tab",
         maxWidth: 1280,
         maxHeight: 800,
-        quality: 70,
+        quality: 85,
         canOperate,
+        framesEnabled: true,
       },
     ]);
     expect(auth.requests).toEqual([resource]);
@@ -471,7 +472,7 @@ it.effect("inspects an element at a point via /api/preview-stream/inspect", () =
       pageTitle: "Example",
       tagName: "button",
       selector: "#submit-btn",
-      htmlPreview: "<button id=\"submit-btn\">Save</button>",
+      htmlPreview: '<button id="submit-btn">Save</button>',
       componentName: "SaveButton",
       source: null,
       stack: [],

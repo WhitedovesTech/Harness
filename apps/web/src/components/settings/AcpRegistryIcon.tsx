@@ -8,7 +8,7 @@ import {
 } from "@ocean/contracts";
 
 import { cn } from "../../lib/utils";
-import { ACPRegistryIcon } from "../Icons";
+import { BotIcon } from "lucide-react";
 
 const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
 const MAX_ICON_BYTES = 512 * 1_024;
@@ -138,7 +138,8 @@ export function AcpRegistryAgentIcon({
         </defs>
       </svg>
       {status !== "loaded" ? (
-        <ACPRegistryIcon
+        <BotIcon
+          aria-hidden
           className={cn("size-4", fallbackClassName)}
           data-slot="acp-icon-fallback"
         />

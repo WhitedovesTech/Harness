@@ -11,6 +11,8 @@ import { act, fakeTimers, render } from "../../test/render";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn<(target: unknown, handlers: PreviewStreamEvents) => unknown>(),
+  setFramesEnabled: vi.fn(),
+  stop: vi.fn(),
   sent: [] as PreviewStreamInput[],
   access: { url: "ws://preview.test", token: "test" },
   painted: null as (() => void) | null,
@@ -35,9 +37,12 @@ import { ServerBrowserSurface } from "./ServerBrowserSurface";
 function setup() {
   mocks.sent.length = 0;
   mocks.painted = null;
+  mocks.setFramesEnabled.mockReset();
+  mocks.stop.mockReset();
   mocks.createClient.mockReset().mockImplementation(() => ({
     send: (input: PreviewStreamInput) => mocks.sent.push(input),
-    stop: () => undefined,
+    setFramesEnabled: mocks.setFramesEnabled,
+    stop: mocks.stop,
   }));
 }
 
@@ -222,6 +227,44 @@ describe("ServerBrowserSurface history", () => {
 });
 
 describe("ServerBrowserSurface frames", () => {
+  it("suspends covered frames and disconnects the stream when the surface is hidden", async () => {
+    setup();
+    const container = document.createElement("div");
+    container.style.cssText = "width: 400px; height: 300px; display: flex;";
+    const view = (visible: boolean, framesVisible: boolean) => (
+      <ServerBrowserSurface
+        environmentId={EnvironmentId.make("environment-frames")}
+        threadId="thread-frames"
+        tabId="tab-frames"
+        visible={visible}
+        framesVisible={framesVisible}
+        className="flex-1"
+      />
+    );
+    await using screen = await render(view(true, true), { container });
+    await vi.waitFor(() => expect(mocks.createClient).toHaveBeenCalled());
+    const canvas = container.querySelector("canvas")!;
+    const box = canvas.parentElement!.getBoundingClientRect();
+    const handlers = mocks.createClient.mock.calls.at(-1)![1];
+    await act(() =>
+      handlers.onControl?.({ canOperate: true, controller: "you", generation: 1, dialog: null }),
+    );
+    expect(mocks.sent).toContainEqual({
+      type: "resize",
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      devicePixelRatio: window.devicePixelRatio,
+    });
+
+    await screen.rerender(view(true, false));
+    expect(mocks.setFramesEnabled).toHaveBeenLastCalledWith(false);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(canvas.width).toBe(0);
+
+    await screen.rerender(view(false, false));
+    expect(mocks.stop).toHaveBeenCalledOnce();
+  });
+
   it("reports a connected stream that never delivers a frame until one arrives", async () => {
     setup();
     const onNoFrames = vi.fn();

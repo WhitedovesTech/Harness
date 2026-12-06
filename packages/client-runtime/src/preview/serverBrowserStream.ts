@@ -6,6 +6,8 @@ import {
   type PreviewAnnotationRect,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   type PreviewStreamHostSetup,
+  type PreviewStreamFrames,
+  type PreviewStreamResize,
   type PreviewViewportSetting,
 } from "@ocean/contracts";
 import { mFallback, msg } from "gt-i18n";
@@ -96,7 +98,7 @@ export type PreviewStreamInput =
       readonly modifiers: number;
     }
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "resize"; readonly width: number; readonly height: number }
+  | PreviewStreamResize
   | { readonly type: "navigate"; readonly url: string }
   | { readonly type: "history"; readonly delta: -1 | 1 }
   | { readonly type: "reload"; readonly ignoreCache?: boolean }
@@ -236,11 +238,12 @@ export interface PreviewStreamTarget {
   readonly access: DeviceHubAccess;
   readonly threadId: string;
   readonly tabId: string;
-  /** Viewer backing-store size in device px. The server never sends larger frames. */
+  /** Live screencast bounds in device px. */
   readonly maxWidth: number;
   readonly maxHeight: number;
   /** Passive viewers reduce their own access, including automatic control grants. */
   readonly interactive?: boolean;
+  readonly framesEnabled?: boolean;
 }
 
 export interface PreviewStreamEvents {
@@ -264,6 +267,7 @@ export interface PreviewStreamEvents {
 
 export interface PreviewStreamClient {
   readonly send: (input: PreviewStreamInput) => boolean;
+  readonly setFramesEnabled: (enabled: boolean) => void;
   readonly stop: () => void;
 }
 
@@ -279,7 +283,7 @@ export function createPreviewStreamClient(
     maxHeight: String(Math.max(1, Math.round(target.maxHeight))),
   });
   if (target.interactive === false) query.set("interactive", "false");
-  const url = withDeviceHubQuery(`${target.access.wsBase}/ws?${query.toString()}`, target.access);
+  let framesEnabled = target.framesEnabled ?? true;
   let stopped = false;
   let socket: WebSocket | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -303,6 +307,8 @@ export function createPreviewStreamClient(
 
   const connect = () => {
     if (stopped) return;
+    query.set("frames", String(framesEnabled));
+    const url = withDeviceHubQuery(`${target.access.wsBase}/ws?${query.toString()}`, target.access);
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
     socket = ws;
@@ -310,6 +316,11 @@ export function createPreviewStreamClient(
     ws.addEventListener("open", () => {
       if (socket !== ws) return;
       opened = true;
+      if (query.get("frames") !== String(framesEnabled)) {
+        ws.send(
+          JSON.stringify({ type: "frames", enabled: framesEnabled } satisfies PreviewStreamFrames),
+        );
+      }
       events.onConnectedChange(true);
     });
     ws.addEventListener("message", (event) => {
@@ -317,7 +328,7 @@ export function createPreviewStreamClient(
       if (event.data instanceof ArrayBuffer) {
         failures = 0;
         ws.send(ACK_MESSAGE);
-        events.onFrame(event.data);
+        if (framesEnabled) events.onFrame(event.data);
         return;
       }
       if (typeof event.data !== "string") return;
@@ -467,6 +478,13 @@ export function createPreviewStreamClient(
   connect();
 
   return {
+    setFramesEnabled: (enabled) => {
+      if (framesEnabled === enabled) return;
+      framesEnabled = enabled;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "frames", enabled } satisfies PreviewStreamFrames));
+      }
+    },
     send: (input) => {
       if (socket?.readyState !== WebSocket.OPEN) return false;
       if (!control?.canOperate) return false;

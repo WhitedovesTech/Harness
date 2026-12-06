@@ -59,6 +59,27 @@ afterEach(() => {
 });
 
 describe("openPreviewSession", () => {
+  it("opens new tabs blank by default and uses the configured search engine when selected", async () => {
+    const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+    await addBrowserSurface({ threadRef, openPreview });
+    expect(openPreview).toHaveBeenLastCalledWith({
+      environmentId: threadRef.environmentId,
+      input: expect.not.objectContaining({ url: expect.any(String) }),
+    });
+
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      browserStartPage: "search-engine",
+      browserSearchEngine: "custom",
+      browserCustomSearchUrl: "https://search.example/search?q=%s",
+    });
+    await addBrowserSurface({ threadRef, openPreview });
+    expect(openPreview).toHaveBeenLastCalledWith({
+      environmentId: threadRef.environmentId,
+      input: expect.objectContaining({ url: "https://search.example/" }),
+    });
+  });
+
   it("duplicates a browser beside its source using its URL, profile, viewport and runtime", async () => {
     const source: PreviewSessionSnapshot = {
       ...snapshot,

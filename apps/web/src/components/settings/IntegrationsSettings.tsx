@@ -766,10 +766,41 @@ function BrowserSearchEngineSetting() {
   const m = useMessages();
   const engine = useClientSettings((settings) => settings.browserSearchEngine);
   const customUrl = useClientSettings((settings) => settings.browserCustomSearchUrl);
+  const startPage = useClientSettings((settings) => settings.browserStartPage);
   const updateSettings = useUpdateScopedSettings();
+  const blankLabel = <T>Default (blank)</T>;
+  const searchEngineLabel = <T>Default search engine</T>;
 
   return (
     <>
+      <SettingsRow
+        {...searchableSetting("browser-start-page")}
+        devicePreference
+        resetAction={
+          startPage !== "blank" ? (
+            <SettingResetButton
+              ariaLabel={gt("Reset start page to default")}
+              onClick={() => updateSettings({ browserStartPage: "blank" })}
+            />
+          ) : null
+        }
+        control={
+          <Select
+            value={startPage}
+            onValueChange={(value) => {
+              if (value !== null) updateSettings({ browserStartPage: value });
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full sm:w-44" aria-label={gt("Start page")}>
+              <SelectValue>{startPage === "blank" ? blankLabel : searchEngineLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value="blank">{blankLabel}</SelectItem>
+              <SelectItem value="search-engine">{searchEngineLabel}</SelectItem>
+            </SelectPopup>
+          </Select>
+        }
+      />
       <SettingsRow
         {...searchableSetting("browser-search-engine")}
         devicePreference

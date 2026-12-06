@@ -3,6 +3,8 @@ import {
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
+  PREVIEW_STREAM_MAX_HEIGHT,
+  PREVIEW_STREAM_MAX_WIDTH,
   PreviewStreamHostSetup,
 } from "@ocean/contracts";
 import * as Effect from "effect/Effect";
@@ -30,7 +32,7 @@ import { requestUrl } from "../requestUrl.ts";
 const PREVIEW_STREAM_ROUTE_PREFIX = "/api/preview-stream";
 const TAB_GONE_CODE = 4404;
 
-const DEFAULT_QUALITY = 70;
+const DEFAULT_QUALITY = 85;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
 const textDecoder = new TextDecoder();
 
@@ -43,6 +45,9 @@ type Frame = Extract<ServerBrowser.ServerBrowserViewerOutput, { readonly _tag: "
 
 const isAck = (message: unknown) =>
   typeof message === "object" && message !== null && "type" in message && message.type === "ack";
+
+const isFrameSetting = (message: unknown) =>
+  typeof message === "object" && message !== null && "type" in message && message.type === "frames";
 
 const parseMessage = (chunk: Uint8Array | string): unknown => {
   try {
@@ -93,8 +98,9 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
           threadId,
           tabId,
           canOperate,
-          maxWidth: intParam(params, "maxWidth", 1280, 7680),
-          maxHeight: intParam(params, "maxHeight", 800, 4320),
+          framesEnabled: params.get("frames") !== "false",
+          maxWidth: intParam(params, "maxWidth", 1280, PREVIEW_STREAM_MAX_WIDTH),
+          maxHeight: intParam(params, "maxHeight", 800, PREVIEW_STREAM_MAX_HEIGHT),
           quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
         })
         .pipe(
@@ -191,7 +197,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
         // Ownership serializes actions in the service. Keep reading so dialog
         // replies and takeover can unblock an action already waiting on the page.
         if (!isAck(message))
-          return yield* canOperate
+          return yield* canOperate || isFrameSetting(message)
             ? viewer.input(message).pipe(Effect.forkScoped, Effect.asVoid)
             : Effect.void;
         const ack = inFlight;
@@ -313,10 +319,8 @@ const inspectPointHandler = Effect.fnUntraced(function* (
   yield* authenticateMediaRequest(AuthPreviewOperateScope);
   const request = yield* HttpServerRequest.HttpServerRequest;
   const body = yield* request.json.pipe(Effect.orElseSucceed(() => null));
-  const x =
-    typeof body === "object" && body !== null && "x" in body ? Number(body.x) : Number.NaN;
-  const y =
-    typeof body === "object" && body !== null && "y" in body ? Number(body.y) : Number.NaN;
+  const x = typeof body === "object" && body !== null && "x" in body ? Number(body.x) : Number.NaN;
+  const y = typeof body === "object" && body !== null && "y" in body ? Number(body.y) : Number.NaN;
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
     return HttpServerResponse.text("Invalid coordinates", { status: 400 });
   }

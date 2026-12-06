@@ -93,7 +93,7 @@ export function start(configuration: PreviewStreamConfiguration) {
   let stopped = false;
   let streaming = false;
   let viewport: PreviewStreamViewport | null = null;
-  let size: { width: number; height: number } | null = null;
+  let size: { width: number; height: number; devicePixelRatio: number } | null = null;
   let cap: { width: number; height: number } | null = null;
   let client: PreviewStreamClient | null = null;
   let control: PreviewStreamControl | null = null;
@@ -235,11 +235,20 @@ export function start(configuration: PreviewStreamConfiguration) {
     resizeTimer = null;
     const rect = container.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return;
-    const next = { width: Math.round(rect.width), height: Math.round(rect.height) };
-    if (size?.width === next.width && size.height === next.height) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const next = {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      devicePixelRatio: ratio,
+    };
+    if (
+      size?.width === next.width &&
+      size.height === next.height &&
+      size.devicePixelRatio === ratio
+    )
+      return;
     size = next;
     if (interactive) send({ type: "resize", ...next });
-    const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     const side = Math.max(next.width, next.height);
     const width = Math.round((interactive ? next.width : side) * ratio);
     const height = Math.round((interactive ? next.height : side) * ratio);
@@ -696,6 +705,8 @@ export function start(configuration: PreviewStreamConfiguration) {
       client = null;
       track?.stop();
       if (video) video.srcObject = null;
+      canvas.width = 0;
+      canvas.height = 0;
     },
     command: (message) => {
       send(message);
