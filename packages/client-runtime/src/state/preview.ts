@@ -32,6 +32,16 @@ export function createPreviewEnvironmentAtoms<R, E>(
       // Stream atoms publish only the last value per chunk; every preview event must arrive.
       transform: (stream) => stream.pipe(Stream.rechunk(1)),
     }),
+    panelControl: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:panel-control",
+      tag: WS_METHODS.subscribePanelControl,
+      transform: (stream) => stream.pipe(Stream.rechunk(1)),
+      idleTtlMs: 0,
+    }),
+    respondToPanelControl: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:panel-control:respond",
+      tag: WS_METHODS.panelControlRespond,
+    }),
     discoveredServers: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:preview:discovered-servers",
       tag: WS_METHODS.subscribeDiscoveredLocalServers,

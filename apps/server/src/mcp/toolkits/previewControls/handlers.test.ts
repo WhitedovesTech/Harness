@@ -20,6 +20,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
+import * as PanelControl from "../../PanelControl.ts";
 import * as PreviewControlsHandlers from "./handlers.ts";
 import { PreviewControlsToolkit } from "./tools.ts";
 
@@ -47,7 +48,9 @@ it.effect.each([
         providerInstanceId: ProviderInstanceId.make("codex"),
       },
       client: undefined,
-      capabilities: new Set(effective.enableAgentBrowserAccess ? ["preview"] : []),
+      capabilities: new Set(
+        effective.enableAgentBrowserAccess ? ["orchestration", "preview"] : ["orchestration"],
+      ),
       issuedAt: 0,
     };
     const manager = yield* Preview.make.pipe(
@@ -61,7 +64,9 @@ it.effect.each([
       ),
     );
     const tab = yield* manager.open({ threadId, url: "http://localhost:3000" });
+    const panel = yield* PanelControl.PanelControl;
     const layerDependencies = Layer.mergeAll(
+      Layer.succeed(PanelControl.PanelControl, panel),
       PreviewAutomationBroker.layer.pipe(
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
@@ -85,6 +90,21 @@ it.effect.each([
     const closed = yield* toolkit
       .handle("ocean_preview_close", { tabId: tab.tabId })
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(layerDependencies));
+    yield* panel.subscribe("viewing-session", threadId).pipe(
+      Stream.take(1),
+      Stream.runForEach(({ requestId, command }) =>
+        Effect.gen(function* () {
+          expect(command).toEqual({ action: "select_tab", tab: "workflow" });
+          yield* panel.respond("viewing-session", { requestId, applied: true });
+        }),
+      ),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    const panelResult = yield* toolkit
+      .handle("ocean_panel_control", { action: "select_tab", tab: "workflow" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(layerDependencies));
+    expect(panelResult.at(-1)?.result).toEqual({ applied: true });
+
     if (projectAccess) {
       expect(listed.at(-1)?.result).toMatchObject({ sessions: [tab], nextCursor: null });
       expect(closed.at(-1)?.result).toEqual({});
@@ -99,5 +119,5 @@ it.effect.each([
       }
       expect((yield* manager.list({ threadId })).sessions).toEqual([tab]);
     }
-  }),
+  }).pipe(Effect.provide(PanelControl.layer)),
 );

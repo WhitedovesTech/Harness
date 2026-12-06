@@ -2583,6 +2583,9 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectCwd,
     onDiffPanelOpen,
     closeRightPanelSurface,
+    addTerminalSurface: addTerminalSurfaceStable,
+    panelControlAvailable: serverConfig?.environment.capabilities.panelControl === true,
+    focusComposer: composerMounted ? focusComposerStable : undefined,
   });
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
   const {

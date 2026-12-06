@@ -9,6 +9,9 @@ import {
   WS_METHODS,
   type IssueDetail,
   type IssueRef,
+  type PanelControlAction,
+  type PanelControlRequest,
+  type PanelControlResponse,
   type ThreadIssueLink,
 } from "@ocean/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@ocean/contracts/settings";
@@ -19,6 +22,8 @@ import {
 import type * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -927,6 +932,62 @@ it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel"
   await userEvent.keyboard("{Control>}t{/Control}");
   await expect.element(page.getByRole("menuitem", { name: /Files/ })).toBeVisible();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+it("applies agent panel commands in the active thread and acknowledges them", async () => {
+  await page.viewport(1400, 900);
+  const thread = threadWithHistory("agent-panel-command", 1);
+  using _environment = installFakeEnvironment([thread]);
+  using _visible = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const subscribed = Promise.withResolvers<(request: PanelControlRequest) => void>();
+  const responses = new Map<
+    string,
+    ReturnType<typeof Promise.withResolvers<PanelControlResponse>>
+  >();
+  using _subscription = answerRpc(WS_METHODS.subscribePanelControl, () =>
+    Stream.callback<PanelControlRequest>((queue) =>
+      Effect.sync(() =>
+        subscribed.resolve((request) => {
+          Queue.offerUnsafe(queue, request);
+        }),
+      ),
+    ),
+  );
+  using _respond = answerRpc(WS_METHODS.panelControlRespond, (response: PanelControlResponse) =>
+    Effect.sync(() => responses.get(response.requestId)?.resolve(response)),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const apply = async (requestId: string, command: PanelControlAction) => {
+    const response = Promise.withResolvers<PanelControlResponse>();
+    responses.set(requestId, response);
+    (await subscribed.promise)({ requestId, command });
+  };
+  const expectAcknowledgment = async (requestId: string) => {
+    expect(await responses.get(requestId)?.promise).toEqual({ requestId, applied: true });
+  };
+  const toggle = screen.getByRole("button", { name: "Toggle right panel", exact: true });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await apply("workflow", { action: "select_tab", tab: "workflow" });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.element(screen.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
+  await expectAcknowledgment("workflow");
+  await apply("close", { action: "close" });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await expectAcknowledgment("close");
+  await apply("focus", { action: "focus_composer" });
+  await expect.element(screen.getByTestId("composer-editor")).toHaveFocus();
+  await expectAcknowledgment("focus");
 });
 
 it("selecting a side-chat tab focuses that side chat's composer", async () => {

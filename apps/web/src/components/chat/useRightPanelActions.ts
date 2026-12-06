@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@ocean/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -7,7 +9,11 @@ import type { ThreadPreviewState } from "../../previewStateStore";
 import { formatFilePathForClipboard } from "@ocean/client-runtime/media-actions";
 import { resolvePathLinkTarget } from "@ocean/shared/fileLinks";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { type ScopedThreadRef, type PreviewSessionSnapshot } from "@ocean/contracts";
+import {
+  type ScopedThreadRef,
+  type PreviewSessionSnapshot,
+  type PanelControlAction,
+} from "@ocean/contracts";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@ocean/client-runtime/side-thread";
 import { readThreadShell } from "../../state/entities";
@@ -21,6 +27,7 @@ import { useDiffPanelStore } from "../../diffPanelStore";
 import { type ThreadPanelPresentation } from "../../rightPanelLayout";
 import {
   selectThreadPanelOpen,
+  selectThreadRightPanelState,
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
@@ -38,6 +45,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { subscribeAtomChanges } from "../../rpc/atomRegistry";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 interface RightPanelActionsInput {
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -66,6 +74,9 @@ interface RightPanelActionsInput {
   readonly activeProjectCwd: string | null;
   readonly onDiffPanelOpen: (() => void) | undefined;
   readonly closeRightPanelSurface: (surface: RightPanelSurface) => void;
+  readonly addTerminalSurface: () => void;
+  readonly panelControlAvailable: boolean;
+  readonly focusComposer: (() => void) | undefined;
 }
 
 /**
@@ -101,6 +112,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   } = input;
 
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const respondToPanelControl = useAtomCommand(previewEnvironment.respondToPanelControl, {
+    reportFailure: false,
+  });
+  const canRespondToPanelControl = useAtomValue(
+    previewEnvironment.respondToPanelControl.permissionAtom(activeThreadRef?.environmentId ?? null),
+  );
   const onToggleDiff = () => {
     if (!isServerThread) {
       return;
@@ -237,6 +254,123 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     }
   };
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
+  const applyPanelControl = useStableCallback(async (command: PanelControlAction) => {
+    if (embedded || !activeThreadRef || document.hidden) return false;
+    const panel = useRightPanelStore.getState();
+    const state = selectThreadRightPanelState(panel.byThreadKey, activeThreadRef);
+    switch (command.action) {
+      case "open":
+        if (!state.isOpen) {
+          panel.toggleVisibility(activeThreadRef);
+          focusActivePanelTerminal(activeThreadRef);
+        }
+        return true;
+      case "close":
+        if (state.isOpen) closePreviewPanel();
+        return true;
+      case "open_thread":
+        panel.openThread(activeThreadRef, command.threadId);
+        return true;
+      case "focus_composer":
+        if (!input.focusComposer) return false;
+        input.focusComposer();
+        return true;
+      case "select_tab": {
+        switch (command.tab) {
+          case "changes":
+            if (!isServerThread || !diffAvailable) return false;
+            addDiffSurface();
+            return true;
+          case "files":
+            if (!activeProject) return false;
+            addFilesSurface();
+            return true;
+          case "browser": {
+            if (!browserAvailable || !canOperatePreview) return false;
+            const tab = state.surfaces.find(
+              (surface) => surface.kind === "preview" && surface.resourceId,
+            );
+            if (tab) {
+              activateRightPanelSurface(tab);
+              return true;
+            }
+            const result = await addBrowserSurface({ threadRef: activeThreadRef, openPreview });
+            return result._tag === "Success";
+          }
+          case "terminal": {
+            const tab = state.surfaces.find((surface) => surface.kind === "terminal");
+            if (tab) activateRightPanelSurface(tab);
+            else input.addTerminalSurface();
+            return selectThreadRightPanelState(
+              useRightPanelStore.getState().byThreadKey,
+              activeThreadRef,
+            ).surfaces.some((surface) => surface.kind === "terminal");
+          }
+          case "workflow":
+            panel.open(activeThreadRef, "workflow");
+            return true;
+        }
+      }
+    }
+  });
+  const answerPanelControl = useStableCallback(respondToPanelControl);
+  const { panelControlAvailable } = input;
+  const panelEnvironmentId = activeThreadRef?.environmentId;
+  const panelThreadId = activeThreadRef?.threadId;
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- binds agent controls to the visible client viewing this thread
+  useEffect(() => {
+    if (
+      embedded ||
+      !panelControlAvailable ||
+      !canRespondToPanelControl ||
+      !panelEnvironmentId ||
+      !panelThreadId
+    )
+      return;
+    const subscription = previewEnvironment.panelControl({
+      environmentId: panelEnvironmentId,
+      input: { threadId: panelThreadId },
+    });
+    let lastRequestId: string | undefined;
+    const listen = () =>
+      subscribeAtomChanges(subscription, (result) => {
+        if (!AsyncResult.isSuccess(result)) return;
+        const { command, requestId } = result.value;
+        if (requestId === lastRequestId) return;
+        lastRequestId = requestId;
+        void applyPanelControl(command)
+          .catch(() => false)
+          .then((applied) =>
+            answerPanelControl({
+              environmentId: panelEnvironmentId,
+              input: { requestId, applied },
+            }),
+          );
+      });
+    let unsubscribe: (() => void) | undefined;
+    const syncVisibility = () => {
+      if (document.hidden) {
+        unsubscribe?.();
+        unsubscribe = undefined;
+      } else {
+        unsubscribe ??= listen();
+      }
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      unsubscribe?.();
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, [
+    answerPanelControl,
+    applyPanelControl,
+    canRespondToPanelControl,
+    embedded,
+    panelControlAvailable,
+    panelEnvironmentId,
+    panelThreadId,
+  ]);
   const toggleRightPanel = () => {
     if (!activeThreadRef) return;
     if (rightPanelOpen) {

@@ -42,6 +42,8 @@ import {
   ChatGptHandoffState,
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
+import { PanelControlRequest, PanelControlResponse } from "./panelControl.ts";
+import { ThreadId } from "./baseSchemas.ts";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -755,6 +757,8 @@ export const WS_METHODS = {
   worktreeSetupCancel: "worktreeSetup.cancel",
   subscribeTerminalMetadata: "subscribeTerminalMetadata",
   subscribePreviewEvents: "subscribePreviewEvents",
+  subscribePanelControl: "panelControl.subscribe",
+  panelControlRespond: "panelControl.respond",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
   subscribeServerConfig: "subscribeServerConfig",
@@ -2064,6 +2068,19 @@ const WsSubscribePreviewEventsRpc = Rpc.make(WS_METHODS.subscribePreviewEvents, 
   stream: true,
 });
 
+const WsSubscribePanelControlRpc = Rpc.make(WS_METHODS.subscribePanelControl, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: PanelControlRequest,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsPanelControlRespondRpc = Rpc.make(WS_METHODS.panelControlRespond, {
+  payload: PanelControlResponse,
+  success: Schema.Void,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsPreviewStopLocalServerRpc = Rpc.make(WS_METHODS.previewStopLocalServer, {
   payload: PreviewStopLocalServerInput,
   error: Schema.Union([PreviewStopLocalServerError, EnvironmentAuthorizationError]),
@@ -2759,6 +2776,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
   WsSubscribePreviewEventsRpc,
+  WsSubscribePanelControlRpc,
+  WsPanelControlRespondRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,
   WsDeviceConfigureRpc,
