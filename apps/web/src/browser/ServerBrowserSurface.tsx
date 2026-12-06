@@ -3,6 +3,7 @@ import {
   createPreviewStreamClient,
   previewStreamControlLabel,
   previewStreamModifiers,
+  type PreviewFramePainter,
   type PreviewStreamClient,
   type PreviewStreamControl,
   type PreviewStreamDownload,
@@ -18,6 +19,7 @@ import {
 import type {
   EnvironmentId,
   PreviewStreamHostSetup,
+  PreviewStreamResize,
   PreviewViewportSetting,
 } from "@ocean/contracts";
 import {
@@ -32,6 +34,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
 
@@ -43,9 +46,12 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "~/components/ui/
 import { toastManager } from "~/components/ui/toast";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 import { m } from "~/i18n/messages";
+import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { refreshPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
-import { observeResize } from "~/lib/observeResize";
+
+const isDocumentVisible = () => getDocumentActivity().visible;
 
 export interface ServerBrowserFrameMetrics {
   readonly canvasRect: DOMRect;
@@ -163,6 +169,7 @@ export function ServerBrowserSurface(props: {
   readonly threadId: string;
   readonly tabId: string;
   readonly visible: boolean;
+  readonly framesVisible?: boolean;
   readonly followSize?: boolean;
   readonly controlPosition?: "top" | "bottom";
   readonly onFirstFrame?: () => void;
@@ -179,6 +186,7 @@ export function ServerBrowserSurface(props: {
     threadId,
     tabId,
     visible,
+    framesVisible = true,
     followSize = true,
     controlPosition = "top",
     onFirstFrame,
@@ -196,8 +204,9 @@ export function ServerBrowserSurface(props: {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const keySentRef = useRef(false);
   const clientRef = useRef<PreviewStreamClient | null>(null);
+  const painterRef = useRef<PreviewFramePainter | null>(null);
   const viewportRef = useRef<PreviewStreamViewport | null>(null);
-  const sizeRef = useRef<{ width: number; height: number } | null>(null);
+  const sizeRef = useRef<Omit<PreviewStreamResize, "type"> | null>(null);
   const hasFrameRef = useRef(false);
   const controlRef = useRef<PreviewStreamControl | null>(null);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
@@ -240,6 +249,11 @@ export function ServerBrowserSurface(props: {
   const firstFrame = useEffectEvent(() => onFirstFrame?.());
   const noFrames = useEffectEvent(() => onNoFrames?.());
   const [framesStalled, setFramesStalled] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const documentVisible = useSyncExternalStore(subscribeDocumentActivity, isDocumentVisible);
+  const streaming = visible && documentVisible;
+  const showFrames = streaming && framesVisible && !pdfUrl;
+  const shouldRequestFrames = useEffectEvent(() => showFrames);
   const viewportChanged = useEffectEvent((viewport: PreviewStreamViewport) =>
     onViewport?.(viewport),
   );
@@ -373,9 +387,8 @@ export function ServerBrowserSurface(props: {
       capTimer = null;
       const size = sizeRef.current;
       if (!size) return;
-      const ratio = window.devicePixelRatio || 1;
-      const width = Math.round(size.width * ratio);
-      const height = Math.round(size.height * ratio);
+      const width = Math.round(size.width * (size.devicePixelRatio ?? 1));
+      const height = Math.round(size.height * (size.devicePixelRatio ?? 1));
       setCap((current) =>
         current !== null && current.width >= width && current.height >= height
           ? current
@@ -389,49 +402,97 @@ export function ServerBrowserSurface(props: {
       timer = null;
       const rect = element.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) return;
-      const size = { width: Math.round(rect.width), height: Math.round(rect.height) };
+      const size = {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        devicePixelRatio: window.devicePixelRatio || 1,
+      };
       const previous = sizeRef.current;
-      if (previous?.width === size.width && previous.height === size.height) return;
+      if (
+        previous?.width === size.width &&
+        previous.height === size.height &&
+        previous.devicePixelRatio === size.devicePixelRatio
+      )
+        return;
       sizeRef.current = size;
       if (followSize) clientRef.current?.send({ type: "resize", ...size });
       // Growing the cap reconnects the stream; wait until resizing settles.
       if (capTimer !== null) clearTimeout(capTimer);
       capTimer = setTimeout(growCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2);
     };
-    const stopObserving = observeResize(element, () => {
+    const scheduleMeasure = () => {
       if (timer !== null) return;
       timer = setTimeout(measure, sizeRef.current === null ? 0 : RESIZE_THROTTLE_MS);
-    });
+    };
+    const stopObserving = observeResize(element, scheduleMeasure);
+    const currentResolution = () =>
+      window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    let resolution = currentResolution();
+    const onResolutionChange = () => {
+      resolution.removeEventListener("change", onResolutionChange);
+      resolution = currentResolution();
+      resolution.addEventListener("change", onResolutionChange);
+      scheduleMeasure();
+    };
+    resolution.addEventListener("change", onResolutionChange);
     return () => {
       stopObserving();
+      resolution.removeEventListener("change", onResolutionChange);
       if (timer !== null) clearTimeout(timer);
       if (capTimer !== null) clearTimeout(capTimer);
     };
   }, [followSize]);
 
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- opens the preview stream client and paints its frames onto the canvas while visible
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- owns the frame decoder and canvas backing store while the page is visible
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!visible || accessDenied || hostSetup || !access || !cap || !canvas) return;
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-    let noFrameTimer: ReturnType<typeof setTimeout> | null = null;
-    const clearNoFrameTimer = () => {
-      if (noFrameTimer !== null) clearTimeout(noFrameTimer);
-      noFrameTimer = null;
-    };
+    if (!showFrames || !canvas) return;
+    setFramesStalled(false);
     const painter = createPreviewFramePainter(canvas, () => {
       if (hasFrameRef.current) return;
       hasFrameRef.current = true;
-      clearNoFrameTimer();
       setFramesStalled(false);
       firstFrame();
     });
+    painterRef.current = painter;
+    return () => {
+      painter.stop();
+      painterRef.current = null;
+      canvas.width = 0;
+      canvas.height = 0;
+      hasFrameRef.current = false;
+    };
+  }, [showFrames]);
+
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- times out a connected stream that has yet to deliver its first frame
+  useEffect(() => {
+    if (!showFrames || !connected || hasFrameRef.current) return;
+    const timer = setTimeout(() => {
+      if (hasFrameRef.current) return;
+      setFramesStalled(true);
+      noFrames();
+    }, NO_FRAME_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [connected, showFrames]);
+
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- owns the preview WebSocket while the surface is visible
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!streaming || accessDenied || hostSetup || !access || !cap || !canvas) return;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const client = createPreviewStreamClient(
-      { access, threadId, tabId, maxWidth: cap.width, maxHeight: cap.height },
+      {
+        access,
+        threadId,
+        tabId,
+        maxWidth: cap.width,
+        maxHeight: cap.height,
+        framesEnabled: shouldRequestFrames(),
+      },
       {
         onFrame: (jpeg) => {
           unauthorizedRef.current = 0;
-          painter.paint(jpeg);
+          painterRef.current?.paint(jpeg);
         },
         onProbe: (result) => {
           if (controlRef.current?.controller !== "you") return;
@@ -477,15 +538,8 @@ export function ServerBrowserSurface(props: {
           }
         },
         onConnectedChange: (connected) => {
-          clearNoFrameTimer();
-          if (connected) {
-            if (!hasFrameRef.current)
-              noFrameTimer = setTimeout(() => {
-                setFramesStalled(true);
-                noFrames();
-              }, NO_FRAME_TIMEOUT_MS);
-            return;
-          }
+          setConnected(connected);
+          if (connected) return;
           setFileChooser(null);
           controlRef.current = null;
           setControl(null);
@@ -509,11 +563,10 @@ export function ServerBrowserSurface(props: {
     );
     clientRef.current = client;
     return () => {
-      painter.stop();
-      clearNoFrameTimer();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       client.stop();
       if (clientRef.current === client) clientRef.current = null;
+      setConnected(false);
       controlRef.current = null;
       setControl(null);
       controlChanged(null);
@@ -529,8 +582,13 @@ export function ServerBrowserSurface(props: {
     hostSetup,
     tabId,
     threadId,
-    visible,
+    streaming,
   ]);
+
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- toggles screencasting on the existing control connection when the page is covered
+  useEffect(() => {
+    clientRef.current?.setFramesEnabled(showFrames);
+  }, [showFrames]);
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- registers a non-passive wheel listener on the canvas so it can stop the panel scrolling
   useEffect(() => {

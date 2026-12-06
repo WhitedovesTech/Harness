@@ -99,7 +99,7 @@ export function RightPanelSurfaceContent(props: {
             threadRef={threadRef}
             tabId={surface.resourceId}
             configuredUrls={props.configuredPreviewUrls}
-            visible={visible}
+            visible={visible && surface.id === props.activeSurfaceId}
             onSendAnnotation={props.onSendAnnotation}
           />
         </Suspense>

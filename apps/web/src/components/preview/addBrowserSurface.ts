@@ -1,10 +1,8 @@
-import {
-  mapAtomCommandResult,
-  type AtomCommandResult,
-} from "@ocean/client-runtime/state/runtime";
+import { mapAtomCommandResult, type AtomCommandResult } from "@ocean/client-runtime/state/runtime";
 import type { PreviewSessionSnapshot, ScopedThreadRef } from "@ocean/contracts";
 
 import type { BrowserSettingsReadError, OpenPreviewMutation } from "~/browser/openFileInPreview";
+import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 import { openPreviewSession } from "./openPreviewSession";
@@ -21,7 +19,7 @@ export async function addBrowserSurface<E>(input: {
     threadRef: input.threadRef,
     ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
     ...(source === undefined
-      ? {}
+      ? { useStartPage: true }
       : {
           ...(source.navStatus._tag === "Idle" ? {} : { url: source.navStatus.url }),
           ...(source.profileId === undefined ? {} : { profileId: source.profileId }),
@@ -31,6 +29,7 @@ export async function addBrowserSurface<E>(input: {
   });
   return mapAtomCommandResult(result, (snapshot) => {
     useRightPanelStore.getState().openBrowser(input.threadRef, snapshot.tabId);
+    if (!source) requestWorkspaceFocus({ area: "panel", selector: "[data-preview-url-input]" });
     if (source) {
       const panels = useRightPanelStore.getState();
       const { surfaces } = selectThreadRightPanelState(panels.byThreadKey, input.threadRef);

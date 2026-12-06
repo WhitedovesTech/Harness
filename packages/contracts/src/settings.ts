@@ -337,6 +337,8 @@ export const BrowserSearchEngine = Schema.Literals([
 ]);
 export type BrowserSearchEngine = typeof BrowserSearchEngine.Type;
 export const DEFAULT_BROWSER_SEARCH_ENGINE: BrowserSearchEngine = "duckduckgo";
+
+const BrowserStartPage = Schema.Literals(["blank", "search-engine"]);
 export const BROWSER_CUSTOM_SEARCH_URL_MAX_LENGTH = 2048;
 export const BrowserCustomSearchUrl = Schema.String.check(
   Schema.isMaxLength(BROWSER_CUSTOM_SEARCH_URL_MAX_LENGTH),
@@ -460,6 +462,10 @@ export const ClientSettingsSchema = Schema.Struct({
 
   browserSearchEngine: BrowserSearchEngine.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_SEARCH_ENGINE)),
+  ),
+
+  browserStartPage: BrowserStartPage.pipe(
+    Schema.withDecodingDefault(Effect.succeed("blank" as const)),
   ),
 
   // Kept when the engine is switched away from "custom" so switching back restores it.
@@ -2144,6 +2150,7 @@ export const ClientSettingsPatch = Schema.Struct({
   browserRecordingShowMousePresses: Schema.optionalKey(Schema.Boolean),
   browserLinkTarget: Schema.optionalKey(BrowserLinkTarget),
   browserSearchEngine: Schema.optionalKey(BrowserSearchEngine),
+  browserStartPage: Schema.optionalKey(BrowserStartPage),
   browserCustomSearchUrl: Schema.optionalKey(BrowserCustomSearchUrl),
   browserAutoShowFloatingPreview: Schema.optionalKey(Schema.Boolean),
   browserProfiles: Schema.optionalKey(Schema.Array(BrowserProfile)),

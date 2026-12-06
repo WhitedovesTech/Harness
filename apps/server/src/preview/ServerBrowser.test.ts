@@ -1594,6 +1594,47 @@ it.effect("keeps a tab's zoom when its viewer resizes", () =>
         "Emulation.setDeviceMetricsOverride",
         expect.objectContaining({ deviceScaleFactor: 3 }),
       );
+      yield* viewer.input({ type: "resize", width: 390, height: 844, devicePixelRatio: 1.25 });
+      expect(cdp.send).toHaveBeenCalledWith("Emulation.setDeviceMetricsOverride", {
+        width: 260,
+        height: 563,
+        deviceScaleFactor: 1.875,
+        mobile: false,
+        scale: 0.9375,
+        dontSetVisibleSize: true,
+      });
+      expect(cdp.send).toHaveBeenLastCalledWith("Emulation.setVisibleSize", {
+        width: 244,
+        height: 528,
+      });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("suspends an obscured viewer and resumes at its original resolution", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      const viewer = yield* browser.attachViewer({
+        ...viewerInput(tabId, false),
+        maxWidth: 625,
+        maxHeight: 875,
+        quality: 85,
+        framesEnabled: false,
+      });
+      const session = contexts[0]!.sessions.at(-1)!;
+      const starts = () =>
+        session.send.mock.calls.filter(([method]) => method === "Page.startScreencast");
+      expect(starts()).toHaveLength(0);
+      yield* viewer.input({ type: "frames", enabled: true });
+      yield* viewer.input({ type: "frames", enabled: false });
+      expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+      yield* viewer.input({ type: "frames", enabled: true });
+      const options = { format: "jpeg", quality: 85, maxWidth: 625, maxHeight: 875 };
+      expect(starts()).toEqual([
+        ["Page.startScreencast", options],
+        ["Page.startScreencast", options],
+      ]);
     }),
   ).pipe(Effect.provide(layer)),
 );

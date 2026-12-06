@@ -147,6 +147,20 @@ export const PreviewStreamHostSetup = Schema.Struct({
 });
 export type PreviewStreamHostSetup = typeof PreviewStreamHostSetup.Type;
 export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
+export const PREVIEW_STREAM_MAX_WIDTH = 7680;
+export const PREVIEW_STREAM_MAX_HEIGHT = 4320;
+
+export interface PreviewStreamResize {
+  readonly type: "resize";
+  readonly width: number;
+  readonly height: number;
+  readonly devicePixelRatio?: number;
+}
+
+export interface PreviewStreamFrames {
+  readonly type: "frames";
+  readonly enabled: boolean;
+}
 
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
