@@ -1,4 +1,6 @@
 import "vite-plus/test/config";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Copies static assets from the tsdown build hook.
+import * as NodeFSP from "node:fs/promises";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
@@ -98,6 +100,20 @@ export default mergeConfig(
     },
     pack: {
       plugins: [
+        ...(!packExecutable
+          ? [
+              {
+                name: "ocean:bundled-skills",
+                async writeBundle({ dir }: { dir?: string | undefined }) {
+                  await NodeFSP.cp(
+                    NodePath.join(import.meta.dirname, "../../skills"),
+                    NodePath.join(dir ?? "dist", "skills"),
+                    { recursive: true, preserveTimestamps: true },
+                  );
+                },
+              },
+            ]
+          : []),
         {
           // Every server module reads its version from this manifest import.
           name: "ocean:build-version",

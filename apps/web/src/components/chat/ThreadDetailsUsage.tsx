@@ -150,11 +150,10 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const liveInputTokens = usage.lastInputTokens ?? usage.inputTokens ?? null;
   const liveCachedTokens = usage.lastCachedInputTokens ?? usage.cachedInputTokens ?? null;
   const liveOutputTokens = usage.lastOutputTokens ?? usage.outputTokens ?? null;
-  const liveReasoningTokens = usage.lastReasoningOutputTokens ?? usage.reasoningOutputTokens ?? null;
+  const liveReasoningTokens =
+    usage.lastReasoningOutputTokens ?? usage.reasoningOutputTokens ?? null;
   const cacheHitPercent =
-    liveInputTokens !== null &&
-    liveCachedTokens !== null &&
-    liveInputTokens + liveCachedTokens > 0
+    liveInputTokens !== null && liveCachedTokens !== null && liveInputTokens + liveCachedTokens > 0
       ? Math.round((liveCachedTokens / (liveInputTokens + liveCachedTokens)) * 100)
       : null;
   return (

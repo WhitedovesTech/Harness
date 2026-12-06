@@ -156,7 +156,9 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             const isSelected = props.selectedInstanceId === entry.instanceId;
             const isHovered = hoveredInstanceId === entry.instanceId;
             const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
-            const quotaSummary = !isUnavailable ? summarizeProviderQuota(entry.snapshot, now) : null;
+            const quotaSummary = !isUnavailable
+              ? summarizeProviderQuota(entry.snapshot, now)
+              : null;
             const quotaTooltipSuffix =
               quotaSummary && quotaSummary.windows.length > 0
                 ? ` · ${quotaSummary.windows

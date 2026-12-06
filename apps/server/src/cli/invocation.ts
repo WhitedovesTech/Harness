@@ -16,10 +16,12 @@ import {
 } from "../cloud/pinnedRuntime.ts";
 
 const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
+const CLI_NAME = packageJson.name;
+const LEGACY_CLI_NAME = "t3";
 
 export type CliRunner = "npx" | "pnpm dlx" | "bunx";
 
-/** Detection is best-effort; callers must fail closed to a plain `t3` command. */
+/** Detection is best-effort; callers must fail closed to a plain Ocean command. */
 export function detectCliRunner(entryPath: string): CliRunner | null {
   const path = entryPath.replaceAll("\\", "/");
   if (path.includes("/_npx/")) {
@@ -41,30 +43,40 @@ export function detectCliRunner(entryPath: string): CliRunner | null {
 const InstallManifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
-  bin: Schema.optionalKey(Schema.Struct({ t3: Schema.String })),
+  bin: Schema.optionalKey(
+    Schema.Struct({
+      ocean: Schema.optional(Schema.String),
+      t3: Schema.optional(Schema.String),
+    }),
+  ),
 });
 const decodeInstallManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(InstallManifest));
 
 /**
  * `OCEAN_NPM_LAUNCHER_PATH` is inherited by child shells, so accept it only for this package
- * version to avoid claiming another `t3` invocation is the npm install.
+ * version to avoid claiming another install's CLI is the npm install.
  */
-export const resolveEntryPath = Effect.gen(function* () {
+const readNpmLauncher = Effect.gen(function* () {
   const npmLauncher = (yield* HostProcess.Environment).OCEAN_NPM_LAUNCHER_PATH?.trim();
-  if (npmLauncher) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const manifest = yield* fs
-      .readFileString(path.join(path.dirname(npmLauncher), "../package.json"))
-      .pipe(Effect.flatMap(decodeInstallManifest), Effect.option);
-    if (
-      Option.isSome(manifest) &&
-      manifest.value.name === "t3" &&
-      manifest.value.version === packageJson.version
-    ) {
-      return npmLauncher;
-    }
+  if (!npmLauncher) return Option.none<{ readonly path: string; readonly name: string }>();
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const manifest = yield* fs
+    .readFileString(path.join(path.dirname(npmLauncher), "../package.json"))
+    .pipe(Effect.flatMap(decodeInstallManifest), Effect.option);
+  if (
+    Option.isNone(manifest) ||
+    (manifest.value.name !== CLI_NAME && manifest.value.name !== LEGACY_CLI_NAME) ||
+    manifest.value.version !== packageJson.version
+  ) {
+    return Option.none<{ readonly path: string; readonly name: string }>();
   }
+  return Option.some({ path: npmLauncher, name: manifest.value.name });
+});
+
+export const resolveEntryPath = Effect.gen(function* () {
+  const npmLauncher = yield* readNpmLauncher;
+  if (Option.isSome(npmLauncher)) return npmLauncher.value.path;
   if (yield* HostProcess.IsExecutable) return yield* HostProcess.ExecutablePath;
   return (yield* HostProcess.Arguments)[1] ?? "";
 });
@@ -91,7 +103,7 @@ export const resolveServerInstallation = Effect.gen(function* () {
     const target = Option.isSome(link)
       ? path.resolve(path.dirname(launcher), link.value)
       : yield* readPosixLauncherTarget(launcher);
-    // Keep the home as the launcher spells it; `t3 update` only repoints launchers into that spelling.
+    // Keep the home as the launcher spells it; `ocean update` only repoints launchers into that spelling.
     const linked = target === undefined ? null : PINNED_RUNTIME_ENTRY.exec(target);
     if (!linked || (yield* fs.realPath(linked[1] || "/")) !== (runtime[1] || "/")) return null;
     return {
@@ -100,7 +112,10 @@ export const resolveServerInstallation = Effect.gen(function* () {
       baseDir: linked[1] || "/",
     } satisfies ServerInstallation;
   }
-  const match = /^(.*)\/lib\/node_modules\/t3\/(?:dist\/bin\.mjs|bin\/t3\.mjs)$/.exec(entry);
+  const match =
+    /^(.*)\/lib\/node_modules\/(ocean|t3)\/(?:dist\/bin\.mjs|bin\/(?:ocean|t3)\.mjs)$/.exec(
+      entry.replaceAll("\\", "/"),
+    );
   if (!match) {
     const runner = detectCliRunner(entry);
     return runner === null
@@ -116,13 +131,15 @@ export const resolveServerInstallation = Effect.gen(function* () {
   )
     return null;
 
-  const packageRoot = path.join(prefix, "lib/node_modules/t3");
+  const installName = match[2]!;
+  const packageRoot = path.join(prefix, "lib/node_modules", installName);
   const manifest = yield* fs
     .readFileString(path.join(packageRoot, "package.json"))
     .pipe(Effect.flatMap(decodeInstallManifest));
-  if (manifest.name !== "t3" || !manifest.bin) return null;
-  const bin = yield* fs.realPath(path.join(packageRoot, manifest.bin.t3));
-  const globalBin = yield* fs.realPath(path.join(prefix, "bin/t3"));
+  const binPath = installName === "ocean" ? manifest.bin?.ocean : manifest.bin?.t3;
+  if (manifest.name !== installName || !binPath) return null;
+  const bin = yield* fs.realPath(path.join(packageRoot, binPath));
+  const globalBin = yield* fs.realPath(path.join(prefix, "bin", installName));
   if (globalBin !== bin || bin !== entry) return null;
   return { kind: "npm-global", prefix } satisfies ServerInstallation;
 }).pipe(Effect.orElseSucceed(() => null));
@@ -130,7 +147,7 @@ export const resolveServerInstallation = Effect.gen(function* () {
 /** The original package spec is unavailable at startup; infer its channel from the version. */
 function suggestedPackageSpec(version: string): string {
   const channel = /^[^-+]+-(nightly|preview)\./.exec(version)?.[1];
-  return channel === undefined ? "t3" : `t3@${channel}`;
+  return channel === undefined ? CLI_NAME : `${CLI_NAME}@${channel}`;
 }
 
 function formatCliCommand(input: {
@@ -140,7 +157,7 @@ function formatCliCommand(input: {
 }): string {
   const runner = detectCliRunner(input.entryPath);
   if (runner === null) {
-    return `t3 ${input.subcommand}`;
+    return `${CLI_NAME} ${input.subcommand}`;
   }
   return `${runner} ${suggestedPackageSpec(input.version)} ${input.subcommand}`;
 }
@@ -188,8 +205,9 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
     // An empty subcommand names the root `t3` command.
     [prefix.trimEnd(), ...args.map((arg) => hostShellWord(platform, arg))].join(" ");
   const command = yield* resolveCliCommand(subcommand);
-  if (command !== `t3 ${subcommand}`) return { command: withArgs(command), launcher: false };
-  const onPath = yield* resolveCommandPath("t3");
+  if (command !== `${CLI_NAME} ${subcommand}`)
+    return { command: withArgs(command), launcher: false };
+  const onPath = yield* resolveCommandPath(CLI_NAME);
   if (onPath !== null) {
     const shim = (yield* HostProcess.Environment).OCEAN_CLI_PATH?.trim();
     const fs = yield* FileSystem.FileSystem;

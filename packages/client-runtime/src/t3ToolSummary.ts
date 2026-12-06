@@ -477,6 +477,40 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "vault-list": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Listed vault secret names {count} time} other {Listed vault secret names {count} times}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to list vault secret names {count} time} other {Tried to list vault secret names {count} times}}",
+              { count },
+            ),
+          );
+      break;
+    }
+    case "vault-run": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg(
+              "{count, plural, one {Ran {count} command with vault secrets} other {Ran {count} commands with vault secrets}}",
+              { count },
+            ),
+          )
+        : resolve(
+            msg(
+              "{count, plural, one {Tried to run {count} command with vault secrets} other {Tried to run {count} commands with vault secrets}}",
+              { count },
+            ),
+          );
+      break;
+    }
     case "worktree-handoff": {
       const count = countEntities(entityIds("worktreePath"));
       label = done

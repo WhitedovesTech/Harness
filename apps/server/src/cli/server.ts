@@ -45,7 +45,7 @@ const runServerCommand = Effect.fnUntraced(function* (
   return yield* stopOnLauncherLoss(run);
 });
 
-export const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliServerFlags) {
+const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliServerFlags) {
   if (Option.isSome(flags.cwd)) {
     const cwd = flags.cwd.value.trim();
     const fs = yield* FileSystem.FileSystem;
@@ -65,6 +65,13 @@ export const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliSe
   }
   return yield* runServerCommand(flags, { rejectRunningServer: true });
 });
+
+export const rootServerCommand = Command.make("ocean", { ...sharedServerCommandFlags }).pipe(
+  Command.withDescription(
+    "Run Ocean in this terminal and open it in your browser. To use it from your other devices, run `ocean up`.",
+  ),
+  Command.withHandler(runDefaultServerCommand),
+);
 
 export const startCommand = Command.make("start", { ...sharedServerCommandFlags }).pipe(
   Command.withDescription("Same as `t3`."),

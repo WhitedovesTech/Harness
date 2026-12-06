@@ -638,11 +638,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           }),
           Effect.ignoreCause({ log: true }),
         );
-        if (serverConfig.startupPresentation === "headless") {
-          yield* Effect.logDebug("startup phase: headless access info");
-          const output = yield* headlessServeOutput({ serviceManaged: launcher.managed });
-          yield* runStartupPhase("headless.output", Console.log(output));
-        } else {
+        if (serverConfig.startupPresentation !== "headless") {
           yield* Effect.logDebug("startup phase: browser open check");
           const startupBrowserTarget = yield* resolveStartupBrowserTarget;
           if (serverConfig.mode !== "desktop") {
@@ -679,9 +675,17 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       }),
     );
 
-    yield* options?.activate ?? Effect.void;
+    const headless = serverConfig.startupPresentation === "headless";
+    if (!headless) yield* options?.activate ?? Effect.void;
     yield* Effect.logDebug("Accepting commands");
     yield* commandGate.signalCommandReady;
+    if (headless) {
+      yield* runStartupPhase(
+        "headless.output",
+        headlessServeOutput({ serviceManaged: launcher.managed }).pipe(Effect.flatMap(Console.log)),
+      ).pipe(Effect.ignoreCause({ log: true }));
+      yield* options?.activate ?? Effect.void;
+    }
     yield* Effect.logDebug("startup phase: publishing ready event");
     yield* runStartupPhase(
       "ready.publish",

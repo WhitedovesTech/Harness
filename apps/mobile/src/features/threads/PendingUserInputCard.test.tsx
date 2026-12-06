@@ -1,5 +1,5 @@
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@ocean/contracts";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -37,7 +37,21 @@ vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: Children) => <span>{children}</span>,
 }));
 vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
-vi.mock("../../components/ui/Button", () => ({ Button: () => null }));
+vi.mock("../../components/ui/Button", () => ({
+  Button: ({
+    label,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    disabled?: boolean;
+    onPress?: () => void;
+  }) => (
+    <button type="button" disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
 vi.mock("./QuestionAttachments", () => ({ QuestionAttachments: () => null }));
 vi.mock("../files/FileMarkdownPreview", () => ({
   useMarkdownPreviewStyles: () => ({ nativeTextStyle: {} }),
@@ -70,7 +84,10 @@ vi.mock("@react-navigation/native", () => ({
 
 import { PendingUserInputCard } from "./PendingUserInputCard";
 
-function setup(questionMarkdown: string) {
+function setup(
+  questionMarkdown: string,
+  overrides: Partial<ComponentProps<typeof PendingUserInputCard>> = {},
+) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   harness.navigate = [];
   harness.openedUrls = [];
@@ -110,6 +127,7 @@ function setup(questionMarkdown: string) {
         onChangeCustomAnswer={() => {}}
         onSubmit={async () => {}}
         onDismiss={async () => {}}
+        {...overrides}
       />,
     ),
   );
@@ -120,6 +138,13 @@ function setup(questionMarkdown: string) {
       );
       if (!link) throw new Error(`No link labelled ${label}`);
       await act(async () => link.click());
+    },
+    async press(label: string) {
+      const target = [...container.querySelectorAll<HTMLElement>("button, span, div")].find(
+        (element) => element.textContent?.trim() === label,
+      );
+      if (!target) throw new Error(`No element labelled ${label}`);
+      await act(async () => target.click());
     },
     [Symbol.dispose]() {
       act(() => root.unmount());
@@ -139,4 +164,40 @@ it("opens a workspace file link in a question in the thread's file viewer", asyn
       { environmentId: "env-1", threadId: "thread-1", path: ["docs", "probe.md"], line: "12" },
     ],
   ]);
+});
+
+it("selects an option without submitting until the user taps Submit", async () => {
+  const onSelectOption = vi.fn();
+  const onSubmit = vi.fn(async () => {});
+  using screen = setup("Choose one", {
+    pendingUserInput: {
+      requestId: "request-confirm" as RuntimeRequestId,
+      responseCapability: "resumable",
+      questions: [
+        {
+          id: "question-1",
+          header: "Choice",
+          question: "Choose one",
+          options: [{ label: "Incremental", description: "One at a time" }],
+          allowCustomAnswer: false,
+        },
+      ],
+    } as unknown as PendingUserInput,
+    answers: { "question-1": ["Incremental"] },
+    onSelectOption,
+    onSubmit,
+  });
+
+  await screen.press("Incremental");
+
+  expect(onSelectOption).toHaveBeenCalledWith(
+    "request-confirm",
+    expect.objectContaining({ id: "question-1" }),
+    "Incremental",
+  );
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await screen.press("Submit answers");
+
+  expect(onSubmit).toHaveBeenCalledTimes(1);
 });

@@ -13,7 +13,11 @@
   },
   "permissions": [
     "core:default",
-    "opener:default"
+    "opener:default",
+    "allow-pick-folder",
+    "allow-open-external-url",
+    "allow-get-startup-state",
+    "allow-retry-start-server",
+    "allow-check-for-updates"
   ]
 }
-

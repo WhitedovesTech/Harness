@@ -1,22 +1,176 @@
 mod server;
 
 use serde::Serialize;
-use server::{is_local_app_url, ManagedServer};
+use server::{is_local_app_url, stop_child, ManagedServer};
+use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Default)]
 struct AppState {
     server: Mutex<Option<ManagedServer>>,
+    child: Arc<Mutex<Option<Child>>>,
+    startup_lock: Mutex<()>,
+    exiting: AtomicBool,
+    update_check_in_progress: AtomicBool,
     port: Mutex<Option<u16>>,
     url: Mutex<Option<String>>,
     status: Mutex<String>,
     error: Mutex<Option<String>>,
     logs: Mutex<Vec<String>>,
+}
+
+struct AtomicFlagGuard<'a>(&'a AtomicBool);
+
+impl Drop for AtomicFlagGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn show_message_dialog_async(
+    app: AppHandle,
+    title: String,
+    message: String,
+    kind: MessageDialogKind,
+) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .message(message)
+            .title(title)
+            .kind(kind)
+            .blocking_show();
+    });
+}
+
+fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
+    if state
+        .update_check_in_progress
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let _guard = AtomicFlagGuard(&state.update_check_in_progress);
+        let updater = match app.updater() {
+            Ok(updater) => updater,
+            Err(err) => {
+                if interactive {
+                    show_message_dialog_async(
+                        app,
+                        "Ocean Update".to_string(),
+                        format!("Could not initialize updater: {err}"),
+                        MessageDialogKind::Error,
+                    );
+                }
+                return;
+            }
+        };
+
+        match updater.check().await {
+            Ok(Some(update)) => {
+                let mut msg = format!("Update to v{} available.", update.version);
+                if let Some(body) = update
+                    .body
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let preview: String = body.chars().take(280).collect();
+                    msg.push_str("\n\n");
+                    msg.push_str(&preview);
+                }
+
+                let app_for_dialog = app.clone();
+                let confirmed = tauri::async_runtime::spawn_blocking(move || {
+                    app_for_dialog
+                        .dialog()
+                        .message(msg)
+                        .title("Ocean Update")
+                        .kind(MessageDialogKind::Info)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            "Restart to update".to_string(),
+                            "Later".to_string(),
+                        ))
+                        .blocking_show()
+                })
+                .await
+                .unwrap_or(false);
+
+                if !confirmed {
+                    return;
+                }
+
+                match update.download(|_, _| {}, || {}).await {
+                    Ok(bytes) => {
+                        // Stop the managed Node server first so Windows NSIS can overwrite bundled resources cleanly.
+                        state.exiting.store(true, Ordering::SeqCst);
+                        stop_child(&state.child);
+                        if let Ok(mut guard) = state.server.lock() {
+                            if let Some(mut srv) = guard.take() {
+                                srv.stop();
+                            }
+                        }
+
+                        match update.install(&bytes) {
+                            Ok(()) => {
+                                #[cfg(not(windows))]
+                                app.restart();
+                            }
+                            Err(err) => {
+                                state.exiting.store(false, Ordering::SeqCst);
+                                restart_server(&app, &state);
+                                show_message_dialog_async(
+                                    app,
+                                    "Ocean Update".to_string(),
+                                    format!("Failed to install update: {err}"),
+                                    MessageDialogKind::Error,
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        show_message_dialog_async(
+                            app,
+                            "Ocean Update".to_string(),
+                            format!("Failed to download update: {err}"),
+                            MessageDialogKind::Error,
+                        );
+                    }
+                }
+            }
+            Ok(None) => {
+                if interactive {
+                    let version = app.package_info().version.to_string();
+                    show_message_dialog_async(
+                        app,
+                        "Ocean Update".to_string(),
+                        format!("You're up to date (Ocean v{version})."),
+                        MessageDialogKind::Info,
+                    );
+                }
+            }
+            Err(err) => {
+                if interactive {
+                    show_message_dialog_async(
+                        app,
+                        "Ocean Update".to_string(),
+                        format!("Could not check for updates: {err}"),
+                        MessageDialogKind::Warning,
+                    );
+                }
+            }
+        }
+    });
 }
 
 #[derive(Serialize)]
@@ -27,9 +181,34 @@ struct StartupStatePayload {
     logs: Vec<String>,
 }
 
+fn authorize_window(
+    window: &tauri::WebviewWindow,
+    state: &AppState,
+    splash: bool,
+) -> Result<(), String> {
+    let url = window.url().map_err(|err| err.to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    let managed = url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.port_or_known_default() == Some(port);
+    let local_splash = splash
+        && ((url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+            || (url.host_str() == Some("tauri.localhost")
+                && (url.scheme() == "http" || url.scheme() == "https")));
+    if window.label() == "main" && (managed || local_splash) {
+        Ok(())
+    } else {
+        Err("Unauthorized webview origin".into())
+    }
+}
+
 #[tauri::command]
-fn get_startup_state(state: tauri::State<'_, Arc<AppState>>) -> StartupStatePayload {
-    StartupStatePayload {
+fn get_startup_state(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<StartupStatePayload, String> {
+    authorize_window(&window, &state, true)?;
+    Ok(StartupStatePayload {
         status: state
             .status
             .lock()
@@ -38,7 +217,7 @@ fn get_startup_state(state: tauri::State<'_, Arc<AppState>>) -> StartupStatePayl
         url: state.url.lock().ok().and_then(|u| u.clone()),
         error: state.error.lock().ok().and_then(|e| e.clone()),
         logs: state.logs.lock().map(|l| l.clone()).unwrap_or_default(),
-    }
+    })
 }
 
 fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
@@ -53,9 +232,26 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
     }
 
     thread::spawn(move || {
+        let Ok(_startup) = state.startup_lock.lock() else {
+            return;
+        };
+        if state.exiting.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Ok(mut guard) = state.server.lock() {
+            guard.take();
+        }
+        stop_child(&state.child);
         let resource_dir = app.path().resource_dir().ok();
-        match ManagedServer::start(resource_dir.as_deref()) {
+        match ManagedServer::start(
+            resource_dir.as_deref(),
+            Arc::clone(&state.child),
+            &state.exiting,
+        ) {
             Ok(managed) => {
+                if state.exiting.load(Ordering::SeqCst) {
+                    return;
+                }
                 let port = managed.port;
                 let app_url = managed.app_url.clone();
                 let logs = managed.recent_logs();
@@ -92,8 +288,14 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
 }
 
 #[tauri::command]
-fn retry_start_server(app: AppHandle, state: tauri::State<'_, Arc<AppState>>) {
+fn retry_start_server(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    authorize_window(&window, &state, true)?;
     spawn_server_async(app, Arc::clone(state.inner()));
+    Ok(())
 }
 
 fn open_url_in_system_browser(app: &AppHandle, raw_url: &str) -> Result<(), String> {
@@ -133,8 +335,41 @@ fn open_url_in_system_browser(app: &AppHandle, raw_url: &str) -> Result<(), Stri
 }
 
 #[tauri::command]
-fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+fn open_external_url(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    url: String,
+) -> Result<(), String> {
+    authorize_window(&window, &state, false)?;
     open_url_in_system_browser(&app, &url)
+}
+
+/// Settings → About "Check for updates". Installing still needs the user's "Restart to update".
+#[tauri::command]
+fn check_for_updates(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    authorize_window(&window, &state, false)?;
+    check_for_updates_async(app, Arc::clone(&state), true);
+    Ok(())
+}
+
+#[tauri::command]
+async fn pick_folder(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    initial_path: Option<String>,
+) -> Result<Option<String>, String> {
+    authorize_window(&window, &state, false)?;
+    let mut dialog = app.dialog().file();
+    if let Some(path) = initial_path.filter(|path| !path.trim().is_empty()) {
+        dialog = dialog.set_directory(path);
+    }
+    Ok(dialog.blocking_pick_folder().map(|path| path.to_string()))
 }
 
 fn focus_main_window(app: &AppHandle) {
@@ -145,13 +380,38 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
+    spawn_server_async(app.clone(), Arc::clone(state));
+    if let Some(window) = app.get_webview_window("main") {
+        if let Ok(splash) = "tauri://localhost/index.html".parse() {
+            let _ = window.navigate(splash);
+        }
+    }
+}
+
 fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "show", "Show Ocean", true, None::<&str>)?;
     let browser_item = MenuItem::with_id(app, "browser", "Open in Browser", true, None::<&str>)?;
     let restart_item = MenuItem::with_id(app, "restart", "Restart Server", true, None::<&str>)?;
+    let updates_item = MenuItem::with_id(
+        app,
+        "check_updates",
+        "Check for updates",
+        true,
+        None::<&str>,
+    )?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Ocean", true, None::<&str>)?;
 
-    let menu = Menu::with_items(app, &[&show_item, &browser_item, &restart_item, &quit_item])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show_item,
+            &browser_item,
+            &restart_item,
+            &updates_item,
+            &quit_item,
+        ],
+    )?;
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
@@ -160,19 +420,16 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "show" => focus_main_window(app),
             "browser" => {
-                if let Ok(guard) = state.url.lock() {
-                    if let Some(url) = guard.as_ref() {
-                        let _ = open_url_in_system_browser(app, url);
+                if let Ok(guard) = state.port.lock() {
+                    if let Some(port) = *guard {
+                        let _ =
+                            open_url_in_system_browser(app, &format!("http://127.0.0.1:{port}/"));
                     }
                 }
             }
-            "restart" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    if let Ok(splash) = "tauri://localhost/index.html".parse() {
-                        let _ = window.navigate(splash);
-                    }
-                }
-                spawn_server_async(app.clone(), Arc::clone(&state));
+            "restart" => restart_server(app, &state),
+            "check_updates" => {
+                check_for_updates_async(app.clone(), Arc::clone(&state), true);
             }
             "quit" => {
                 app.exit(0);
@@ -207,15 +464,20 @@ pub fn run() {
     let state_for_exit = Arc::clone(&state);
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_startup_state,
             retry_start_server,
-            open_external_url
+            open_external_url,
+            pick_folder,
+            check_for_updates
         ])
         .setup(move |app| {
             let app_handle = app.handle().clone();
+            spawn_server_async(app_handle.clone(), Arc::clone(&state_for_setup));
             let window_config = app
                 .config()
                 .app
@@ -251,7 +513,7 @@ pub fn run() {
                 .build()?;
 
             build_tray(&app_handle, Arc::clone(&state_for_setup))?;
-            spawn_server_async(app_handle, Arc::clone(&state_for_setup));
+            check_for_updates_async(app_handle, state_for_setup, false);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -259,6 +521,8 @@ pub fn run() {
 
     app.run(move |_app_handle, event| {
         if let RunEvent::Exit = event {
+            state_for_exit.exiting.store(true, Ordering::SeqCst);
+            stop_child(&state_for_exit.child);
             if let Ok(mut guard) = state_for_exit.server.lock() {
                 if let Some(mut srv) = guard.take() {
                     srv.stop();
@@ -267,4 +531,3 @@ pub fn run() {
         }
     });
 }
-

@@ -5,6 +5,7 @@
  * agent sees is T3's. Launcher files go to a file system that keeps nothing.
  */
 import * as NodeCrypto from "node:crypto";
+import * as NodeEffectPath from "@effect/platform-node/NodePath";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
@@ -94,7 +95,7 @@ export interface AgentDeviceOwner {
 
 /** One sample's device tools, answered by T3. */
 export interface DeviceTools {
-  /** Runs one call as T3 does. A `failure` is raised in T3's DeviceService during the call. */
+  /** Runs one call as T3 does. A `failure` is raised in Ocean's DeviceService during the call. */
   readonly call: (
     name: string,
     input: unknown,
@@ -787,6 +788,7 @@ export const makeDeviceTools = Effect.fn("evaluateMcpToolUse.makeDeviceTools")(f
       ),
       Layer.provideMerge(config),
       Layer.provideMerge(files),
+      Layer.provide(NodeEffectPath.layerPosix),
     ),
   );
   type Entry = Parameters<McpServer.McpServer["Service"]["addTool"]>[0];

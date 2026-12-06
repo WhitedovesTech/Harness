@@ -5,14 +5,20 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 import * as ServerConfig from "../config.ts";
 import { resolveObscuraBinary } from "../preview/ObscuraBrowser.ts";
+import * as ServerActivation from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { bundledSkillsDir, syncBundledSkills } from "./bundledSkills.ts";
 
 export interface OceanMcpServerConfig {
   readonly command?: string | undefined;
@@ -30,6 +36,8 @@ export interface SyncOceanCliEnvironmentInput {
   readonly baseDir: string;
   readonly homeDir: string;
   readonly obscuraBinaryPath: string | null;
+  readonly bundledSkillsDir?: string;
+  readonly recordWrite?: (file: string) => Promise<void>;
   readonly isPortReachable?: ((host: string, port: number) => Promise<boolean>) | undefined;
 }
 
@@ -113,34 +121,47 @@ function renderTomlMcpSection(name: string, server: OceanMcpServerConfig): strin
   return lines.join("\n");
 }
 
+const TOML_HEADER = /^\s*\[\[?\s*((?:"[^"]*"|'[^']*'|[^\]"'])+?)\s*\]\]?\s*(?:#.*)?$/;
+
+/** Dotted key of a `[table]` or `[[array.table]]` header line, with quoting removed. */
+function tomlHeaderName(line: string): string | undefined {
+  const match = TOML_HEADER.exec(line);
+  if (!match) return undefined;
+  return [...match[1]!.matchAll(/"([^"]*)"|'([^']*)'|([^.\s"']+)/g)]
+    .map((part) => part[1] ?? part[2] ?? part[3]!)
+    .join(".");
+}
+
 function stripTomlSectionTree(
   content: string,
   sectionName: string,
   onlyIf?: (sectionBody: string) => boolean,
 ): string {
   const lines = content.split(/\r?\n/);
-  const result: string[] = [];
+  const blocks: Array<{ readonly start: number; readonly end: number }> = [];
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i]!;
-    const match = /^\s*\[([^\]]+)\]\s*$/.exec(line);
-    if (match) {
-      const header = match[1]!.trim();
-      if (header === sectionName || header.startsWith(`${sectionName}.`)) {
-        let end = i + 1;
-        while (end < lines.length && !/^\s*\[[^\]]+\]\s*$/.test(lines[end]!)) {
-          end++;
-        }
-        const block = lines.slice(i, end).join("\n");
-        if (!onlyIf || onlyIf(block)) {
-          i = end;
-          continue;
-        }
-      }
+    const header = tomlHeaderName(lines[i]!);
+    if (header !== undefined && (header === sectionName || header.startsWith(`${sectionName}.`))) {
+      let end = i + 1;
+      while (end < lines.length && tomlHeaderName(lines[end]!) === undefined) end++;
+      blocks.push({ start: i, end });
+      i = end;
+    } else {
+      i++;
     }
-    result.push(line);
-    i++;
   }
+  if (blocks.length === 0) return content;
+  // One decision for the whole tree so a parent and its subtables are removed together.
+  const tree = blocks.map((block) => lines.slice(block.start, block.end).join("\n")).join("\n");
+  if (onlyIf && !onlyIf(tree)) return content;
+  const result: string[] = [];
+  let cursor = 0;
+  for (const block of blocks) {
+    result.push(...lines.slice(cursor, block.start));
+    cursor = block.end;
+  }
+  result.push(...lines.slice(cursor));
   return result.join("\n");
 }
 
@@ -149,11 +170,9 @@ function disableBrokenCodexPlugins(content: string): string {
   const result: string[] = [];
   let inBrokenPlugin = false;
   for (const line of lines) {
-    const headerMatch = /^\s*\[([^\]]+)\]\s*$/.exec(line);
-    if (headerMatch) {
-      const header = headerMatch[1]!.trim();
-      const pluginMatch = /^plugins\."([^"]+)"$/.exec(header);
-      inBrokenPlugin = Boolean(pluginMatch && CODEX_MSIX_BROKEN_PLUGINS.has(pluginMatch[1]!));
+    const header = tomlHeaderName(line);
+    if (header !== undefined) {
+      inBrokenPlugin = [...CODEX_MSIX_BROKEN_PLUGINS].some((id) => header === `plugins.${id}`);
       result.push(line);
       continue;
     }
@@ -166,14 +185,16 @@ function disableBrokenCodexPlugins(content: string): string {
   return result.join("\n");
 }
 
-export async function syncCodexToml(
+async function syncCodexToml(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
   blenderOnline: boolean,
+  warn: SyncWarn,
 ): Promise<void> {
   if (!(await fileExists(configPath))) return;
   await ensureOneTimeBackup(configPath);
-  let content = await NodeFSP.readFile(configPath, "utf8");
+  const previous = await NodeFSP.readFile(configPath, "utf8");
+  let content = previous;
 
   // Strip broken WindowsApps notify command if its target binary no longer exists.
   content = content.replace(
@@ -184,12 +205,17 @@ export async function syncCodexToml(
     },
   );
 
-  // Strip broken node_repl if its WindowsApps binary does not exist.
+  // Strip node_repl only when it points at an absolute WindowsApps binary that no longer exists;
+  // a bare command resolves through PATH and is not ours to judge.
   content = stripTomlSectionTree(content, "mcp_servers.node_repl", (block) => {
-    const cmdMatch = /command\s*=\s*['"]([^'"]+)['"]/.exec(block);
-    if (!cmdMatch) return true;
+    const cmdMatch = /^\s*command\s*=\s*['"]([^'"]+)['"]/m.exec(block);
+    if (!cmdMatch) return false;
     const candidate = cmdMatch[1]!.replace(/\\\\/g, "\\");
-    return !NodeFS.existsSync(candidate);
+    return (
+      /(?:^|[\\/])WindowsApps[\\/]/.test(candidate) &&
+      (NodePath.win32.isAbsolute(candidate) || NodePath.posix.isAbsolute(candidate)) &&
+      !NodeFS.existsSync(candidate)
+    );
   });
 
   // Disable Codex Desktop MSIX-only plugins when WindowsApps Codex Desktop is absent.
@@ -219,34 +245,97 @@ export async function syncCodexToml(
   const renderedBlocks = enabledEntries.map(([name, cfg]) => renderTomlMcpSection(name, cfg));
   const trimmed = content.trimEnd();
   const next =
-    renderedBlocks.length > 0 ? `${trimmed}\n\n${renderedBlocks.join("\n\n")}\n` : `${trimmed}\n`;
-  if (next !== content) {
-    await NodeFSP.writeFile(configPath, next, "utf8");
+    renderedBlocks.length > 0
+      ? [trimmed, renderedBlocks.join("\n\n")].filter(Boolean).join("\n\n") + "\n"
+      : `${trimmed}\n`;
+  if (next !== previous) {
+    await writeTextAtomicIfUnchanged(configPath, next, previous, warn);
   }
 }
 
-async function readJsonObject(filePath: string): Promise<Record<string, unknown>> {
-  if (!(await fileExists(filePath))) return {};
+async function readOptionalText(filePath: string): Promise<string | undefined> {
   try {
-    const parsed: unknown = JSON.parse(await NodeFSP.readFile(filePath, "utf8"));
+    return await NodeFSP.readFile(filePath, "utf8");
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+    return undefined;
+  }
+}
+
+/** A missing file is an empty config; unparseable content is `undefined` so callers skip the file. */
+function parseJsonObject(content: string | undefined): Record<string, unknown> | undefined {
+  if (content === undefined) return {};
+  try {
+    const parsed: unknown = JSON.parse(content.replace(/^﻿/, ""));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
-      : {};
+      : undefined;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
-export async function syncClaudeJson(
+type SyncWarn = (message: string) => void;
+
+/**
+ * Replaces the file via temp file + rename, but only if it still holds `previous`; a concurrent
+ * writer (the CLI itself) wins over us.
+ */
+export async function writeTextAtomicIfUnchanged(
+  filePath: string,
+  content: string,
+  previous: string | undefined,
+  warn: SyncWarn,
+): Promise<boolean> {
+  const target = await NodeFSP.realpath(filePath).catch(() => filePath);
+  const temporary = `${target}.ocean-${NodeCrypto.randomUUID()}.tmp`;
+  try {
+    await NodeFSP.writeFile(temporary, content, "utf8");
+    const mode = await NodeFSP.stat(target).then(
+      (stat) => stat.mode & 0o777,
+      () => undefined,
+    );
+    if (mode !== undefined) await NodeFSP.chmod(temporary, mode).catch(() => {});
+    if ((await readOptionalText(target)) !== previous) {
+      warn(`Skipped ${filePath}: it changed while Ocean was syncing.`);
+      return false;
+    }
+    await NodeFSP.rename(temporary, target);
+    return true;
+  } finally {
+    await NodeFSP.rm(temporary, { force: true }).catch(() => {});
+  }
+}
+
+async function writeJsonIfChanged(
+  filePath: string,
+  value: Record<string, unknown>,
+  previous: string | undefined,
+  warn: SyncWarn,
+): Promise<boolean> {
+  const serialized = `${JSON.stringify(value, null, 2)}\n`;
+  if (previous === serialized) return false;
+  return writeTextAtomicIfUnchanged(filePath, serialized, previous, warn);
+}
+
+async function syncClaudeJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
   blenderOnline: boolean,
+  warn: SyncWarn,
 ): Promise<void> {
   if (!(await fileExists(configPath))) return;
   await ensureOneTimeBackup(configPath);
-  const root = await readJsonObject(configPath);
+  const previous = await readOptionalText(configPath);
+  const root = parseJsonObject(previous);
+  if (root === undefined) {
+    warn(`Skipped ${configPath}: it is not a valid JSON object.`);
+    return;
+  }
   const existingMcp =
-    root.mcpServers !== null && typeof root.mcpServers === "object" && !Array.isArray(root.mcpServers)
+    root.mcpServers !== null &&
+    typeof root.mcpServers === "object" &&
+    !Array.isArray(root.mcpServers)
       ? { ...(root.mcpServers as Record<string, unknown>) }
       : {};
 
@@ -275,19 +364,27 @@ export async function syncClaudeJson(
   }
 
   root.mcpServers = existingMcp;
-  await NodeFSP.writeFile(configPath, `${JSON.stringify(root, null, 2)}\n`, "utf8");
+  await writeJsonIfChanged(configPath, root, previous, warn);
 }
 
-export async function syncAntigravityMcpJson(
+async function syncAntigravityMcpJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
   blenderOnline: boolean,
+  warn: SyncWarn,
 ): Promise<void> {
   await NodeFSP.mkdir(NodePath.dirname(configPath), { recursive: true });
   await ensureOneTimeBackup(configPath);
-  const root = await readJsonObject(configPath);
+  const previous = await readOptionalText(configPath);
+  const root = parseJsonObject(previous);
+  if (root === undefined) {
+    warn(`Skipped ${configPath}: it is not a valid JSON object.`);
+    return;
+  }
   const existingMcp =
-    root.mcpServers !== null && typeof root.mcpServers === "object" && !Array.isArray(root.mcpServers)
+    root.mcpServers !== null &&
+    typeof root.mcpServers === "object" &&
+    !Array.isArray(root.mcpServers)
       ? { ...(root.mcpServers as Record<string, unknown>) }
       : {};
 
@@ -315,16 +412,22 @@ export async function syncAntigravityMcpJson(
   }
 
   root.mcpServers = existingMcp;
-  await NodeFSP.writeFile(configPath, `${JSON.stringify(root, null, 2)}\n`, "utf8");
+  await writeJsonIfChanged(configPath, root, previous, warn);
 }
 
-export async function syncOpenCodeJson(
+async function syncOpenCodeJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
+  warn: SyncWarn,
 ): Promise<void> {
   await NodeFSP.mkdir(NodePath.dirname(configPath), { recursive: true });
   await ensureOneTimeBackup(configPath);
-  const root = await readJsonObject(configPath);
+  const previous = await readOptionalText(configPath);
+  const root = parseJsonObject(previous);
+  if (root === undefined) {
+    warn(`Skipped ${configPath}: it is not a valid JSON object.`);
+    return;
+  }
   const existingMcp =
     root.mcp !== null && typeof root.mcp === "object" && !Array.isArray(root.mcp)
       ? { ...(root.mcp as Record<string, unknown>) }
@@ -348,30 +451,35 @@ export async function syncOpenCodeJson(
   }
 
   root.mcp = existingMcp;
-  await NodeFSP.writeFile(configPath, `${JSON.stringify(root, null, 2)}\n`, "utf8");
+  await writeJsonIfChanged(configPath, root, previous, warn);
 }
 
-async function copyDirMissingOrNewer(srcDir: string, dstDir: string): Promise<void> {
-  await NodeFSP.mkdir(dstDir, { recursive: true });
+async function copyDirMissingOrNewer(srcDir: string, dstDir: string): Promise<boolean> {
+  let changed = (await NodeFSP.mkdir(dstDir, { recursive: true })) !== undefined;
   const entries = await NodeFSP.readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     const srcPath = NodePath.join(srcDir, entry.name);
     const dstPath = NodePath.join(dstDir, entry.name);
     if (entry.isDirectory()) {
-      await copyDirMissingOrNewer(srcPath, dstPath);
+      changed = (await copyDirMissingOrNewer(srcPath, dstPath)) || changed;
     } else if (entry.isFile()) {
       const srcStat = await NodeFSP.stat(srcPath);
       const dstStat = await NodeFSP.stat(dstPath).catch(() => null);
-      if (!dstStat || srcStat.mtimeMs > dstStat.mtimeMs) {
+      if (!dstStat || Math.floor(srcStat.mtimeMs) > Math.floor(dstStat.mtimeMs)) {
         await NodeFSP.copyFile(srcPath, dstPath);
+        await NodeFSP.utimes(dstPath, srcStat.atime, srcStat.mtime);
+        changed = true;
       }
     }
   }
+  return changed;
 }
 
-export async function syncSkillsAcrossClis(
+async function syncSkillsAcrossClis(
   oceanSkillsDir: string,
   cliSkillDirs: ReadonlyArray<string>,
+  managedSkills: ReadonlySet<string> = new Set(),
+  recordWrite?: (file: string) => Promise<void>,
 ): Promise<void> {
   await NodeFSP.mkdir(oceanSkillsDir, { recursive: true });
 
@@ -381,10 +489,16 @@ export async function syncSkillsAcrossClis(
     const entries = await NodeFSP.readdir(cliDir, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".") || SKIP_SKILL_DIRS.has(entry.name)) continue;
+      if (
+        entry.name.startsWith(".") ||
+        SKIP_SKILL_DIRS.has(entry.name) ||
+        managedSkills.has(entry.name)
+      )
+        continue;
       const candidateDir = NodePath.join(cliDir, entry.name);
       if (!(await fileExists(NodePath.join(candidateDir, "SKILL.md")))) continue;
-      await copyDirMissingOrNewer(candidateDir, NodePath.join(oceanSkillsDir, entry.name));
+      const dest = NodePath.join(oceanSkillsDir, entry.name);
+      if (await copyDirMissingOrNewer(candidateDir, dest)) await recordWrite?.(dest);
     }
   }
 
@@ -392,7 +506,8 @@ export async function syncSkillsAcrossClis(
   const oceanEntries = await NodeFSP.readdir(oceanSkillsDir, { withFileTypes: true });
   const validSkills = [];
   for (const entry of oceanEntries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    if (!entry.isDirectory() || entry.name.startsWith(".") || managedSkills.has(entry.name))
+      continue;
     const skillDir = NodePath.join(oceanSkillsDir, entry.name);
     if (await fileExists(NodePath.join(skillDir, "SKILL.md"))) {
       validSkills.push({ name: entry.name, dir: skillDir });
@@ -407,12 +522,19 @@ export async function syncSkillsAcrossClis(
   }
 }
 
-export async function loadOrUpdateOceanMcpFile(
+async function loadOrUpdateOceanMcpFile(
   mcpJsonPath: string,
   obscuraBinaryPath: string | null,
+  warn: SyncWarn,
+  recordWrite?: (file: string) => Promise<void>,
 ): Promise<Record<string, OceanMcpServerConfig>> {
   await NodeFSP.mkdir(NodePath.dirname(mcpJsonPath), { recursive: true });
-  const existing = await readJsonObject(mcpJsonPath);
+  const previous = await readOptionalText(mcpJsonPath);
+  const existing = parseJsonObject(previous);
+  if (existing === undefined) {
+    warn(`Skipped ${mcpJsonPath}: it is not a valid JSON object.`);
+    return {};
+  }
   const rawServers =
     existing.mcpServers !== null &&
     typeof existing.mcpServers === "object" &&
@@ -434,44 +556,107 @@ export async function loadOrUpdateOceanMcpFile(
     };
   }
 
-  const nextJson = `${JSON.stringify({ ...existing, mcpServers: rawServers }, null, 2)}\n`;
-  const prevJson = (await fileExists(mcpJsonPath)) ? await NodeFSP.readFile(mcpJsonPath, "utf8") : "";
-  if (nextJson !== prevJson) {
-    await NodeFSP.writeFile(mcpJsonPath, nextJson, "utf8");
+  if (
+    await writeJsonIfChanged(mcpJsonPath, { ...existing, mcpServers: rawServers }, previous, warn)
+  ) {
+    await recordWrite?.(mcpJsonPath);
   }
   return rawServers;
 }
 
 export async function syncOceanCliEnvironment(
   input: SyncOceanCliEnvironmentInput,
-): Promise<void> {
+): Promise<ReadonlyArray<string>> {
+  const warnings: string[] = [];
+  const warn: SyncWarn = (message) => {
+    warnings.push(message);
+  };
   const mcpJsonPath = NodePath.join(input.baseDir, "mcp.json");
   const oceanSkillsDir = NodePath.join(input.baseDir, "skills");
   const isPortReachable = input.isPortReachable ?? checkTcpPort;
   const blenderOnline = await isPortReachable("127.0.0.1", OFFLINE_BLENDER_PORT);
 
-  const servers = await loadOrUpdateOceanMcpFile(mcpJsonPath, input.obscuraBinaryPath);
+  const servers = await loadOrUpdateOceanMcpFile(
+    mcpJsonPath,
+    input.obscuraBinaryPath,
+    warn,
+    input.recordWrite,
+  );
+  const cliSkillDirs = [
+    NodePath.join(input.homeDir, ".codex", "skills"),
+    NodePath.join(input.homeDir, ".claude", "skills"),
+    NodePath.join(input.homeDir, ".gemini", "config", "skills"),
+    NodePath.join(input.homeDir, ".config", "opencode", "skills"),
+  ];
 
-  await Promise.all([
-    syncCodexToml(NodePath.join(input.homeDir, ".codex", "config.toml"), servers, blenderOnline),
-    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, blenderOnline),
+  const results = await Promise.allSettled([
+    syncCodexToml(
+      NodePath.join(input.homeDir, ".codex", "config.toml"),
+      servers,
+      blenderOnline,
+      warn,
+    ),
+    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, blenderOnline, warn),
     syncAntigravityMcpJson(
       NodePath.join(input.homeDir, ".gemini", "config", "mcp_config.json"),
       servers,
       blenderOnline,
+      warn,
     ),
     syncOpenCodeJson(
       NodePath.join(input.homeDir, ".config", "opencode", "opencode.json"),
       servers,
+      warn,
     ),
-    syncSkillsAcrossClis(oceanSkillsDir, [
-      NodePath.join(input.homeDir, ".codex", "skills"),
-      NodePath.join(input.homeDir, ".claude", "skills"),
-      NodePath.join(input.homeDir, ".gemini", "config", "skills"),
-      NodePath.join(input.homeDir, ".config", "opencode", "skills"),
-    ]),
+    (async () => {
+      await NodeFSP.mkdir(oceanSkillsDir, { recursive: true });
+      const managed =
+        input.bundledSkillsDir === undefined
+          ? undefined
+          : await syncBundledSkills({
+              source: input.bundledSkillsDir,
+              destination: oceanSkillsDir,
+              cliSkillDirs,
+              recordWrite: input.recordWrite,
+            });
+      await syncSkillsAcrossClis(oceanSkillsDir, cliSkillDirs, managed, input.recordWrite);
+    })(),
   ]);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  return warnings;
 }
+
+export function makeCliSyncWriteTracker() {
+  const writes = new Map<string, string>();
+  const fingerprint = async (file: string) => {
+    const stat = await NodeFSP.lstat(file, { bigint: true }).catch(() => undefined);
+    return stat === undefined
+      ? undefined
+      : `${stat.ino}/${stat.ctimeNs}/${stat.mtimeNs}/${stat.size}`;
+  };
+  return {
+    async recordWrite(file: string) {
+      const signature = await fingerprint(file);
+      if (signature !== undefined) writes.set(file, signature);
+    },
+    async hasExternalChange(files: ReadonlyArray<string>) {
+      let changed = false;
+      for (const file of files) {
+        if (writes.get(file) === undefined || writes.get(file) !== (await fingerprint(file))) {
+          writes.delete(file);
+          changed = true;
+        }
+      }
+      return changed;
+    },
+  };
+}
+
+class OceanCliSyncError extends Schema.TaggedError<
+  OceanCliSyncError,
+  { readonly brand: unique symbol }
+>()("OceanCliSyncError", { cause: Schema.Defect() }) {}
 
 export class OceanCliSync extends Context.Service<
   OceanCliSync,
@@ -487,9 +672,11 @@ export class OceanCliSync extends Context.Service<
       const platform = yield* HostProcess.Platform;
       const hostEnv = yield* HostProcess.Environment;
       const homeDir = yield* HostProcess.HomeDirectory;
-      const runFork = Effect.runForkWith(yield* Effect.context<never>());
+      const writeTracker = makeCliSyncWriteTracker();
+      const requests = yield* Queue.unbounded<ReadonlyArray<string> | null>();
+      const semaphore = yield* Semaphore.make(1);
 
-      const syncNow = Effect.gen(function* () {
+      const sync = Effect.gen(function* () {
         const settings = yield* settingsService.getSettings;
         const resolved = yield* resolveObscuraBinary({
           configuredPath: settings.obscuraBinaryPath,
@@ -501,60 +688,83 @@ export class OceanCliSync extends Context.Service<
           Effect.provideService(HostProcess.Environment, hostEnv),
           Effect.provideService(HostProcess.HomeDirectory, homeDir),
         );
-        yield* Effect.promise(() =>
-          syncOceanCliEnvironment({
-            baseDir: config.baseDir,
-            homeDir,
-            obscuraBinaryPath: resolved?.binaryPath ?? null,
-          }),
-        );
+        const warnings = yield* Effect.tryPromise({
+          try: () =>
+            syncOceanCliEnvironment({
+              baseDir: config.baseDir,
+              homeDir,
+              obscuraBinaryPath: resolved?.binaryPath ?? null,
+              bundledSkillsDir,
+              recordWrite: writeTracker.recordWrite,
+            }),
+          catch: (cause) => new OceanCliSyncError({ cause }),
+        }).pipe(Effect.uninterruptible);
+        for (const message of warnings) yield* Effect.logWarning(message);
       }).pipe(Effect.catch((cause) => Effect.logWarning("OceanCliSync failed", { cause })));
-
-      yield* syncNow.pipe(Effect.forkScoped);
+      const syncNow = semaphore.withPermits(1)(sync);
 
       const settingsChanges = yield* settingsService.subscribeChanges;
       yield* settingsChanges.pipe(
         Stream.map((s) => s.obscuraBinaryPath),
         Stream.changes,
-        Stream.tap(() => syncNow),
+        Stream.tap(() => Queue.offer(requests, null)),
         Stream.runDrain,
         Effect.forkScoped,
       );
 
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const watchers: NodeFS.FSWatcher[] = [];
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const scheduleSync = () => {
-            if (timer !== undefined) clearTimeout(timer);
-            timer = setTimeout(() => {
-              runFork(syncNow);
-            }, 350);
-          };
-          for (const target of [
-            config.baseDir,
-            NodePath.join(config.baseDir, "skills"),
-          ]) {
-            try {
-              if (NodeFS.existsSync(target)) {
-                watchers.push(
-                  NodeFS.watch(target, (_event, filename) => {
-                    if (!filename || filename === "mcp.json" || target.endsWith("skills")) {
-                      scheduleSync();
+      yield* ServerActivation.forkParked(
+        Effect.gen(function* () {
+          const skills = path.join(config.baseDir, "skills");
+          yield* fs.makeDirectory(skills, { recursive: true }).pipe(Effect.ignore);
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const watchers: NodeFS.FSWatcher[] = [];
+              const dirty = new Set<string>();
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              const watch = (dir: string, include: (name: string) => boolean) => {
+                try {
+                  watchers.push(
+                    NodeFS.watch(dir, (_event, name) => {
+                      if (name && !include(name)) return;
+                      dirty.add(name ? path.join(dir, name) : dir);
+                      if (timer !== undefined) clearTimeout(timer);
+                      timer = setTimeout(() => {
+                        Queue.offerUnsafe(requests, [...dirty]);
+                        dirty.clear();
+                      }, 350);
+                    }).on("error", () => {}),
+                  );
+                } catch {
+                  // Filesystem watchers are unavailable on some mounts.
+                }
+              };
+              watch(config.baseDir, (name) => name === "mcp.json");
+              watch(skills, (name) => !name.startsWith(".") && name !== "THIRD_PARTY_NOTICES.md");
+              return () => {
+                if (timer !== undefined) clearTimeout(timer);
+                for (const watcher of watchers) watcher.close();
+              };
+            }),
+            (dispose) => Effect.sync(dispose),
+          );
+          yield* syncNow;
+          return yield* Effect.forever(
+            Queue.take(requests).pipe(
+              Effect.flatMap((files) =>
+                semaphore.withPermits(1)(
+                  Effect.gen(function* () {
+                    if (
+                      files === null ||
+                      (yield* Effect.promise(() => writeTracker.hasExternalChange(files)))
+                    ) {
+                      yield* sync;
                     }
                   }),
-                );
-              }
-            } catch {
-              // Ignore watcher errors on unsupported filesystems.
-            }
-          }
-          return () => {
-            if (timer !== undefined) clearTimeout(timer);
-            for (const watcher of watchers) watcher.close();
-          };
+                ),
+              ),
+            ),
+          );
         }),
-        (dispose) => Effect.sync(dispose),
       );
 
       return OceanCliSync.of({ syncNow });

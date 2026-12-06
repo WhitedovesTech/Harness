@@ -21,6 +21,28 @@ type TauriWindow = Window & {
   };
 };
 
+export function canPickLocalFolder(): boolean {
+  if (typeof window === "undefined") return false;
+  const tauriWindow = window as TauriWindow;
+  return window.desktopBridge !== undefined || tauriWindow.__OCEAN_TAURI__ === true;
+}
+
+export function canCheckForTauriUpdates(): boolean {
+  return typeof window !== "undefined" && (window as TauriWindow).__OCEAN_TAURI__ === true;
+}
+
+/** The Tauri shell shows its own dialogs: up to date, or "Restart to update" / "Later". */
+export async function checkForTauriUpdates(): Promise<boolean> {
+  const invoke = (window as TauriWindow).__TAURI_INTERNALS__?.invoke;
+  if (!invoke) return false;
+  try {
+    await invoke("check_for_updates");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function openExternalViaLocalServer(url: string): Promise<boolean> {
   try {
     const response = await fetch("/api/shell/open-external", {
@@ -39,8 +61,21 @@ export function createLocalApi(): LocalApi {
   return {
     dialogs: {
       pickFolder: async (options) => {
-        if (!window.desktopBridge) return null;
-        return window.desktopBridge.pickFolder(options);
+        if (window.desktopBridge) return window.desktopBridge.pickFolder(options);
+        const tauriWindow = window as TauriWindow;
+        if (tauriWindow.__OCEAN_TAURI__) {
+          const invoke = tauriWindow.__TAURI_INTERNALS__?.invoke;
+          if (!invoke) return null;
+          try {
+            const picked = await invoke("pick_folder", {
+              initialPath: options?.initialPath ?? null,
+            });
+            return typeof picked === "string" ? picked : null;
+          } catch {
+            return null;
+          }
+        }
+        return null;
       },
       confirm: async (message, options?: ConfirmDialogOptions) => {
         return requestConfirmDialog(message, options) ?? false;
@@ -74,13 +109,7 @@ export function createLocalApi(): LocalApi {
           window.location.assign(url);
           return;
         }
-        const popup = window.open(url, "_blank", "noopener,noreferrer");
-        if (
-          !popup &&
-          (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
-        ) {
-          await openExternalViaLocalServer(url);
-        }
+        window.open(url, "_blank", "noopener,noreferrer");
       },
       openSystemSettings: async (pane) => {
         if (!window.desktopBridge) {

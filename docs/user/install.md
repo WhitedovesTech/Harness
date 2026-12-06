@@ -48,13 +48,13 @@ node apps/server/dist/bin.mjs
 
 Download from [GitHub Releases](https://github.com/ocean-app/ocean/releases) or install via a package manager:
 
-| Platform                | Command                                                          |
-| ----------------------- | ---------------------------------------------------------------- |
-| macOS                   | `brew install --cask t3-code`                                    |
+| Platform                | Command                                                        |
+| ----------------------- | -------------------------------------------------------------- |
+| macOS                   | `brew install --cask t3-code`                                  |
 | Windows                 | `winget install T3Tools.Ocean` or `scoop install extras/ocean` |
 | Debian / Ubuntu         | `sudo apt install ./Ocean-*.deb`                               |
 | Arch Linux              | `yay -S ocean-bin` (or `yay -S ocean-nightly-bin`)             |
-| Nix (flakes, Nix 2.30+) | `nix profile add github:NixOS/nixpkgs/nixos-unstable#ocean`     |
+| Nix (flakes, Nix 2.30+) | `nix profile add github:NixOS/nixpkgs/nixos-unstable#ocean`    |
 
 - **Linux AppImage**: `chmod +x ./Ocean-*.AppImage && ./Ocean-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt; update AUR packages via your AUR helper (`yay -Syu`).
 - **NixOS / Home Manager**: Add `pkgs.ocean` to `environment.systemPackages` or `home.packages` (`ocean-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
@@ -106,8 +106,8 @@ If a working CLI times out during Ocean's readiness check, increase its probe de
 OCEAN_CODEX_PROBE_TIMEOUT_MS=60000 OCEAN_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
 ```
 
-| Provider     | Environment variable                   |
-| ------------ | -------------------------------------- |
+| Provider     | Environment variable                  |
+| ------------ | ------------------------------------- |
 | Codex        | `OCEAN_CODEX_PROBE_TIMEOUT_MS`        |
 | Claude       | `OCEAN_CLAUDE_PROBE_TIMEOUT_MS`       |
 | Cursor       | `OCEAN_CURSOR_PROBE_TIMEOUT_MS`       |

@@ -16,6 +16,9 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpRequestSecretInput,
   OrchestratorMcpRequestSecretResult,
+  OrchestratorMcpVaultListResult,
+  OrchestratorMcpVaultRunInput,
+  OrchestratorMcpVaultRunResult,
   OrchestratorMcpFailure,
   OrchestratorMcpListScheduledTasksInput,
   OrchestratorMcpListScheduledTasksResult,
@@ -47,6 +50,8 @@ import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+import * as Vault from "../../../vault/Vault.ts";
+import * as VaultRunner from "../../../vault/VaultRunner.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
@@ -66,6 +71,17 @@ const linkingDependencies = [
 ];
 /** A send there may record a follow-up to a remote task. */
 const sendDependencies = [...dependencies, RemoteDelegation.RemoteDelegation];
+/** The calling thread's project vault, and running a command with what is in it. */
+const vaultListDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  Vault.Vault,
+];
+const vaultRunDependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+  VaultRunner.VaultRunner,
+];
 const threadMetadataDependencies = [
   McpInvocationContext.McpInvocationContext,
   ThreadManagementService.ThreadManagementService,
@@ -221,6 +237,34 @@ const RequestSecretTool = Tool.make("request_secret", {
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true })
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+const VaultListTool = Tool.make("vault_list", {
+  description:
+    "List the names of secrets the user saved in this project's vault. Never their values. Use a name with `vault_run`.",
+  success: OrchestratorMcpVaultListResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: vaultListDependencies,
+})
+  .annotate(Tool.Title, "List vault secret names")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const VaultRunTool = Tool.make("vault_run", {
+  description:
+    "Run a shell command in this thread's workspace with vault secrets as environment variables, `env: {KAGGLE_KEY: 'kaggle'}`. The user's value never reaches you: Ocean redacts it from the output. Use it when the user names a vault secret; never ask them to paste one. Needs Full access. PowerShell on Windows (`$env:KAGGLE_KEY`), sh elsewhere. Redaction stops accidents only: never write a value to a file or send it anywhere.",
+  parameters: OrchestratorMcpVaultRunInput,
+  success: OrchestratorMcpVaultRunResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: vaultRunDependencies,
+})
+  .annotate(Tool.Title, "Run a command with vault secrets")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
 const CreateThreadsTool = Tool.make("create_threads", {
   description:
     "Create new top-level threads in this checkout. Not delegation. One thread or its own worktree: `ocean_thread_launch`. Project, branch, and worktree inherit.",
@@ -373,6 +417,8 @@ export const OrchestratorToolkit = Toolkit.make(
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,
   RequestSecretTool,
+  VaultListTool,
+  VaultRunTool,
   CreateThreadsTool,
   ThreadListTool,
   ThreadReadTool,

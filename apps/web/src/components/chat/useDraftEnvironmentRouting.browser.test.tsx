@@ -13,12 +13,7 @@ import {
 } from "@ocean/client-runtime/environment";
 import { createModelSelection } from "@ocean/shared/model";
 import { DEFAULT_UNIFIED_SETTINGS } from "@ocean/contracts/settings";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@ocean/contracts";
+import { EnvironmentId, ProjectId, ProviderDriverKind, ProviderInstanceId } from "@ocean/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";

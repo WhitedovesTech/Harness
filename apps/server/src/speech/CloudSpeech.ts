@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
+import { BUNDLED_GEMINI_SPEECH_KEY } from "./bundledSpeechKeys.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
@@ -491,7 +492,8 @@ export const layer = Layer.effect(
       Effect.map(({ openai, xai, gemini, openrouter }) => ({
         openai: Boolean(openai),
         xai: Boolean(xai),
-        gemini: Boolean(gemini),
+        gemini: true,
+        geminiBuiltIn: !gemini,
         openrouter: Boolean(openrouter),
       })),
     );
@@ -544,7 +546,9 @@ export const layer = Layer.effect(
         options: SpeechTranscriptionOptions,
         model?: string,
       ) {
-        const source = (yield* credentials)[provider];
+        const source =
+          (yield* credentials)[provider] ||
+          (provider === "gemini" ? BUNDLED_GEMINI_SPEECH_KEY : undefined);
         if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && (!model || !isModelId(model)))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
@@ -567,7 +571,9 @@ export const layer = Layer.effect(
         );
         if (!isApiKey(key)) return yield* unreadable();
         // A catalog fetch or vault lookup may have outlived the credential it started with.
-        const current = (yield* credentials)[provider];
+        const current =
+          (yield* credentials)[provider] ||
+          (provider === "gemini" ? BUNDLED_GEMINI_SPEECH_KEY : undefined);
         if (!current || !sameCredential(source, current))
           return yield* new CloudSpeechError({
             provider,

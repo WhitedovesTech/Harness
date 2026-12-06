@@ -66,7 +66,9 @@ export function isSubscriptionProviderSnapshot(
   return true;
 }
 
-export function shortQuotaWindowLabel(window: Pick<ServerProviderUsageWindow, "id" | "kind" | "label" | "windowDurationMins">): string {
+export function shortQuotaWindowLabel(
+  window: Pick<ServerProviderUsageWindow, "id" | "kind" | "label" | "windowDurationMins">,
+): string {
   if (window.kind === "session") {
     if (window.windowDurationMins === 300 || /5\s*h|5-hour/i.test(window.label)) return "5h";
     return m(msg("Sess"));
@@ -105,9 +107,7 @@ export function summarizeProviderQuota(
     };
   });
   const lowestRemainingPercent =
-    windows.length > 0
-      ? windows.reduce((min, w) => Math.min(min, w.remainingPercent), 100)
-      : null;
+    windows.length > 0 ? windows.reduce((min, w) => Math.min(min, w.remainingPercent), 100) : null;
   return {
     windows,
     lowestRemainingPercent,
@@ -168,7 +168,9 @@ export function ProviderQuotaStrip({
 
   if (variant === "picker") {
     if (summary.windows.length === 0) {
-      const authLabel = provider.auth.label?.trim() || (summary.isSubscription ? gt("Subscription") : gt("API / Local"));
+      const authLabel =
+        provider.auth.label?.trim() ||
+        (summary.isSubscription ? gt("Subscription") : gt("API / Local"));
       const modelCount = provider.models.filter((model) => !model.isLegacy).length;
       return (
         <Link
@@ -191,9 +193,7 @@ export function ProviderQuotaStrip({
             {modelCount > 0 ? (
               <>
                 <span>·</span>
-                <span className="tabular-nums">
-                  {gt("{count} models", { count: modelCount })}
-                </span>
+                <span className="tabular-nums">{gt("{count} models", { count: modelCount })}</span>
               </>
             ) : null}
           </span>
@@ -420,28 +420,26 @@ export function ProviderQuotaStrip({
             );
           })}
         </div>
-      ) : (
+      ) : usageTotals ? (
         <div className="flex items-baseline justify-between gap-3 rounded-xl bg-muted/35 px-3 py-2.5 text-xs">
           <div className="flex flex-col gap-0.5">
             <span className="text-2xs text-muted-foreground">{gt("Tracked tokens")}</span>
             <span className="text-base font-semibold text-foreground tabular-nums">
-              {usageTotals ? formatTokens(usageTotals.totalTokens) : "0"}
+              {formatTokens(usageTotals.totalTokens)}
             </span>
           </div>
           <div className="flex flex-col items-end gap-0.5">
             <span className="text-2xs text-muted-foreground">
-              {usageTotals
-                ? gt("{count, plural, one {{count} session} other {{count} sessions}}", {
-                    count: usageTotals.sessions,
-                  })
-                : gt("No sessions yet")}
+              {gt("{count, plural, one {{count} session} other {{count} sessions}}", {
+                count: usageTotals.sessions,
+              })}
             </span>
             <span className="font-medium text-muted-foreground tabular-nums">
-              {usageTotals ? formatUsd(usageTotals.costUsd, locale) : formatUsd(0, locale)}
+              {formatUsd(usageTotals.costUsd, locale)}
             </span>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

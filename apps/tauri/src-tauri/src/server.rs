@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -24,6 +24,47 @@ pub fn parse_pairing_url(line: &str) -> Option<String> {
     } else {
         None
     }
+}
+
+/// Validate a server-emitted pairing URL and rewrite `/pair#token=...` to `/#token=...`.
+pub fn rewrite_pairing_url(raw: &str, expected_port: u16) -> Result<String, String> {
+    let mut url = Url::parse(raw).map_err(|e| format!("Invalid pairing URL: {e}"))?;
+    if url.scheme() != "http"
+        || url.host_str() != Some("127.0.0.1")
+        || url.port_or_known_default() != Some(expected_port)
+        || url.path() != "/pair"
+        || url.query().is_some()
+        || !url.fragment().is_some_and(|f| {
+            f.strip_prefix("token=")
+                .is_some_and(|token| !token.is_empty())
+        })
+    {
+        return Err("Server returned an invalid pairing URL".into());
+    }
+    url.set_path("/");
+    Ok(url.to_string())
+}
+
+/// Resolve the Node executable: `OCEAN_NODE_BIN`, bundled `node/node.exe` (or `node/node`), or `node` on PATH.
+pub fn resolve_node_bin(resource_dir: Option<&Path>) -> PathBuf {
+    let env_override = std::env::var("OCEAN_NODE_BIN").ok();
+    resolve_node_bin_from(resource_dir, env_override.as_deref())
+}
+
+pub fn resolve_node_bin_from(resource_dir: Option<&Path>, env_override: Option<&str>) -> PathBuf {
+    if let Some(explicit) = env_override.map(str::trim).filter(|s| !s.is_empty()) {
+        return PathBuf::from(explicit);
+    }
+
+    if let Some(res) = resource_dir {
+        let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+        let bundled = res.join("node").join(bin_name);
+        if bundled.is_file() {
+            return bundled;
+        }
+    }
+
+    PathBuf::from("node")
 }
 
 /// Return true if `url` belongs to Tauri's splash origin or the local Ocean server.
@@ -100,7 +141,12 @@ pub fn resolve_server_entry(resource_dir: Option<&Path>) -> Result<PathBuf, Stri
 
 /// Pick `OCEAN_PORT` if valid, otherwise bind an ephemeral loopback port.
 pub fn pick_free_port() -> Result<u16, String> {
-    if let Ok(raw) = std::env::var("OCEAN_PORT") {
+    let env_port = std::env::var("OCEAN_PORT").ok();
+    pick_free_port_from(env_port.as_deref())
+}
+
+pub fn pick_free_port_from(env_port: Option<&str>) -> Result<u16, String> {
+    if let Some(raw) = env_port {
         if let Ok(port) = raw.trim().parse::<u16>() {
             if port > 0 {
                 return Ok(port);
@@ -108,7 +154,8 @@ pub fn pick_free_port() -> Result<u16, String> {
         }
     }
 
-    let listener = TcpListener::bind("127.0.0.1:0")
+    let listener = TcpListener::bind("127.0.0.1:14321")
+        .or_else(|_| TcpListener::bind("127.0.0.1:0"))
         .map_err(|err| format!("Failed to allocate local port: {err}"))?;
     let port = listener
         .local_addr()
@@ -127,28 +174,58 @@ fn push_log(logs: &Arc<Mutex<VecDeque<String>>>, line: String) {
     }
 }
 
+fn migration_status(port: u16) -> Option<String> {
+    let mut stream = TcpStream::connect_timeout(
+        &format!("127.0.0.1:{port}").parse().ok()?,
+        Duration::from_millis(200),
+    )
+    .ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .ok()?;
+    stream
+        .write_all(b"GET / HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n\r\n")
+        .ok()?;
+    let mut response = String::new();
+    stream.take(16384).read_to_string(&mut response).ok()?;
+    let (headers, body) = response.split_once("\r\n\r\n")?;
+    if !headers.starts_with("HTTP/1.1 503") && !headers.starts_with("HTTP/1.0 503") {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let migration = value.get("migration")?;
+    if migration.is_null() {
+        None
+    } else {
+        Some(migration.to_string())
+    }
+}
+
 pub struct ManagedServer {
-    child: Child,
+    child: Arc<Mutex<Option<Child>>>,
     pub port: u16,
     pub app_url: String,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl ManagedServer {
-    pub fn start(resource_dir: Option<&Path>) -> Result<Self, String> {
+    pub fn start(
+        resource_dir: Option<&Path>,
+        slot: Arc<Mutex<Option<Child>>>,
+        exiting: &std::sync::atomic::AtomicBool,
+    ) -> Result<Self, String> {
         let entry = resolve_server_entry(resource_dir)?;
         let port = pick_free_port()?;
-        let node_bin = std::env::var("OCEAN_NODE_BIN")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "node".to_string());
+        let node_bin = resolve_node_bin(resource_dir);
 
         let mut cmd = Command::new(&node_bin);
         cmd.arg(&entry)
             .arg("serve")
             .arg("--port")
             .arg(port.to_string())
-            .arg("--no-browser");
+            .arg("--no-browser")
+            .arg("--host")
+            .arg("127.0.0.1");
 
         if let Ok(base_dir) = std::env::var("OCEAN_HOME") {
             let trimmed = base_dir.trim();
@@ -157,7 +234,8 @@ impl ManagedServer {
             }
         }
 
-        if let Some(home_dir) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        if let Some(home_dir) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+        {
             let home_path = PathBuf::from(home_dir);
             let mut extra_dirs = Vec::new();
             let gemini_bin = home_path.join(".gemini").join("bin");
@@ -178,7 +256,8 @@ impl ManagedServer {
             }
         }
 
-        cmd.env("OCEAN_NO_BROWSER", "1")
+        cmd.env_remove("OCEAN_LAN")
+            .env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -189,9 +268,15 @@ impl ManagedServer {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|err| format!("Failed to spawn `{node_bin}` ({}): {err}", entry.display()))?;
+        let mut child = cmd.spawn().map_err(|err| {
+            format!(
+                "Failed to spawn `{}` ({}): {err}",
+                node_bin.display(),
+                entry.display()
+            )
+        })?;
+        #[cfg(windows)]
+        kill_with_this_process(&child);
 
         let logs = Arc::new(Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES)));
         let (tx, rx) = mpsc::channel::<String>();
@@ -202,9 +287,7 @@ impl ManagedServer {
             thread::spawn(move || {
                 let reader = BufReader::new(stdout);
                 for line in reader.lines().map_while(Result::ok) {
-                    if let Some(pairing_url) = parse_pairing_url(&line) {
-                        let _ = tx_out.send(pairing_url);
-                    }
+                    let _ = tx_out.send(line.clone());
                     push_log(&logs_out, line);
                 }
             });
@@ -220,16 +303,44 @@ impl ManagedServer {
             });
         }
 
-        let deadline = Instant::now() + STARTUP_TIMEOUT;
+        {
+            let mut guard = slot.lock().map_err(|_| "Server lock poisoned")?;
+            if exiting.load(std::sync::atomic::Ordering::SeqCst) {
+                let _ = Self::kill_process(&mut child);
+                return Err("Server startup cancelled".into());
+            }
+            *guard = Some(child);
+        }
+        let mut deadline = Instant::now() + STARTUP_TIMEOUT;
         let mut discovered_url: Option<String> = None;
+        let mut last_migration = None;
+        let mut next_probe = Instant::now();
 
         while Instant::now() < deadline {
-            if let Ok(url) = rx.recv_timeout(Duration::from_millis(25)) {
-                discovered_url = Some(url);
-                break;
+            if let Ok(line) = rx.recv_timeout(Duration::from_millis(25)) {
+                deadline = Instant::now() + STARTUP_TIMEOUT;
+                if let Some(url) = parse_pairing_url(&line) {
+                    discovered_url = Some(url);
+                    break;
+                }
             }
 
-            if let Ok(Some(status)) = child.try_wait() {
+            if Instant::now() >= next_probe {
+                next_probe = Instant::now() + Duration::from_secs(1);
+                if let Some(progress) = migration_status(port) {
+                    if last_migration.as_ref() != Some(&progress) {
+                        last_migration = Some(progress);
+                        deadline = Instant::now() + STARTUP_TIMEOUT;
+                    }
+                }
+            }
+
+            let status = {
+                let mut guard = slot.lock().map_err(|_| "Server lock poisoned")?;
+                let child = guard.as_mut().ok_or("Server startup cancelled")?;
+                child.try_wait().ok().flatten()
+            };
+            if let Some(status) = status {
                 let captured = Self::snapshot_logs(&logs);
                 return Err(format!(
                     "Ocean server exited early with status {status}.\n{}",
@@ -239,24 +350,25 @@ impl ManagedServer {
         }
 
         let app_url = match discovered_url {
-            Some(url) => url,
-            None => {
-                // Fallback: if TCP loopback is listening, open root URL directly
-                if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                    format!("http://127.0.0.1:{port}/")
-                } else {
-                    let captured = Self::snapshot_logs(&logs);
-                    let _ = Self::kill_process(&mut child);
-                    return Err(format!(
-                        "Timed out waiting for Ocean server on port {port}.\n{}",
-                        captured.join("\n")
-                    ));
+            Some(raw) => match rewrite_pairing_url(&raw, port) {
+                Ok(rewritten) => rewritten,
+                Err(err) => {
+                    stop_child(&slot);
+                    return Err(err);
                 }
+            },
+            None => {
+                let captured = Self::snapshot_logs(&logs);
+                stop_child(&slot);
+                return Err(format!(
+                    "Timed out waiting for Ocean server on port {port}.\n{}",
+                    captured.join("\n")
+                ));
             }
         };
 
         Ok(Self {
-            child,
+            child: slot,
             port,
             app_url,
             logs,
@@ -291,7 +403,52 @@ impl ManagedServer {
     }
 
     pub fn stop(&mut self) {
-        let _ = Self::kill_process(&mut self.child);
+        stop_child(&self.child);
+    }
+}
+
+/// If Ocean crashes or is force-killed, the exit handler never runs. Putting the server in a
+/// kill-on-close job makes Windows end it with us, so the next launch doesn't find a stale
+/// server holding the port and database (and installers can replace `node.exe`).
+#[cfg(windows)]
+fn kill_with_this_process(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    // The handle is deliberately never closed: the OS closes it when this process exits.
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return 0;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        job as usize
+    });
+    if job != 0 {
+        unsafe {
+            AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+        }
+    }
+}
+
+pub fn stop_child(slot: &Mutex<Option<Child>>) {
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = ManagedServer::kill_process(&mut child);
+        }
     }
 }
 
@@ -311,29 +468,118 @@ mod tests {
             parse_pairing_url("Pairing URL: http://127.0.0.1:14321/pair#token=ABC123"),
             Some("http://127.0.0.1:14321/pair#token=ABC123".to_string())
         );
-        assert_eq!(parse_pairing_url("Connection string: http://127.0.0.1:14321"), None);
+        assert_eq!(
+            parse_pairing_url("  Pairing URL:   http://127.0.0.1:9000/pair#token=xyz  "),
+            Some("http://127.0.0.1:9000/pair#token=xyz".to_string())
+        );
+        assert_eq!(
+            parse_pairing_url("Connection string: http://127.0.0.1:14321"),
+            None
+        );
         assert_eq!(parse_pairing_url("Pairing URL: ftp://invalid"), None);
     }
 
     #[test]
-    fn identifies_local_vs_external_urls() {
-        let tauri_url = Url::parse("tauri://localhost/index.html").unwrap();
-        let local_ip = Url::parse("http://127.0.0.1:14321/pair#token=xyz").unwrap();
-        let local_host = Url::parse("http://localhost:14321/").unwrap();
-        let wrong_port = Url::parse("http://127.0.0.1:9999/").unwrap();
-        let external = Url::parse("https://auth.openai.com/oauth/authorize").unwrap();
-
-        assert!(is_local_app_url(&tauri_url, 14321));
-        assert!(is_local_app_url(&local_ip, 14321));
-        assert!(is_local_app_url(&local_host, 14321));
-        assert!(!is_local_app_url(&wrong_port, 14321));
-        assert!(!is_local_app_url(&external, 14321));
+    fn rewrites_valid_pairing_url_to_root_hash() {
+        assert_eq!(
+            rewrite_pairing_url("http://127.0.0.1:14321/pair#token=ABC123", 14321),
+            Ok("http://127.0.0.1:14321/#token=ABC123".to_string())
+        );
     }
 
     #[test]
-    fn picks_free_port() {
-        let port = pick_free_port().expect("free port");
-        assert!(port > 0);
+    fn rejects_invalid_pairing_urls() {
+        let cases = [
+            "not a url",
+            "https://127.0.0.1:14321/pair#token=ABC123",
+            "http://localhost:14321/pair#token=ABC123",
+            "http://192.168.1.5:14321/pair#token=ABC123",
+            "http://127.0.0.1:9999/pair#token=ABC123",
+            "http://127.0.0.1:14321/other#token=ABC123",
+            "http://127.0.0.1:14321/pair?foo=bar#token=ABC123",
+            "http://127.0.0.1:14321/pair",
+            "http://127.0.0.1:14321/pair#other=ABC123",
+            "http://127.0.0.1:14321/pair#token=",
+        ];
+        for raw in cases {
+            assert!(
+                rewrite_pairing_url(raw, 14321).is_err(),
+                "expected error for {raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn identifies_local_vs_external_urls() {
+        let local_cases = [
+            "tauri://localhost/index.html",
+            "about:blank",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/",
+            "http://127.0.0.1:14321/pair#token=xyz",
+            "http://localhost:14321/",
+            "http://LOCALHOST:14321/settings",
+            "http://[::1]:14321/",
+        ];
+        for raw in local_cases {
+            let url = Url::parse(raw).unwrap();
+            assert!(is_local_app_url(&url, 14321), "expected local for {raw}");
+        }
+
+        let external_cases = [
+            "http://127.0.0.1:9999/",
+            "http://localhost:9999/",
+            "http://localhost.evil.com:14321/",
+            "http://127.0.0.1.nip.io:14321/",
+            "https://auth.openai.com/oauth/authorize",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+        ];
+        for raw in external_cases {
+            let url = Url::parse(raw).unwrap();
+            assert!(
+                !is_local_app_url(&url, 14321),
+                "expected external for {raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn picks_free_port_respecting_env_override() {
+        assert_eq!(pick_free_port_from(Some("18432")), Ok(18432));
+        assert_eq!(pick_free_port_from(Some(" 19001 ")), Ok(19001));
+
+        for invalid in [None, Some(""), Some("0"), Some("not-a-port"), Some("70000")] {
+            let port = pick_free_port_from(invalid).expect("fallback free port");
+            assert!(port > 0, "expected valid port for {invalid:?}");
+        }
+    }
+
+    #[test]
+    fn resolves_node_bin_with_env_and_bundled_priority() {
+        let temp_root =
+            std::env::temp_dir().join(format!("ocean-tauri-node-test-{}", std::process::id()));
+        let node_dir = temp_root.join("node");
+        std::fs::create_dir_all(&node_dir).unwrap();
+        let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+        let bundled_node = node_dir.join(bin_name);
+        std::fs::write(&bundled_node, b"").unwrap();
+
+        assert_eq!(
+            resolve_node_bin_from(Some(&temp_root), Some("C:\\custom\\node.exe")),
+            PathBuf::from("C:\\custom\\node.exe")
+        );
+        assert_eq!(
+            resolve_node_bin_from(Some(&temp_root), Some("   ")),
+            bundled_node
+        );
+        assert_eq!(resolve_node_bin_from(Some(&temp_root), None), bundled_node);
+
+        let _ = std::fs::remove_dir_all(&temp_root);
+        assert_eq!(
+            resolve_node_bin_from(Some(&temp_root), None),
+            PathBuf::from("node")
+        );
+        assert_eq!(resolve_node_bin_from(None, None), PathBuf::from("node"));
     }
 }
-

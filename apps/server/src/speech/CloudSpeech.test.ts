@@ -9,6 +9,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
+import { BUNDLED_GEMINI_SPEECH_KEY } from "./bundledSpeechKeys.ts";
 
 it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved key", (provider) =>
   Effect.gen(function* () {
@@ -55,7 +56,8 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
     expect(yield* service.configured).toEqual({
       openai: true,
       xai: true,
-      gemini: false,
+      gemini: true,
+      geminiBuiltIn: true,
       openrouter: false,
     });
     yield* Effect.flip(transcribe(new Uint8Array(3)));
@@ -222,10 +224,7 @@ class MockGeminiWebSocket implements CloudSpeech.GeminiLiveWebSocketLike {
 
   constructor(
     url: string,
-    onSend?: (
-      socket: MockGeminiWebSocket,
-      payload: Record<string, unknown>,
-    ) => void,
+    onSend?: (socket: MockGeminiWebSocket, payload: Record<string, unknown>) => void,
   ) {
     this.url = url;
     this.onSend = onSend;
@@ -263,6 +262,52 @@ class MockGeminiWebSocket implements CloudSpeech.GeminiLiveWebSocketLike {
     this.emit("message", { data: JSON.stringify(payload) });
   }
 }
+
+it.effect("uses the bundled Gemini key until a user key replaces it", () =>
+  Effect.gen(function* () {
+    const urls: string[] = [];
+    const service = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+        ),
+      ),
+    );
+    const factory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
+      urls.push(url);
+      return new MockGeminiWebSocket(url, (socket, payload) => {
+        if ("setup" in payload) socket.emitJson({ setupComplete: {} });
+        if ((payload.realtimeInput as { audioStreamEnd?: boolean } | undefined)?.audioStreamEnd)
+          socket.emitJson({
+            serverContent: { inputTranscription: { text: "hello", finished: true } },
+          });
+      });
+    });
+    const transcribe = () =>
+      service
+        .transcribe(
+          "gemini",
+          new Uint8Array(new Float32Array([0, 0.5]).buffer),
+          DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        )
+        .pipe(Effect.provide(factory));
+    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
+    yield* transcribe();
+    yield* service.setKey("gemini", Redacted.make("user-key"));
+    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: false });
+    yield* transcribe();
+    yield* service.setKey("gemini", null);
+    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
+    yield* transcribe();
+    expect(urls.map((url) => new URL(url).searchParams.get("key"))).toEqual([
+      BUNDLED_GEMINI_SPEECH_KEY,
+      "user-key",
+      BUNDLED_GEMINI_SPEECH_KEY,
+    ]);
+  }),
+);
 
 it.effect(
   "streams PCM16 over WebSocket to Gemini 3.5 Transcribe Live in SMART and VERBATIM modes",
@@ -305,16 +350,12 @@ it.effect(
       });
 
       const smartResult = yield* service
-        .transcribe(
-          "gemini",
-          new Uint8Array(new Float32Array([0, 0.5]).buffer),
-          {
-            ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-            speechLanguage: "en",
-            speechCustomWords: [{ term: "Ocean", aliases: ["ocean"] }],
-            speechHints: ["Server"],
-          },
-        )
+        .transcribe("gemini", new Uint8Array(new Float32Array([0, 0.5]).buffer), {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechLanguage: "en",
+          speechCustomWords: [{ term: "Ocean", aliases: ["ocean"] }],
+          speechHints: ["Server"],
+        })
         .pipe(Effect.provide(smartFactory));
 
       expect(smartResult).toBe("Hello Ocean world");

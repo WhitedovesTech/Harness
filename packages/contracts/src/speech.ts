@@ -27,6 +27,7 @@ export const CloudSpeechKeys = Schema.Struct({
   openai: Schema.Boolean,
   xai: Schema.Boolean,
   gemini: Schema.optionalKey(Schema.Boolean),
+  geminiBuiltIn: Schema.optionalKey(Schema.Boolean),
   openrouter: Schema.optionalKey(Schema.Boolean),
 });
 export type CloudSpeechKeys = typeof CloudSpeechKeys.Type;

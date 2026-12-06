@@ -72,6 +72,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  LockKeyholeIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -120,7 +121,7 @@ import {
 } from "./promptLinks/copyPromptLink";
 import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
-import { readLocalApi } from "../localApi";
+import { canPickLocalFolder, readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
@@ -278,6 +279,8 @@ import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
+import { canUseVaultAtom } from "./chat/vaultAvailability";
+import { openVaultDialog } from "./chat/vaultDialogState";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -786,6 +789,9 @@ function OpenCommandPaletteDialog(props: {
     currentProjectId,
   );
   const currentProjectCwd = currentProject?.workspaceRoot ?? null;
+  const canUseVaultInCurrentProject = useAtomValue(
+    canUseVaultAtom(currentProjectEnvironmentId ?? ("" as EnvironmentId)),
+  );
   const currentThreadActionItems = useCommandPaletteThreadActions({
     threadRef: activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
     projectCwd: currentProjectCwd,
@@ -1567,6 +1573,24 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (currentProject && currentProject.isScratch !== true && canUseVaultInCurrentProject) {
+    const target = {
+      environmentId: currentProject.environmentId,
+      projectId: currentProject.id,
+      projectTitle: currentProject.title,
+    };
+    actionItems.push({
+      kind: "action",
+      value: "action:open-vault",
+      searchTerms: ["vault", "secret", "secrets", "key", "token", "credential", "password"],
+      title: gt("Open vault"),
+      icon: <LockKeyholeIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openVaultDialog(target);
       },
     });
   }
@@ -2668,8 +2692,7 @@ function OpenCommandPaletteDialog(props: {
     browseEnvironmentId !== null &&
     (browseEnvironmentId === primaryEnvironmentId ||
       (browseEnvironmentIsDesktopLocal && browseDesktopInstanceId !== null)) &&
-    typeof window !== "undefined" &&
-    window.desktopBridge !== undefined;
+    canPickLocalFolder();
   const fileManagerInitialPath = (() => {
     if (!canOpenProjectFromFileManager) {
       return undefined;

@@ -23,6 +23,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentHttpApi, type RepositoryIdentity } from "@ocean/contracts";
 import * as FeatureFlags from "@ocean/shared/FeatureFlags";
 import * as HostProcess from "@ocean/shared/HostProcess";
+import { resolveWindowsEnvironment } from "@ocean/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
@@ -46,7 +47,7 @@ import {
   rejectRequestsUntilServing,
 } from "./httpResponseErrorGuard.ts";
 import { resolveLauncherPath } from "./cloud/pinnedRuntime.ts";
-import { fixPath } from "./os-jank.ts";
+import { fixPath, refreshWindowsPath } from "./os-jank.ts";
 import * as Ws from "./ws.ts";
 import * as AgentScopeLive from "./process/agentScope.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -998,7 +999,16 @@ const layerMakeServer = Layer.unwrap(
 
     // fixPath rewrites PATH, so pin the launcher the shell chose before it does.
     const invokedAs = (yield* resolveLauncherPath) ?? (yield* HostProcess.InvokedAs);
-    yield* fixPath({ shellEnvironmentPrepared: config.shellEnvironmentPrepared });
+    if ((yield* HostProcess.Platform) === "win32") {
+      if (config.shellEnvironmentPrepared !== true) {
+        const environment = yield* HostProcess.Environment;
+        yield* ServerActivation.forkParked(
+          refreshWindowsPath(resolveWindowsEnvironment(environment)),
+        ).pipe(Effect.provideService(ServerActivation.ServerActivation, awaitActivation));
+      }
+    } else {
+      yield* fixPath({ shellEnvironmentPrepared: config.shellEnvironmentPrepared });
+    }
 
     const layerHttpListening = Layer.effectDiscard(
       Effect.gen(function* () {
@@ -1237,7 +1247,9 @@ const layerMakeServer = Layer.unwrap(
             const recoverManagedTunnel = (config: RelayManagedEndpointRuntimeConfig) =>
               runManagedTunnelRecovery(config).pipe(
                 Effect.tap((recovered) =>
-                  recovered ? Effect.logInfo("Ocean Connect managed tunnel recovered") : Effect.void,
+                  recovered
+                    ? Effect.logInfo("Ocean Connect managed tunnel recovered")
+                    : Effect.void,
                 ),
                 Effect.catchCause((cause) =>
                   Cause.hasInterrupts(cause)
@@ -1276,9 +1288,9 @@ const layerMakeServer = Layer.unwrap(
             const wantsCliLink = hasCloudPublicConfig
               ? yield* CloudCliState.readCliDesiredCloudLink.pipe(
                   Effect.catch((cause) =>
-                    Effect.logWarning("Failed to read the desired Ocean Connect link", { cause }).pipe(
-                      Effect.as(false),
-                    ),
+                    Effect.logWarning("Failed to read the desired Ocean Connect link", {
+                      cause,
+                    }).pipe(Effect.as(false)),
                   ),
                 )
               : false;

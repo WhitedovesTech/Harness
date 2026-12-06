@@ -41,6 +41,8 @@ export type OceanMcpToolSummaryAction =
   | "question-read"
   | "question-respond"
   | "secret-request"
+  | "vault-list"
+  | "vault-run"
   | "worktree-handoff"
   | "worktree-list"
   | "worktree-status"
@@ -111,6 +113,9 @@ const OCEAN_MCP_SERVER_ALIASES = new Set([
   "ocean",
   "ocean-direct",
   "ocean_direct",
+  "ocean_code",
+  "t3-code",
+  "t3_code",
 ]);
 
 const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
@@ -224,6 +229,8 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     "schedule-delete",
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
+  vault_list: tool(["List", "Listing", "Listed", "vault secret names"], "vault-list"),
+  vault_run: tool(["Run", "Running", "Ran", "a command with vault secrets"], "vault-run"),
   create_threads: tool(["Create", "Creating", "Created", "Ocean threads"], "thread-create"),
   ocean_thread_start: tool(["Start", "Starting", "Started", "an Ocean thread"], "thread-create"),
   ocean_thread_list: tool(["List", "Listing", "Listed", "Ocean threads"], "thread-list"),
@@ -246,7 +253,10 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",
   ),
-  ocean_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
+  ocean_worktree_status: tool(
+    ["Get", "Getting", "Got", "thread worktree status"],
+    "worktree-status",
+  ),
   preview_status: tool(["Get", "Getting", "Got", "preview browser status"], "browser", "browser"),
   preview_open: tool(
     ["Open", "Opening", "Opened", "a page in the preview browser"],
@@ -366,7 +376,10 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     ["Cancel", "Canceling", "Requested cancellation of", "a queued run"],
     "queue-cancel",
   ),
-  ocean_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
+  ocean_queue_reorder: tool(
+    ["Reorder", "Reordering", "Reordered", "a queued run"],
+    "queue-reorder",
+  ),
   ocean_queue_promote_to_steer: tool(
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
@@ -375,7 +388,10 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
   ),
-  ocean_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
+  ocean_pending_request_read: tool(
+    ["Read", "Reading", "Read", "pending questions"],
+    "question-read",
+  ),
   ocean_pending_request_respond: tool(
     ["Answer", "Answering", "Answered", "pending questions"],
     "question-respond",
@@ -384,7 +400,10 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     ["Read", "Reading", "Read", "thread configuration"],
     "thread-configuration",
   ),
-  ocean_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
+  ocean_thread_configure: tool(
+    ["Use", "Using", "Used", "thread model settings"],
+    "thread-configure",
+  ),
   ocean_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
   ocean_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
   ocean_thread_merge_back: tool(
@@ -393,8 +412,14 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
   ),
   ocean_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
   ocean_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
-  ocean_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
-  ocean_thread_update: tool(["Update", "Updating", "Updated", "Ocean thread metadata"], "thread-update"),
+  ocean_thread_organize: tool(
+    ["Organize", "Organizing", "Organized", "a thread"],
+    "thread-organize",
+  ),
+  ocean_thread_update: tool(
+    ["Update", "Updating", "Updated", "Ocean thread metadata"],
+    "thread-update",
+  ),
   ocean_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
   ocean_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
   ocean_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
@@ -420,10 +445,16 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
   ),
   ocean_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   ocean_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  ocean_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  ocean_thread_launch: tool(
+    ["Launch", "Launching", "Launched", "a project thread"],
+    "thread-create",
+  ),
   ocean_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   ocean_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
-  ocean_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
+  ocean_project_create: tool(
+    ["Register", "Registering", "Registered", "a project"],
+    "project-create",
+  ),
   ocean_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
   ocean_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
   ocean_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
@@ -435,7 +466,10 @@ const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
     ["Discard", "Discarding", "Discarded", "a pending attachment"],
     "attachment-discard",
   ),
-  ocean_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
+  ocean_thread_send_attachments: tool(
+    ["Send", "Sending", "Sent", "attachments"],
+    "attachment-send",
+  ),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
@@ -466,24 +500,25 @@ function resolveOceanMcpToolName(value: string): string | null {
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
 function parseOceanMcpToolName(value: string): string | null {
   const label = normalizeOceanMcpToolLabel(value);
+  const canonical = (name: string) => (name.startsWith("t3_") ? `ocean_${name.slice(3)}` : name);
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;
     return server !== undefined &&
       tool !== undefined &&
       OCEAN_MCP_SERVER_ALIASES.has(server.toLowerCase())
-      ? tool
+      ? canonical(tool)
       : null;
   }
 
-  const namespaceMatch = /^(?<server>ocean[-_]direct|ocean)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
-    label,
-  );
+  const namespaceMatch =
+    /^(?<server>ocean[-_]direct|ocean|t3[-_]code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(label);
   if (namespaceMatch?.groups) {
-    return namespaceMatch.groups.tool ?? null;
+    const tool = namespaceMatch.groups.tool;
+    return tool === undefined ? null : canonical(tool);
   }
 
-  if (Object.hasOwn(OCEAN_MCP_TOOLS, label)) return label;
+  if (Object.hasOwn(OCEAN_MCP_TOOLS, canonical(label))) return canonical(label);
 
   const prefixed = /^(?:mcp[-_]{1,2})?ocean(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
   const candidate = prefixed?.groups?.tool ?? label;
@@ -513,9 +548,11 @@ const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefin
   ocean_queue: (action) => `ocean_queue_${action}`,
   ocean_pending_request: (action) => `ocean_pending_request_${action}`,
   ocean_thread_transfer: (action) =>
-    ({ fork: "ocean_thread_fork", merge_back: "ocean_thread_merge_back", status: "ocean_thread_transfers" })[
-      action
-    ],
+    ({
+      fork: "ocean_thread_fork",
+      merge_back: "ocean_thread_merge_back",
+      status: "ocean_thread_transfers",
+    })[action],
 };
 
 /** Pass the call's input so an action tool resolves to the labels and summary of its action. */

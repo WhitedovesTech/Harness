@@ -103,6 +103,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.peerLinksAnswerRequest]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksPairClient]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksPairLink]: AuthAccessWriteScope,
+  // A vault value lets this project's agents act as an account the user holds, so each vault call
+  // takes the settings bar that saving a tracker credential does. Even a name listing waits for it.
+  [WS_METHODS.vaultList]: AuthSettingsWriteScope,
+  [WS_METHODS.vaultSet]: AuthSettingsWriteScope,
+  [WS_METHODS.vaultRename]: AuthSettingsWriteScope,
+  [WS_METHODS.vaultDelete]: AuthSettingsWriteScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
 } as const;

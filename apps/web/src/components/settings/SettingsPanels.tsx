@@ -27,10 +27,7 @@ import {
   ScreenReaderAnnouncements,
   ToolCallVisibility,
 } from "@ocean/contracts/settings";
-import {
-  managedUpdatesDenial,
-  managedUpdatesMessage,
-} from "@ocean/client-runtime/contract-labels";
+import { managedUpdatesDenial, managedUpdatesMessage } from "@ocean/client-runtime/contract-labels";
 import { desktopUpdateChannelOf } from "@ocean/shared/cliRelease";
 import { createModelSelection, pickModelSelection } from "@ocean/shared/model";
 import { resolvePastedPath } from "@ocean/shared/path";
@@ -79,7 +76,12 @@ import {
   selectsPlanAgent,
 } from "../../modelSelection";
 import { useTextGenerationTargets } from "../../textGenerators";
-import { ensureLocalApi, readLocalApi } from "../../localApi";
+import {
+  canCheckForTauriUpdates,
+  checkForTauriUpdates,
+  ensureLocalApi,
+  readLocalApi,
+} from "../../localApi";
 import { isMacPlatform } from "../../lib/utils";
 import {
   useEnvironmentProviders,
@@ -2564,6 +2566,25 @@ export function AboutSettingsPanel() {
               id={setting("app-version").id}
               title={<AboutVersionTitle />}
               description={gt("Current version of the application.")}
+              control={
+                canCheckForTauriUpdates() ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      if (await checkForTauriUpdates()) return;
+                      toastManager.add(
+                        stackedThreadToast({
+                          type: "error",
+                          title: gt("Could not check for updates"),
+                        }),
+                      );
+                    }}
+                  >
+                    {gt("Check for updates")}
+                  </Button>
+                ) : null
+              }
             />
           </>
         )}

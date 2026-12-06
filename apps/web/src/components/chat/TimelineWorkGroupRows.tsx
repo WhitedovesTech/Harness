@@ -472,10 +472,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
       iconNode={
         providerStarting === null ? (
           live ? (
-            <OceanAgentOrb
-              state={liveAnswerPreview ? "composing" : "breathing"}
-              size={20}
-            />
+            <OceanAgentOrb state={liveAnswerPreview ? "composing" : "breathing"} size={20} />
           ) : undefined
         ) : (
           <ProviderStartingIcon
@@ -543,7 +540,9 @@ function LiveActivityRow({
             label={label}
             iconName={iconName}
             iconNode={
-              iconNode ? <span className="inline-block size-4 shrink-0" aria-hidden="true" /> : undefined
+              iconNode ? (
+                <span className="inline-block size-4 shrink-0" aria-hidden="true" />
+              ) : undefined
             }
             toolIcon={toolIcon}
             highlighted

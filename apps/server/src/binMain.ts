@@ -41,6 +41,18 @@ export async function runCliCommand() {
     // Windows desktop launches without stdin; attach before reading, except on fast paths using pipes.
     const { attachConsoleStdin } = await import("./cli/consoleStdin.ts");
     attachConsoleStdin();
+    if (
+      command === "serve" &&
+      !process.argv.slice(3).some((arg) => /^--(?:completions|wizard)(?:=|$)/.test(arg))
+    ) {
+      const [{ Command }, { rootServerCommand, serveCommand }, { runCommand }] = await Promise.all([
+        import("effect/cli"),
+        import("./cli/server.ts"),
+        import("./cli/runtime.ts"),
+      ]);
+      runCommand(rootServerCommand.pipe(Command.withSubcommands([serveCommand])));
+      return;
+    }
     const importStart = performance.now();
     const { runCli } = await import("./binCli.ts");
     if (process.env.OCEAN_STARTUP_PROFILE_DIR) {

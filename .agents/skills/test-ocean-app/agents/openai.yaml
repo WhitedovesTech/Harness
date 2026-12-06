@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ocean App Testing"
+  short_description: "Test web and desktop in Ocean's Browser panel"
+  default_prompt: "Use $test-ocean-app to verify the affected web or desktop flow through Ocean's Browser panel."

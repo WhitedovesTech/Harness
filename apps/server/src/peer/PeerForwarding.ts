@@ -97,7 +97,7 @@ export const remoteTarget = (scope: Scope, environmentId: EnvironmentId | undefi
 
 // Older peers reject beforePosition during parameter validation.
 const BEFORE_POSITION_REFUSAL =
-  /^Invalid parameters for tool 'ocean_thread_read': Unknown arguments? (?:"[^"]+", )*"beforePosition"(?:, "[^"]+")*\. Accepted arguments: /;
+  /^Invalid parameters for tool '(?:ocean|t3)_thread_read': Unknown arguments? (?:"[^"]+", )*"beforePosition"(?:, "[^"]+")*\. Accepted arguments: /;
 export const refusesBeforePosition = (failure: {
   readonly code: string;
   readonly message: string;
@@ -111,6 +111,20 @@ export const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(f
 ) {
   return yield* read(newest).pipe(Effect.catchIf(refusesBeforePosition, () => read(params)));
 });
+
+export const callWithLegacyTool = <A>(
+  name: string,
+  call: (name: string) => Effect.Effect<A, OrchestratorMcpFailure>,
+) =>
+  call(name).pipe(
+    Effect.catchIf(
+      (failure) =>
+        name.startsWith("ocean_") &&
+        failure.code === "invalid_request" &&
+        /(?:unknown tool|tool(?:\s+[^\s]+)?\s+not found)/i.test(failure.message),
+      () => call(`t3_${name.slice(6)}`),
+    ),
+  );
 
 const make = Effect.gen(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
@@ -198,14 +212,15 @@ const make = Effect.gen(function* () {
             threadId: caller.id,
             title: caller.title,
           };
-    return yield* peers.call({
+    const request = {
       environmentId,
       tool: toolName,
       arguments: args,
       limits,
       ...(sender === undefined ? {} : { sender }),
       success: success as Schema.Decoder<A>,
-    });
+    };
+    return yield* callWithLegacyTool(toolName, (tool) => peers.call({ ...request, tool }));
   });
 
   const readThread: PeerForwarding["Service"]["readThread"] = (scope, environmentId, input) =>

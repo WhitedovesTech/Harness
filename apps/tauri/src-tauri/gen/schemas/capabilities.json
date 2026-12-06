@@ -1,1 +1,25 @@
-{"default":{"identifier":"default","description":"Default capability for the Ocean main window","remote":{"urls":["http://127.0.0.1:*/*","http://localhost:*/*"]},"local":true,"windows":["main"],"permissions":["core:default","opener:default"]}}
+{
+  "default": {
+    "identifier": "default",
+    "description": "Default capability for the Ocean main window",
+    "remote": {
+      "urls": [
+        "http://127.0.0.1:*",
+        "http://127.0.0.1:*/*",
+        "http://localhost:*",
+        "http://localhost:*/*"
+      ]
+    },
+    "local": true,
+    "windows": ["main"],
+    "permissions": [
+      "core:default",
+      "opener:default",
+      "allow-pick-folder",
+      "allow-open-external-url",
+      "allow-get-startup-state",
+      "allow-retry-start-server",
+      "allow-check-for-updates"
+    ]
+  }
+}

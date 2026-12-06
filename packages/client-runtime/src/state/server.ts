@@ -2042,6 +2042,23 @@ export function createServerEnvironmentAtoms<R, E>(
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
+    // Values go in and never come out: list returns names and times only.
+    listVault: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:list",
+      tag: WS_METHODS.vaultList,
+    }),
+    setVaultSecret: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:set",
+      tag: WS_METHODS.vaultSet,
+    }),
+    renameVaultSecret: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:rename",
+      tag: WS_METHODS.vaultRename,
+    }),
+    deleteVaultSecret: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vault:delete",
+      tag: WS_METHODS.vaultDelete,
+    }),
     answerFeedbackRequest: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:agent-feedback:answer-request",
       tag: WS_METHODS.agentFeedbackAnswerRequest,

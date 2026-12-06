@@ -1,12 +1,7 @@
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 import { m } from "~/i18n/messages";
-import type {
-  KeybindingCommand,
-  ProjectId,
-  ProjectScript,
-  EnvironmentId,
-} from "@ocean/contracts";
+import type { KeybindingCommand, ProjectId, ProjectScript, EnvironmentId } from "@ocean/contracts";
 import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@ocean/contracts";
 import type { UnifiedSettings } from "@ocean/contracts/settings";
 import {

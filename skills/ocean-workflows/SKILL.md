@@ -1,5 +1,5 @@
 ---
-name: t3-workflows
+name: ocean-workflows
 description: Author, edit, run, and debug durable Ocean workflows (`~/.t3/workflows/*.ts`). Use when asked to build or change a multi-step Ocean automation tying together agent threads, code steps, schedules, webhooks, issue/PR trackers, or human approvals, or to inspect, resume, signal, or cancel workflow runs.
 ---
 

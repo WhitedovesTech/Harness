@@ -3,4 +3,3 @@
 fn main() {
     ocean_tauri::run();
 }
-

@@ -138,6 +138,7 @@ import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
+import * as Vault from "./vault/Vault.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -298,10 +299,7 @@ import {
   splitLargeSocketFrames,
 } from "@ocean/shared/socketFrameParts";
 import { isTelemetryIdHash } from "@ocean/shared/telemetryId";
-import {
-  sameUsageLimitCommandCoverage,
-  withUsageLimitsCommands,
-} from "@ocean/shared/usageLimits";
+import { sameUsageLimitCommandCoverage, withUsageLimitsCommands } from "@ocean/shared/usageLimits";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
@@ -1516,6 +1514,7 @@ export const layerWsRpc = (
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
         new WorkflowRequestError({ message: error.message });
       const secretRequests = yield* SecretRequests.SecretRequests;
+      const vault = yield* Vault.Vault;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
       const guestShares = yield* GuestShareService.GuestShareService;
       const pullRequests = yield* PullRequestService.PullRequestService;
@@ -1969,6 +1968,7 @@ export const layerWsRpc = (
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,
+          vault: true,
           featureFlags: {
             secretProviders: featureFlags.secretProviders,
             tanstackSource: featureFlags.tanstackSource,
@@ -2471,6 +2471,23 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(secretRequests.answer(input)),
           ),
+        [WS_METHODS.vaultList]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.project_id": input.projectId }).pipe(
+            Effect.andThen(vault.list(input)),
+            Effect.map((entries) => ({ entries })),
+          ),
+        [WS_METHODS.vaultSet]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.project_id": input.projectId }).pipe(
+            Effect.andThen(vault.set(input)),
+          ),
+        [WS_METHODS.vaultRename]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.project_id": input.projectId }).pipe(
+            Effect.andThen(vault.rename(input)),
+          ),
+        [WS_METHODS.vaultDelete]: (input) =>
+          Effect.annotateCurrentSpan({ "orchestration_v2.project_id": input.projectId }).pipe(
+            Effect.andThen(vault.remove(input)),
+          ),
         [WS_METHODS.agentFeedbackAnswerRequest]: (input) => feedbackStore.answer(input),
         [WS_METHODS.scheduledTasksListWebhookDeliveries]: (input) =>
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
@@ -2529,32 +2546,32 @@ export const layerWsRpc = (
         [WS_METHODS.serverListAcpRegistrySessions]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(listAcpRegistrySessions(input))),
         [WS_METHODS.serverImportAcpRegistrySession]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(acpRegistrySessions.importSession(input))),
         [WS_METHODS.serverDeleteAcpRegistrySession]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(deleteAcpRegistrySession(input))),
         [WS_METHODS.serverListAcpRegistryProviders]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(listAcpRegistryProviders(input))),
         [WS_METHODS.serverSetAcpRegistryProvider]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(setAcpRegistryProvider(input))),
         [WS_METHODS.serverDisableAcpRegistryProvider]: (input) =>
           Effect.annotateCurrentSpan({
             "provider.instance_id": input.instanceId,
-            "project.id": input.projectId,
+            "orchestration_v2.project_id": input.projectId,
           }).pipe(Effect.andThen(disableAcpRegistryProvider(input))),
         [WS_METHODS.serverLogoutAcpRegistry]: (input) =>
           Effect.annotateCurrentSpan({ "provider.instance_id": input.instanceId }).pipe(

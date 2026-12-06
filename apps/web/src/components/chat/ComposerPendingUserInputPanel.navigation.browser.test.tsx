@@ -246,6 +246,27 @@ it("stays on an unanswered question when the composer submits", async () => {
   await expect.element(screen.getByRole("status")).toHaveTextContent("Question 2");
 });
 
+it("goes back from the last question without losing the previous answer", async () => {
+  await using _screen = await render(
+    <PendingRequestsProbe
+      environmentId={EnvironmentId.make("go-back-environment")}
+      projection={questionProjection(threadRef.threadId)}
+    />,
+  );
+  await act(() => requests.onSelectActivePendingUserInputOption("question-0", "Incremental"));
+  await act(() => requests.onAdvanceActivePendingUserInput());
+  await act(() => requests.onSelectActivePendingUserInputOption("question-1", "Incremental"));
+  await act(() => requests.onAdvanceActivePendingUserInput());
+  expect(requests.activePendingQuestionIndex).toBe(2);
+
+  await act(() => requests.onPreviousActivePendingUserInputQuestion());
+
+  expect(requests.activePendingQuestionIndex).toBe(1);
+  expect(requests.activePendingDraftAnswers["question-1"]).toMatchObject({
+    selectedOptionValues: ["Incremental"],
+  });
+});
+
 it("isolates drafts by environment, thread and request and discards only resolved requests", async () => {
   using _timers = fakeTimers();
   const environmentId = EnvironmentId.make("scope-environment");

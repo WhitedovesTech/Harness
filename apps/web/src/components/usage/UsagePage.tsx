@@ -100,6 +100,7 @@ import {
 } from "./usageShortcuts";
 import {
   PROVIDER_ORDER,
+  liveQuotaCards,
   PROVIDER_PRESENTATION,
   providersWithUsage,
   rankProvidersByMetric,
@@ -694,27 +695,19 @@ function UsageOverview({
   const hiddenDrivers = new Set(
     [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
   );
-  const liveProvidersMap = new Map<string, ServerProvider>();
-  for (const [envId, presentation] of presentationsWithProviders) {
-    if (!selectedEnvIdSet.has(envId)) continue;
-    for (const provider of presentation.serverConfig?.providers ?? []) {
-      if (!provider.enabled || !provider.installed || hiddenDrivers.has(provider.driver)) continue;
-      const key = `${provider.driver}:${provider.instanceId}`;
-      const existing = liveProvidersMap.get(key);
-      if (!existing || ((provider.usageLimits?.windows.length ?? 0) > (existing.usageLimits?.windows.length ?? 0))) {
-        liveProvidersMap.set(key, provider);
-      }
-    }
-  }
-  const liveProviders = [...liveProvidersMap.values()].toSorted((a, b) => {
-    const aHas = (a.usageLimits?.windows.length ?? 0) > 0 ? 0 : 1;
-    const bHas = (b.usageLimits?.windows.length ?? 0) > 0 ? 0 : 1;
-    return aHas - bHas;
-  });
+  const liveQuotas = liveQuotaCards(
+    [...presentationsWithProviders]
+      .filter(([envId]) => selectedEnvIdSet.has(envId))
+      .map(([environmentId, presentation]) => ({
+        environmentId,
+        providers: presentation.serverConfig?.providers ?? [],
+      })),
+    hiddenDrivers,
+  );
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
-      {liveProviders.length > 0 ? (
+      {liveQuotas.length > 0 ? (
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-foreground">
@@ -725,16 +718,17 @@ function UsageOverview({
             </InlineButton>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {liveProviders.map((provider) => {
+            {liveQuotas.map(({ key, provider, showsDriverTotals }) => {
               const usageKind = (Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[]).find(
                 (kind) => PROVIDER_PRESENTATION[kind].driverKind === provider.driver,
               );
-              const totals = usageKind
-                ? merged.providers.find((entry) => entry.provider === usageKind)
-                : undefined;
+              const totals =
+                showsDriverTotals && usageKind
+                  ? merged.providers.find((entry) => entry.provider === usageKind)
+                  : undefined;
               return (
                 <ProviderQuotaStrip
-                  key={`${provider.driver}:${provider.instanceId}`}
+                  key={key}
                   provider={provider}
                   variant="overview-card"
                   usageTotals={
@@ -1096,7 +1090,9 @@ function UsageOverview({
                         <td className={cn("hidden py-3 pl-6 sm:table-cell", rowFigures)}>
                           {share === null ? "" : formatPercent(share)}
                         </td>
-                        <td className={cn("py-3 pr-4 pl-6 font-medium text-foreground", rowFigures)}>
+                        <td
+                          className={cn("py-3 pr-4 pl-6 font-medium text-foreground", rowFigures)}
+                        >
                           {formatTokens(model.totalTokens)}
                         </td>
                       </tr>
@@ -1119,7 +1115,9 @@ function UsageOverview({
               </colgroup>
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30 text-left text-xs text-muted-foreground">
-                  <th className="py-2.5 pl-4 font-medium">{shownHourly ? gt("Hour") : gt("Day")}</th>
+                  <th className="py-2.5 pl-4 font-medium">
+                    {shownHourly ? gt("Hour") : gt("Day")}
+                  </th>
                   {activeProviders.map((provider) => (
                     <th key={provider} className="py-2.5 pl-4 text-right font-medium">
                       {PROVIDER_PRESENTATION[provider].label}

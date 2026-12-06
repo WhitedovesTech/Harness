@@ -266,7 +266,7 @@ describe("buildThreadActionItems", () => {
       ["New thread in ocean"],
     ]);
     expect(search("new thread", false).map(([label]) => label)).not.toContain("Suggestions");
-    expect(search("t3", true)).toEqual([["Projects", ["ocean"]]]);
+    expect(search("oce", true)).toEqual([["Projects", ["ocean"]]]);
     expect(search("add project", true)).toEqual([["Actions", ["Add project"]]]);
   });
 

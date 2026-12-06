@@ -10,7 +10,7 @@ import {
   isKnownThemePreference,
   publishedThemeDefinitions,
   resolveThemeAppearance,
-  T3_CHAT_THEME,
+  ROSE_GARDEN_THEME,
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
@@ -155,12 +155,12 @@ describe("index.html boot script", () => {
   }> = [
     { name: "no stored preference on a dark OS", storage: {}, prefersDark: true },
     {
-      name: "T3 Chat follows a dark OS",
+      name: "Rose Garden follows a dark OS",
       storage: { [THEME_STORAGE_KEY]: "ocean-default", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
       prefersDark: true,
     },
     {
-      name: "an explicit global dark mode applies to T3 Chat",
+      name: "an explicit global dark mode applies to Rose Garden",
       storage: {
         [THEME_STORAGE_KEY]: "ocean-default",
         [THEME_APPEARANCE_MODE_STORAGE_KEY]: "dark",
@@ -194,7 +194,7 @@ describe("index.html boot script", () => {
       prefersDark: true,
     },
     {
-      name: "legacy ocean-dark resolves to dark T3 Chat",
+      name: "legacy ocean-dark resolves to dark Rose Garden",
       storage: { [THEME_STORAGE_KEY]: "ocean-dark" },
       prefersDark: true,
     },
@@ -310,7 +310,7 @@ describe("index.html boot script", () => {
   });
 
   it("keeps every built-in boot splash in sync with the real palettes", () => {
-    for (const theme of [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
+    for (const theme of [ROSE_GARDEN_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
       expect(theme.appearance).toBe("light");
       for (const mode of ["light", "dark"] as const) {
         const colors = getThemeColorsForMode(theme, mode);
@@ -351,7 +351,7 @@ describe("index.html boot script", () => {
     expect(light.isDark).toBe(false);
     expect(light.themeId).toBe("ocean-default");
     expect(light.bootVariables["--boot-background"]).toBe(
-      getThemeColorsForMode(T3_CHAT_THEME, "light")!.canvas,
+      getThemeColorsForMode(ROSE_GARDEN_THEME, "light")!.canvas,
     );
   });
 

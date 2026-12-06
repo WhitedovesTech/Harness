@@ -17,10 +17,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@ocean/client-runtime/state/shell";
+import type { EnvironmentProject, EnvironmentThreadShell } from "@ocean/client-runtime/state/shell";
 import type { EnvironmentThreadSearchMatch } from "@ocean/client-runtime/state/thread-search";
 import {
   formatWorkingDurationLabel,
@@ -32,6 +29,7 @@ import {
   type EnvironmentMachineKind,
 } from "@ocean/contracts";
 import { toServerClock } from "@ocean/client-runtime/clock";
+import { scopeProjectRef } from "@ocean/client-runtime/environment";
 import type { SnoozePresetSetting } from "@ocean/contracts/settings";
 import { canSnooze } from "@ocean/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@ocean/client-runtime/thread-reference";
@@ -76,6 +74,7 @@ import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
+import { useCanUseVault } from "../vault/useCanUseVault";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
@@ -943,6 +942,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
     !canOperateThread;
   const canShareWithGuest = useCanShareWithGuest(thread.environmentId);
+  const canUseVault = useCanUseVault(scopeProjectRef(thread.environmentId, thread.projectId));
   const navigation = useNavigation();
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
@@ -1127,6 +1127,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt("Share with guest"), image: "person.badge.plus" }]
         : []),
+      ...(canUseVault ? [{ id: "open-vault", title: gt("Vault"), image: "lock" }] : []),
     ];
     if (snoozedRow) {
       return layoutThreadListV2RowMenuActions(
@@ -1208,6 +1209,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     autoSettleMenuItems,
     canShareWithGuest,
     canUnsettle,
+    canUseVault,
     pinMenuItems,
     props.settlementSupported,
     reorderMenuItems,
@@ -1260,6 +1262,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         navigation.navigate("ThreadGuestShare", {
           environmentId: thread.environmentId,
           threadId: thread.id,
+        });
+      }
+      if (nativeEvent.event === "open-vault") {
+        navigation.navigate("Vault", {
+          environmentId: thread.environmentId,
+          projectId: thread.projectId,
         });
       }
       if (nativeEvent.event === "delete") handleDelete();

@@ -434,7 +434,67 @@ class DecodeOtlpTraceRecordsError extends Schema.TaggedError<DecodeOtlpTraceReco
   { cause: Schema.Defect() },
 ) {}
 
-export const SHELL_OPEN_EXTERNAL_PATH = "/api/shell/open-external";
+const SHELL_OPEN_EXTERNAL_PATH = "/api/shell/open-external";
+
+function openExternalCommand(
+  platform: NodeJS.Platform,
+  url: string,
+): readonly [string, readonly string[]] {
+  return platform === "win32"
+    ? (["rundll32", ["url.dll,FileProtocolHandler", url]] as const)
+    : platform === "darwin"
+      ? (["open", [url]] as const)
+      : (["xdg-open", [url]] as const);
+}
+
+class OpenExternalUrlError extends Schema.TaggedError<OpenExternalUrlError>()(
+  "OpenExternalUrlError",
+  { cause: Schema.Defect() },
+) {}
+
+export const spawnExternalUrl = (
+  platform: NodeJS.Platform,
+  url: string,
+  spawn: typeof NodeChildProcess.spawn = NodeChildProcess.spawn,
+): Effect.Effect<void, OpenExternalUrlError> =>
+  Effect.callback<void, OpenExternalUrlError>((resume) => {
+    const [command, args] = openExternalCommand(platform, url);
+    let settled = false;
+    let child: NodeChildProcess.ChildProcess;
+    try {
+      child = spawn(command, [...args], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+    } catch (cause) {
+      resume(Effect.fail(new OpenExternalUrlError({ cause })));
+      return;
+    }
+
+    const onSpawn = () => {
+      if (settled) return;
+      settled = true;
+      child.unref();
+      resume(Effect.void);
+    };
+
+    const onError = (cause: Error) => {
+      if (settled) return;
+      settled = true;
+      child.off("spawn", onSpawn);
+      resume(Effect.fail(new OpenExternalUrlError({ cause })));
+    };
+
+    child.once("spawn", onSpawn);
+    // Keep error attached after settlement so late child errors cannot crash the process.
+    child.on("error", onError);
+
+    return Effect.sync(() => {
+      settled = true;
+      child.off("spawn", onSpawn);
+    });
+  });
 
 export const layerOpenExternalRoute = HttpRouter.add(
   "POST",
@@ -455,23 +515,13 @@ export const layerOpenExternalRoute = HttpRouter.add(
       return HttpServerResponse.text("Unsupported URL scheme", { status: 400 });
     }
     const platform = yield* HostProcess.Platform;
-    yield* Effect.try({
-      try: () => {
-        const [command, args] =
-          platform === "win32"
-            ? (["rundll32", ["url.dll,FileProtocolHandler", parsed.href]] as const)
-            : platform === "darwin"
-              ? (["open", [parsed.href]] as const)
-              : (["xdg-open", [parsed.href]] as const);
-        const child = NodeChildProcess.spawn(command, [...args], {
-          detached: true,
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        child.unref();
-      },
-      catch: () => undefined,
-    }).pipe(Effect.ignore);
+    const opened = yield* spawnExternalUrl(platform, parsed.href).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!opened) {
+      return HttpServerResponse.text("Failed to open URL", { status: 500 });
+    }
     return HttpServerResponse.empty({ status: 204 });
   }),
 );

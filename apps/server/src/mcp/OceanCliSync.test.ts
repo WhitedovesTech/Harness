@@ -5,9 +5,13 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect } from "vite-plus/test";
-import { syncOceanCliEnvironment } from "./OceanCliSync.ts";
+import {
+  makeCliSyncWriteTracker,
+  syncOceanCliEnvironment,
+  writeTextAtomicIfUnchanged,
+} from "./OceanCliSync.ts";
 
-it.effect("auto-heals broken Codex MCPs/plugins, syncs Obscura + custom MCPs, and mirrors skills across all CLIs", () =>
+it.effect("auto-heals MCP configs and mirrors skills across CLIs", () =>
   Effect.promise(async () => {
     const tempRoot = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-"));
     try {
@@ -89,18 +93,23 @@ it.effect("auto-heals broken Codex MCPs/plugins, syncs Obscura + custom MCPs, an
       );
 
       const obscuraPath = NodePath.join(baseDir, "tools", "obscura", "obscura.exe");
-      await syncOceanCliEnvironment({
+      const writes = makeCliSyncWriteTracker();
+      const input = {
         baseDir,
         homeDir,
         obscuraBinaryPath: obscuraPath,
         isPortReachable: async () => false,
-      });
+        recordWrite: writes.recordWrite,
+      };
+      await syncOceanCliEnvironment(input);
 
       const codexToml = await NodeFSP.readFile(NodePath.join(codexDir, "config.toml"), "utf8");
       expect(codexToml).not.toContain("node_repl");
       expect(codexToml).not.toContain("127.0.0.1:9765");
       expect(codexToml).not.toContain("codex-computer-use.exe");
-      expect(codexToml).toContain('[plugins."unified-computer-use@openai-bundled"]\nenabled = false');
+      expect(codexToml).toContain(
+        '[plugins."unified-computer-use@openai-bundled"]\nenabled = false',
+      );
       expect(codexToml).toContain("[mcp_servers.obscura]");
       expect(codexToml).toContain("[mcp_servers.custom_docs]");
 
@@ -144,8 +153,226 @@ it.effect("auto-heals broken Codex MCPs/plugins, syncs Obscura + custom MCPs, an
         expect(sentry).toContain("Sentry CLI");
         expect(reverse).toContain("Reverse");
       }
+
+      const mcpFile = NodePath.join(baseDir, "mcp.json");
+      const canonicalSkill = NodePath.join(baseDir, "skills", "sentry-cli");
+      expect(await writes.hasExternalChange([mcpFile, canonicalSkill])).toBe(false);
+      await NodeFSP.appendFile(mcpFile, "\n");
+      expect(await writes.hasExternalChange([mcpFile])).toBe(true);
+      await NodeFSP.rename(canonicalSkill, NodePath.join(baseDir, "skills", "renamed"));
+      expect(await writes.hasExternalChange([canonicalSkill])).toBe(true);
+
+      const configs = [
+        NodePath.join(codexDir, "config.toml"),
+        NodePath.join(homeDir, ".claude.json"),
+        NodePath.join(geminiDir, "mcp_config.json"),
+        NodePath.join(opencodeDir, "opencode.json"),
+      ];
+      const sentinel = Date.parse("2000-01-01T00:00:00Z") / 1_000;
+      for (const config of configs) await NodeFSP.utimes(config, sentinel, sentinel);
+      await syncOceanCliEnvironment(input);
+      for (const config of configs) {
+        expect((await NodeFSP.stat(config)).mtimeMs).toBe(sentinel * 1_000);
+      }
     } finally {
       await NodeFSP.rm(tempRoot, { recursive: true, force: true });
+    }
+  }),
+);
+
+it.effect("seeds bundled skills, upgrades untouched copies, and preserves edits and removals", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-bundled-skills-"));
+    try {
+      const baseDir = NodePath.join(root, "ocean");
+      const homeDir = NodePath.join(root, "home");
+      const bundle = NodePath.join(root, "bundle");
+      const canonical = NodePath.join(baseDir, "skills");
+      const mirror = NodePath.join(homeDir, ".codex", "skills");
+      const names = ["upgrade", "edited", "removed", "existing"];
+      const bundledFile = (name: string) => NodePath.join(bundle, name, "SKILL.md");
+      const writeBundle = async (content: string, timestamp: string) => {
+        const mtime = Date.parse(timestamp) / 1_000;
+        for (const name of names) {
+          await NodeFSP.mkdir(NodePath.dirname(bundledFile(name)), { recursive: true });
+          await NodeFSP.writeFile(bundledFile(name), content);
+          await NodeFSP.utimes(bundledFile(name), mtime, mtime);
+        }
+      };
+      const skill = (dir: string, name: string) => NodePath.join(dir, name, "SKILL.md");
+      const input = {
+        baseDir,
+        homeDir,
+        bundledSkillsDir: bundle,
+        obscuraBinaryPath: null,
+        isPortReachable: async () => false,
+      };
+      await writeBundle("v1", "2025-01-01T00:00:00Z");
+      await NodeFSP.writeFile(NodePath.join(bundle, "THIRD_PARTY_NOTICES.md"), "Notices");
+      await NodeFSP.mkdir(NodePath.join(canonical, "existing"), { recursive: true });
+      await NodeFSP.writeFile(skill(canonical, "existing"), "My existing skill");
+      await syncOceanCliEnvironment(input);
+      expect(await NodeFSP.readFile(skill(canonical, "upgrade"), "utf8")).toBe("v1");
+      expect(await NodeFSP.readFile(skill(mirror, "upgrade"), "utf8")).toBe("v1");
+      expect(
+        await NodeFSP.readFile(NodePath.join(canonical, "THIRD_PARTY_NOTICES.md"), "utf8"),
+      ).toBe("Notices");
+      expect(await NodeFSP.readdir(mirror)).not.toContain("THIRD_PARTY_NOTICES.md");
+
+      await NodeFSP.writeFile(skill(canonical, "edited"), "My edit");
+      await NodeFSP.writeFile(skill(mirror, "edited"), "My Codex edit");
+      await NodeFSP.rm(NodePath.join(canonical, "removed"), { recursive: true });
+      await writeBundle("v2", "2025-02-01T00:00:00Z");
+      await syncOceanCliEnvironment(input);
+      expect(await NodeFSP.readFile(skill(canonical, "upgrade"), "utf8")).toBe("v2");
+      expect(await NodeFSP.readFile(skill(mirror, "upgrade"), "utf8")).toBe("v2");
+      expect(await NodeFSP.readFile(skill(canonical, "edited"), "utf8")).toBe("My edit");
+      expect(await NodeFSP.readFile(skill(mirror, "edited"), "utf8")).toBe("My Codex edit");
+      expect(await NodeFSP.readFile(skill(canonical, "existing"), "utf8")).toBe(
+        "My existing skill",
+      );
+      expect(await NodeFSP.readdir(canonical)).not.toContain("removed");
+      expect(await NodeFSP.readdir(mirror)).not.toContain("removed");
+
+      await writeBundle("older", "2025-01-01T00:00:00Z");
+      await syncOceanCliEnvironment(input);
+      expect(await NodeFSP.readFile(skill(canonical, "upgrade"), "utf8")).toBe("v2");
+      expect(await NodeFSP.readdir(canonical)).not.toContain("removed");
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
+
+it.effect("leaves malformed JSON configs untouched and reports them", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-bad-json-"));
+    try {
+      const baseDir = NodePath.join(root, ".ocean");
+      const homeDir = NodePath.join(root, "home");
+      const files = [
+        NodePath.join(homeDir, ".claude.json"),
+        NodePath.join(homeDir, ".gemini", "config", "mcp_config.json"),
+        NodePath.join(homeDir, ".config", "opencode", "opencode.json"),
+        NodePath.join(baseDir, "mcp.json"),
+      ];
+      const partial = '{"projects": {"a": 1}, "mcpServers": {"keep": {"url": "https://x.test"';
+      for (const file of files) {
+        await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
+        await NodeFSP.writeFile(file, partial, "utf8");
+      }
+
+      const warnings = await syncOceanCliEnvironment({
+        baseDir,
+        homeDir,
+        obscuraBinaryPath: NodePath.join(baseDir, "obscura.exe"),
+        isPortReachable: async () => false,
+      });
+
+      for (const file of files) {
+        expect(await NodeFSP.readFile(file, "utf8")).toBe(partial);
+        expect(warnings.some((warning) => warning.includes(file))).toBe(true);
+      }
+      expect((await NodeFSP.readdir(NodePath.dirname(files[0]!))).sort()).not.toContainEqual(
+        expect.stringMatching(/\.tmp$/),
+      );
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
+
+it.effect("does not overwrite a file that changed after it was read", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-race-"));
+    try {
+      const file = NodePath.join(root, "config.json");
+      await NodeFSP.writeFile(file, "changed by the CLI", "utf8");
+      const warnings: string[] = [];
+      const written = await writeTextAtomicIfUnchanged(file, "ours", "what we read", (message) =>
+        warnings.push(message),
+      );
+      expect(written).toBe(false);
+      expect(warnings).toHaveLength(1);
+      expect(await NodeFSP.readFile(file, "utf8")).toBe("changed by the CLI");
+      expect(await NodeFSP.readdir(root)).toEqual(["config.json"]);
+
+      expect(await writeTextAtomicIfUnchanged(file, "ours", "changed by the CLI", () => {})).toBe(
+        true,
+      );
+      expect(await NodeFSP.readFile(file, "utf8")).toBe("ours");
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
+
+it.effect("keeps valid Codex config when cleaning stale entries", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-toml-"));
+    try {
+      const baseDir = NodePath.join(root, ".ocean");
+      const homeDir = NodePath.join(root, "home");
+      const configPath = NodePath.join(homeDir, ".codex", "config.toml");
+      await NodeFSP.mkdir(NodePath.dirname(configPath), { recursive: true });
+      await NodeFSP.mkdir(baseDir, { recursive: true });
+      await NodeFSP.writeFile(
+        NodePath.join(baseDir, "mcp.json"),
+        JSON.stringify({ mcpServers: { custom_docs: { url: "https://docs.example.test/mcp" } } }),
+        "utf8",
+      );
+      const staleNodeRepl = String.raw`C:\Program Files\WindowsApps\OpenAI.Codex_0.0.0.0_x64__missing\node_repl.exe`;
+      const seed = (nodeReplCommand: string) =>
+        [
+          'model = "kept"',
+          "",
+          "[mcp_servers.node_repl] # managed by something else",
+          `command = ${JSON.stringify(nodeReplCommand)}`,
+          "",
+          "[mcp_servers.node_repl.env] # env",
+          'A = "1"',
+          "",
+          "[mcp_servers.custom_docs] # old entry",
+          'url = "https://old.example.test"',
+          "",
+          "[[projects]]",
+          'path = "/keep/me"',
+          "",
+          "[[mcp_servers.custom_docs.extra]]",
+          'x = "gone with the managed tree"',
+          "",
+          "[tools]",
+          "web_search = true",
+          "",
+        ].join("\n");
+      const input = {
+        baseDir,
+        homeDir,
+        obscuraBinaryPath: null,
+        isPortReachable: async () => false,
+      };
+
+      await NodeFSP.writeFile(configPath, seed("node"), "utf8");
+      await syncOceanCliEnvironment(input);
+      const kept = await NodeFSP.readFile(configPath, "utf8");
+      expect(kept).toContain("[mcp_servers.node_repl] # managed by something else");
+      expect(kept).toContain('command = "node"');
+      expect(kept).toContain("[mcp_servers.node_repl.env] # env");
+      expect(kept).toContain('model = "kept"');
+      expect(kept).toContain('[[projects]]\npath = "/keep/me"');
+      expect(kept).toContain("[tools]\nweb_search = true");
+      expect(kept).not.toContain("old.example.test");
+      expect(kept).not.toContain("gone with the managed tree");
+      expect(kept.match(/\[mcp_servers\.custom_docs\]/g)).toHaveLength(1);
+
+      await NodeFSP.writeFile(configPath, seed(staleNodeRepl), "utf8");
+      await syncOceanCliEnvironment(input);
+      const cleaned = await NodeFSP.readFile(configPath, "utf8");
+      expect(cleaned).not.toContain("node_repl");
+      expect(cleaned).toContain('[[projects]]\npath = "/keep/me"');
+      expect(cleaned).toContain("[tools]\nweb_search = true");
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
     }
   }),
 );

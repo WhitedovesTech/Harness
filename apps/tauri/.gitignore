@@ -1,0 +1,4 @@
+src-tauri/resources/
+.cache/
+.release-target/
+.check-target/

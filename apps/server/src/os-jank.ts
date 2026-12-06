@@ -147,22 +147,7 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
   if (platform === "win32") {
     // Desktop already populated the child env; repeating PowerShell probes costs seconds.
     if (options?.shellEnvironmentPrepared === true) return;
-    const repairedEnvironment = yield* resolveWindowsEnvironment(env).pipe(
-      Effect.catchDefect((defect) =>
-        Effect.sync(() => {
-          logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
-          return {} as Partial<NodeJS.ProcessEnv>;
-        }),
-      ),
-    );
-    for (const [key, value] of Object.entries(repairedEnvironment)) {
-      if (value === undefined) continue;
-      if (key === "PATH") {
-        setWindowsPath(env, value);
-      } else {
-        env[key] = value;
-      }
-    }
+    yield* refreshWindowsPath(resolveWindowsEnvironment(env));
     return;
   }
 
@@ -249,12 +234,30 @@ export const refreshPathFromLoginShell = Effect.fn("refreshPathFromLoginShell")(
 
 // Installers write PATH to the registry, which the server's launch-time PATH never sees again.
 // Returns whether PATH gained a directory.
-export const refreshWindowsPath = Effect.fn("refreshWindowsPath")(function* () {
+export const refreshWindowsPath = Effect.fn("refreshWindowsPath")(function* <R = never>(
+  hydrateEnvironment?: Effect.Effect<Partial<NodeJS.ProcessEnv>, never, R>,
+) {
   if ((yield* HostProcess.Platform) !== "win32") return false;
   const env = yield* HostProcess.Environment;
+  const currentPath = env.PATH ?? env.Path ?? env.path;
+  if (hydrateEnvironment !== undefined) {
+    const { PATH, ...environment } = yield* hydrateEnvironment.pipe(
+      Effect.catchDefect((defect) =>
+        Effect.sync(() => {
+          logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
+          return {} as Partial<NodeJS.ProcessEnv>;
+        }),
+      ),
+    );
+    for (const [key, value] of Object.entries(environment)) {
+      if (value !== undefined) env[key] = value;
+    }
+    if (PATH === undefined) return false;
+    setWindowsPath(env, PATH);
+    return PATH !== currentPath;
+  }
   const readEnvironment = yield* WindowsShellEnvironment;
   const { PATH: registryPath } = yield* readEnvironment(["PATH"], { loadProfile: false });
-  const currentPath = env.PATH ?? env.Path ?? env.path;
   const mergedPath = mergePathValues(currentPath, registryPath, "win32");
   if (!mergedPath || mergedPath === currentPath) return false;
   setWindowsPath(env, mergedPath);

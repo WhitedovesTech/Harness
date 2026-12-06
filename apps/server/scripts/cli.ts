@@ -175,8 +175,9 @@ const buildExeCmd = Command.make(
           verbose: config.verbose,
         });
       }
+      yield* fs.copy(path.join(repoRoot, "skills"), path.join(serverDir, "dist-exe/skills"));
       yield* Effect.log(
-        "[cli] Built dist-exe/t3 (expects client/, resource-monitor/, and the runtime-external node_modules beside it; scripts/build-cli-archive.ts assembles that tree)",
+        "[cli] Built dist-exe/t3 (scripts/build-cli-archive.ts stages it with the skills, client, resource monitor, and runtime-external dependencies)",
       );
     }),
 ).pipe(

@@ -1,12 +1,14 @@
 import { type RuntimeRequestId, type ScopedThreadRef } from "@ocean/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
+import { ChevronLeftIcon } from "lucide-react";
 import { memo, use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@ocean/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import { Button } from "../ui/button";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
@@ -25,6 +27,7 @@ interface PendingUserInputPanelProps {
   questionIndex: number;
   onToggleOption: (questionId: string, optionValue: string) => void;
   onAdvance: () => void;
+  onPrevious: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }
 
@@ -38,6 +41,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   questionIndex,
   onToggleOption,
   onAdvance,
+  onPrevious,
   onDismiss,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
@@ -56,6 +60,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       questionIndex={questionIndex}
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
+      onPrevious={onPrevious}
       onDismiss={onDismiss}
     />
   );
@@ -71,6 +76,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex,
   onToggleOption,
   onAdvance,
+  onPrevious,
   onDismiss,
 }: {
   prompt: PendingUserInput;
@@ -82,6 +88,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex: number;
   onToggleOption: (questionId: string, optionValue: string) => void;
   onAdvance: () => void;
+  onPrevious: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
@@ -90,6 +97,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const responseDisabled = disabled || isResponding || !canRespond;
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const advance = useStableCallback(onAdvance);
+  const previous = useStableCallback(onPrevious);
   const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{
     questionId: string;
     optionValue: string;
@@ -139,7 +147,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     onToggleOption(questionId, optionValue);
     if (autoAdvanceTimerRef.current !== null) {
       window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
     }
+    // The last question submits, so it waits for an explicit confirmation.
+    if (progress.isLastQuestion) return;
     autoAdvanceTimerRef.current = window.setTimeout(() => {
       autoAdvanceTimerRef.current = null;
       advance();
@@ -147,9 +158,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   };
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);
+  const submitFromShortcut = useEffectEvent(advance);
   const backgroundThread = use(BackgroundThreadContext);
 
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- subscribes a document keydown listener for digit shortcuts while a question is answerable
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- subscribes a document keydown listener for digit and Enter shortcuts while a question is answerable
   useEffect(() => {
     if (!activeQuestion || responseDisabled || isCollapsed || backgroundThread) return;
     const handler = (event: globalThis.KeyboardEvent) => {
@@ -167,6 +179,16 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       ) {
         return;
       }
+      if (event.key === "Enter") {
+        if (!progress.isLastQuestion || !progress.isComplete) return;
+        // Enter activates whichever control has focus, an option row included.
+        if (target instanceof Element && target.closest('button, a[href], [role="button"]')) {
+          return;
+        }
+        event.preventDefault();
+        submitFromShortcut();
+        return;
+      }
       const digit = Number.parseInt(event.key, 10);
       if (Number.isNaN(digit) || digit < 1 || digit > 9) return;
       const optionIndex = digit - 1;
@@ -178,7 +200,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [activeQuestion, backgroundThread, isCollapsed, responseDisabled]);
+  }, [
+    activeQuestion,
+    backgroundThread,
+    isCollapsed,
+    progress.isComplete,
+    progress.isLastQuestion,
+    responseDisabled,
+  ]);
 
   if (!activeQuestion) {
     return null;
@@ -325,6 +354,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   <div key={`${activeQuestion.id}:${optionValue}`}>
                     <button
                       type="button"
+                      data-pending-user-input-option
                       aria-pressed={isSelected}
                       disabled={disabled || isResponding}
                       onClick={() => {
@@ -347,6 +377,37 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 );
               })}
             </div>
+            {progress.questionIndex > 0 || progress.isLastQuestion ? (
+              <div className="-ms-2 mt-2 flex items-center gap-2 pb-1 sm:-ms-1.5">
+                {progress.questionIndex > 0 ? (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    aria-label={gt("Previous question")}
+                    disabled={responseDisabled}
+                    onClick={previous}
+                  >
+                    <ChevronLeftIcon className="size-3.5" />
+                  </Button>
+                ) : null}
+                {progress.isLastQuestion ? (
+                  <span className="ms-auto flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={responseDisabled || !progress.isComplete}
+                      onClick={advance}
+                    >
+                      {gt("Submit", { $context: "verb, submits answers" })}
+                    </Button>
+                    <Kbd variant="outline" aria-hidden>
+                      Enter
+                    </Kbd>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </ComposerBanner.Body>
         </ComposerBanner.Scroll>
       </CollapsiblePanel>

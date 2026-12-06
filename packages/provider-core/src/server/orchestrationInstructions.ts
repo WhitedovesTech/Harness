@@ -18,6 +18,7 @@ Ordinary coding tasks need no Ocean tools.
 - Unlinked ("delegate this to my vps"): \`ocean_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat. No link tools: say to enable Settings → Labs → Linked environments.
 - In your reply, mention a thread by its \`link\`, verbatim, never a plain title or bare id.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
+- A secret the user names from the project's vault ("use my kaggle key"): run the command with \`vault_run\`, mapping an env var to its name; \`vault_list\` shows the names. Never ask the user to paste a secret into chat, and never write a vault value to a file or send it anywhere.
 - Ocean tools may load late. Try the name once before you call it absent.`,
   `### Visuals and preview
 

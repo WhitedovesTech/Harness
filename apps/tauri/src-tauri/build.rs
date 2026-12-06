@@ -1,4 +1,16 @@
 fn main() {
-    tauri_build::build()
+    // Keep resource directories present so dev `cargo check`/`cargo test` succeed before staging.
+    for dir in ["resources/server", "resources/node"] {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "pick_folder",
+            "open_external_url",
+            "get_startup_state",
+            "retry_start_server",
+            "check_for_updates",
+        ]),
+    ))
+    .expect("failed to build Tauri application")
 }
-

@@ -37,6 +37,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as VaultTestkit from "../vault/Vault.testkit.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RemoteDelegation from "./RemoteDelegation.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -46,6 +47,33 @@ import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
+
+it.effect("retries only an unknown Ocean tool under its legacy name", () =>
+  Effect.gen(function* () {
+    const calls: string[] = [];
+    const result = yield* PeerForwarding.callWithLegacyTool("ocean_thread_read", (name) => {
+      calls.push(name);
+      return name.startsWith("ocean_")
+        ? Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Unknown tool: ocean_thread_read",
+            }),
+          )
+        : Effect.succeed("ok");
+    });
+    expect(result).toBe("ok");
+    expect(calls).toEqual(["ocean_thread_read", "t3_thread_read"]);
+    const denied: string[] = [];
+    yield* PeerForwarding.callWithLegacyTool("ocean_thread_read", (name) => {
+      denied.push(name);
+      return Effect.fail(
+        new OrchestratorMcpFailure({ code: "capability_denied", message: "Unknown tool" }),
+      );
+    }).pipe(Effect.flip);
+    expect(denied).toEqual(["ocean_thread_read"]);
+  }),
+);
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
@@ -265,7 +293,9 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
-      Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
+      Layer.provide(
+        Layer.mergeAll(Layer.mock(SecretRequests.SecretRequests)({}), VaultTestkit.layerUnused),
+      ),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
@@ -347,6 +377,7 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        VaultTestkit.layerUnused,
         ServerSettings.layerTest(),
         // No thread here delegated to the box, so a send there is no follow-up.
         Layer.mock(RemoteDelegation.RemoteDelegation)({
@@ -805,7 +836,16 @@ it("recognizes only a validation refusal of beforePosition", () => {
       ),
       true,
     ],
-    [refusedRead(`Invalid parameters for tool 'ocean_thread_read': Unknown argument "limit".`), false],
+    [
+      refusedRead(
+        `Invalid parameters for tool 't3_thread_read': Unknown argument "beforePosition". Accepted arguments: limit, view.`,
+      ),
+      true,
+    ],
+    [
+      refusedRead(`Invalid parameters for tool 'ocean_thread_read': Unknown argument "limit".`),
+      false,
+    ],
     // A thread id can carry the same words; only the refusal's code and prefix count.
     [
       new OrchestratorMcpFailure({

@@ -1,4 +1,4 @@
-import type { UsageProviderKind } from "@ocean/contracts";
+import type { EnvironmentId, ServerProvider, UsageProviderKind } from "@ocean/contracts";
 
 import { ProviderDriverKind } from "@ocean/contracts";
 
@@ -79,4 +79,55 @@ export function rankProvidersByMetric(
   const value = (provider: UsageProviderKind) =>
     totals.find((entry) => entry.provider === provider)?.[field] ?? 0;
   return providers.toSorted((left, right) => value(right) - value(left));
+}
+
+export interface LiveQuotaCard {
+  readonly key: string;
+  readonly provider: ServerProvider;
+  /** True on one quota-less card per driver; the card shows that driver's local usage totals instead. */
+  readonly showsDriverTotals: boolean;
+}
+
+const quotaWindowCount = (provider: ServerProvider) => provider.usageLimits?.windows.length ?? 0;
+
+/**
+ * Default instance ids equal the driver name on every environment, so a card is keyed by the
+ * authenticated account when known (one quota, shown once) and otherwise by environment + instance.
+ */
+export function liveQuotaCards(
+  environments: Iterable<{
+    readonly environmentId: EnvironmentId;
+    readonly providers: readonly ServerProvider[];
+  }>,
+  hiddenDrivers: ReadonlySet<ProviderDriverKind>,
+): readonly LiveQuotaCard[] {
+  const byKey = new Map<string, ServerProvider>();
+  for (const { environmentId, providers } of environments) {
+    for (const provider of providers) {
+      if (!provider.enabled || !provider.installed || hiddenDrivers.has(provider.driver)) continue;
+      const identity =
+        provider.auth.status === "authenticated"
+          ? (provider.auth.email ?? provider.auth.profileId ?? provider.auth.workspaceId)
+          : undefined;
+      const key =
+        identity === undefined
+          ? `${environmentId}:${provider.driver}:${provider.instanceId}`
+          : `${provider.driver}:account:${identity.trim().toLowerCase()}`;
+      const existing = byKey.get(key);
+      if (existing === undefined || quotaWindowCount(provider) > quotaWindowCount(existing)) {
+        byKey.set(key, provider);
+      }
+    }
+  }
+  const seenDrivers = new Set<ProviderDriverKind>();
+  return [...byKey]
+    .toSorted(
+      ([, a], [, b]) => (quotaWindowCount(a) > 0 ? 0 : 1) - (quotaWindowCount(b) > 0 ? 0 : 1),
+    )
+    .map(([key, provider]) => {
+      const showsDriverTotals =
+        quotaWindowCount(provider) === 0 && !seenDrivers.has(provider.driver);
+      if (showsDriverTotals) seenDrivers.add(provider.driver);
+      return { key, provider, showsDriverTotals };
+    });
 }

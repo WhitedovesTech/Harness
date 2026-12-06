@@ -461,6 +461,15 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  VaultDeleteInput,
+  VaultEntry,
+  VaultError,
+  VaultListInput,
+  VaultListResult,
+  VaultRenameInput,
+  VaultSetInput,
+} from "./vault.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
@@ -661,6 +670,10 @@ export const WS_METHODS = {
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
+  vaultList: "vault.list",
+  vaultSet: "vault.set",
+  vaultRename: "vault.rename",
+  vaultDelete: "vault.delete",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
@@ -2454,6 +2467,30 @@ const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
+// No result carries a value: a client writes secrets and reads back names only.
+const WsVaultListRpc = Rpc.make(WS_METHODS.vaultList, {
+  payload: VaultListInput,
+  success: VaultListResult,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultSetRpc = Rpc.make(WS_METHODS.vaultSet, {
+  payload: VaultSetInput,
+  success: VaultEntry,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultRenameRpc = Rpc.make(WS_METHODS.vaultRename, {
+  payload: VaultRenameInput,
+  success: VaultEntry,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
+const WsVaultDeleteRpc = Rpc.make(WS_METHODS.vaultDelete, {
+  payload: VaultDeleteInput,
+  error: Schema.Union([VaultError, EnvironmentAuthorizationError]),
+});
+
 const WsAgentFeedbackAnswerRequestRpc = Rpc.make(WS_METHODS.agentFeedbackAnswerRequest, {
   payload: AgentFeedbackAnswerInput,
   error: Schema.Union([AgentFeedbackRequestError, EnvironmentAuthorizationError]),
@@ -2596,6 +2633,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
+  WsVaultListRpc,
+  WsVaultSetRpc,
+  WsVaultRenameRpc,
+  WsVaultDeleteRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,

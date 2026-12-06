@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Ocean",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.ocean.app",
   "build": {
     "frontendDist": "../dist-splash"
@@ -28,12 +28,19 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.ico"
-    ]
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "resources/server": "server",
+      "resources/node": "node"
+    },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5MTM1NjZCNUM1NkRGQzkKUldUSjMxWmNhMVlUQ2FNbVdESTF5VGw4dGhwTU1qRVF5UW9FRXdIam51c2ZpTkdmQ0Y2YU9hWmYK",
+      "endpoints": [
+        "https://github.com/WhitedovesTech/Release_Harness/releases/latest/download/latest.json"
+      ]
+    }
   }
 }
-

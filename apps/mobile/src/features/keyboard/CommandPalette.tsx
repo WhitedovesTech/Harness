@@ -9,6 +9,7 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@ocean/client-runtime/state/thread-search";
+import { scopeProjectRef } from "@ocean/client-runtime/environment";
 import { isShownUnderParent } from "@ocean/client-runtime/state/threads";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@ocean/contracts";
 import {
@@ -55,6 +56,7 @@ import {
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
+import { useCanUseVault } from "../vault/useCanUseVault";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -292,6 +294,11 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
+  const canUseVault = useCanUseVault(
+    activeThread === null
+      ? null
+      : scopeProjectRef(activeThread.environmentId, activeThread.projectId),
+  );
   const contentMatchByKey = new Map(
     search.matches
       .filter((match) => match.source === "user" || match.source === "assistant")
@@ -422,6 +429,19 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
+      if (canUseVault && activeThread !== null) {
+        actions.push({
+          key: "openVault",
+          kind: "action",
+          title: gt("Open vault"),
+          searchTerms: ["vault", "secret", "secrets", "key", "token", "credential", "password"],
+          run: () =>
+            navigation.navigate("Vault", {
+              environmentId: activeThread.environmentId,
+              projectId: activeThread.projectId,
+            }),
+        });
+      }
     }
     const openProjects = projects.filter((project) => project.archivedAt == null);
     const projectItems: CommandPaletteItem[] = [
@@ -500,6 +520,7 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
+    canUseVault,
     navigation,
     projects,
     runCommand,

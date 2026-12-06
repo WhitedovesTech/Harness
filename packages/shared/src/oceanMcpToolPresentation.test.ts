@@ -31,6 +31,24 @@ describe("resolveOceanMcpToolPresentation", () => {
     }
   });
 
+  it("recognizes legacy Pi namespaces and tool names", () => {
+    for (const name of [
+      "mcp__t3-code__html_render",
+      "mcp__t3_code__html_render",
+      "mcp__ocean_code__html_render",
+    ]) {
+      expect(resolveOceanMcpToolPresentation(name)).toEqual(
+        resolveOceanMcpToolPresentation("html_render"),
+      );
+    }
+    expect(resolveOceanMcpToolPresentation("t3_thread_read")).toEqual(
+      resolveOceanMcpToolPresentation("ocean_thread_read"),
+    );
+    expect(resolveOceanMcpToolPresentation("mcp__t3-code__t3_thread_read")).toEqual(
+      resolveOceanMcpToolPresentation("ocean_thread_read"),
+    );
+  });
+
   it("matches OpenCode 2's per-thread server names, whose thread ids hold underscores", () => {
     expect(
       resolveOceanMcpToolPresentation("ocean-thread_opencode2-adapter_delegate_task")?.displayName,

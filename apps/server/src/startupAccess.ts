@@ -263,8 +263,7 @@ const formatHeadlessServeOutput = (accessInfo: HeadlessServeAccessInfo): string 
           "Warning: this address uses plain HTTP. Anyone on the same network can read the",
           "token and control this machine. Use it over a VPN or tailnet you trust.",
         ]),
-    "",
-    renderTerminalQrCode(accessInfo.pairingUrl),
+    ...(process.stdout.isTTY ? ["", renderTerminalQrCode(accessInfo.pairingUrl)] : []),
     "",
   ].join("\n");
 

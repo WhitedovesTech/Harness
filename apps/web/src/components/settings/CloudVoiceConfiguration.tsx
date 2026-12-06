@@ -194,6 +194,10 @@ export function CloudVoiceConfiguration({
   const [error, setError] = useState("");
   const [model, setModel] = useState(currentModel ?? "");
   const saved = AsyncResult.isSuccess(presence) ? presence.value?.[provider] : undefined;
+  const builtIn =
+    provider === "gemini" &&
+    AsyncResult.isSuccess(presence) &&
+    presence.value?.geminiBuiltIn === true;
   const existing = environment.serverConfig?.settings?.cloudSpeechCredentials?.[provider];
   const sources =
     canUseReferences &&
@@ -223,7 +227,7 @@ export function CloudVoiceConfiguration({
     );
   const connected = canUse && prepared !== null;
   // Fixed providers edit the key only when nothing is saved or the device already uses them.
-  const editingKey = canManage && saved !== undefined && (routed || active || !saved);
+  const editingKey = canManage && saved !== undefined && (routed || active || !saved || builtIn);
   const listedModels = AsyncResult.isSuccess(models) ? (models.value?.models ?? null) : null;
   const modelChosen = isModelId(model) && (listedModels?.some((m) => m.id === model) ?? false);
   const keyReady = draft.trim() ? credential !== undefined : Boolean(saved);
@@ -253,7 +257,13 @@ export function CloudVoiceConfiguration({
     setBusy(false);
   };
   const submit = () => {
-    if (!canSubmit || busy) return;
+    if (busy) return;
+    if (builtIn && !active && !draft.trim()) {
+      enable();
+      close();
+      return;
+    }
+    if (!canSubmit) return;
     const grantChanges = !active || modelChanged;
     if (credential !== undefined && (!routed || keyChanged))
       return void saveKey(credential, grantChanges);
@@ -313,16 +323,18 @@ export function CloudVoiceConfiguration({
         </div>
       </div>
       <p className="text-sm text-muted-foreground">
-        {draft.trim() && !credential
-          ? (source?.invalidReferenceMessage ??
-            gt("Enter an API key, not a URL or secret reference."))
-          : active && !routed
-            ? gt("Updating the key keeps dictation enabled.")
-            : routed && saved
-              ? gt("Leave blank to keep the saved key.")
-              : gt("Anyone with dictation access to {environment} can bill this key.", {
-                  environment: environment.label,
-                })}
+        {builtIn && !draft.trim()
+          ? gt("Using Ocean's built-in Gemini key. Enter your own key to replace it.")
+          : draft.trim() && !credential
+            ? (source?.invalidReferenceMessage ??
+              gt("Enter an API key, not a URL or secret reference."))
+            : active && !routed
+              ? gt("Updating the key keeps dictation enabled.")
+              : routed && saved
+                ? gt("Leave blank to keep the saved key.")
+                : gt("Anyone with dictation access to {environment} can bill this key.", {
+                    environment: environment.label,
+                  })}
       </p>
     </>
   );
@@ -347,10 +359,12 @@ export function CloudVoiceConfiguration({
           </DialogTitle>
           <DialogDescription>
             {remove
-              ? gt("Everyone using {name} for dictation on {environment} will lose access.", {
-                  name,
-                  environment: environment.label,
-                })
+              ? provider === "gemini"
+                ? gt("Using Ocean's built-in Gemini key. Enter your own key to replace it.")
+                : gt("Everyone using {name} for dictation on {environment} will lose access.", {
+                    name,
+                    environment: environment.label,
+                  })
               : active && !routed
                 ? gt("Anyone with dictation access to {environment} can use this API key.", {
                     environment: environment.label,
@@ -461,7 +475,7 @@ export function CloudVoiceConfiguration({
           </p>
         )}
         <DialogFooter>
-          {connected && canManage && saved && (active || routed) && !remove && (
+          {connected && canManage && saved && !builtIn && (active || routed) && !remove && (
             <div className="sm:mr-auto">
               <Button
                 type="button"
@@ -495,8 +509,17 @@ export function CloudVoiceConfiguration({
                 </Button>
               ) : null
             ) : editingKey ? (
-              <Button type="submit" form={formId} size="sm" disabled={busy || !credential}>
-                {active ? gt("Save key") : gt("Save and enable")}
+              <Button
+                type="submit"
+                form={formId}
+                size="sm"
+                disabled={busy || (!credential && !(builtIn && !active && !draft.trim()))}
+              >
+                {builtIn && !active && !draft.trim()
+                  ? gt("Use {name}", { name })
+                  : active
+                    ? gt("Save key")
+                    : gt("Save and enable")}
               </Button>
             ) : saved && !active ? (
               <Button

@@ -6,6 +6,8 @@ import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+import * as Vault from "../../../vault/Vault.ts";
+import * as VaultRunner from "../../../vault/VaultRunner.ts";
 import { readCaller } from "../../threadAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -142,6 +144,34 @@ const handlers = {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.requestSecret(scope, input);
+    }),
+  ),
+  vault_list: McpToolAccess.usesVault({ commands: false }, (_input, { projectId }) =>
+    Effect.gen(function* () {
+      const vault = yield* Vault.Vault;
+      const entries = yield* vault
+        .list({ projectId })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+          ),
+        );
+      return { names: entries.map((entry) => entry.name) };
+    }),
+  ),
+  vault_run: McpToolAccess.usesVault({ commands: true }, (input, { threadId }) =>
+    Effect.gen(function* () {
+      const runner = yield* VaultRunner.VaultRunner;
+      return yield* runner.run({ ...input, threadId }).pipe(
+        Effect.mapError(
+          (error) =>
+            new OrchestratorMcpFailure({
+              code: error.reason === "run_failed" ? "orchestration_error" : "invalid_request",
+              message: error.message,
+            }),
+        ),
+      );
     }),
   ),
   create_threads: McpToolAccess.actsAsCaller((input) =>

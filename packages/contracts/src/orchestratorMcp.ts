@@ -33,6 +33,7 @@ import {
   ThreadPullRequestLinkSource,
 } from "./threadPullRequest.ts";
 import { secretRequestPageUrl } from "./secretRequest.ts";
+import { VaultSecretName } from "./vault.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
 import {
@@ -900,6 +901,49 @@ export const OrchestratorMcpRequestSecretResult = Schema.Union([
   }),
 ]);
 export type OrchestratorMcpRequestSecretResult = typeof OrchestratorMcpRequestSecretResult.Type;
+
+export const OrchestratorMcpVaultListResult = Schema.Struct({
+  names: Schema.Array(VaultSecretName).annotate({
+    description: "This project's vault secret names. Values are never shown.",
+  }),
+});
+export type OrchestratorMcpVaultListResult = typeof OrchestratorMcpVaultListResult.Type;
+
+const VaultRunEnvName = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/));
+
+export const OrchestratorMcpVaultRunInput = Schema.Struct({
+  command: TrimmedNonEmptyString.check(Schema.isMaxLength(20_000)).annotate({
+    description: "Shell command: cmd.exe on Windows, sh elsewhere.",
+  }),
+  env: Schema.Record(VaultRunEnvName, VaultSecretName)
+    .check(
+      Schema.makeFilter((env) =>
+        Object.keys(env).length >= 1 && Object.keys(env).length <= 20
+          ? true
+          : "Pass 1 to 20 entries.",
+      ),
+    )
+    .annotate({
+      description:
+        'Environment variable → vault name, e.g. {"KAGGLE_KEY":"kaggle"}. The command reads the variable; Ocean redacts the value from the output.',
+    }),
+  cwd: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "Inside this thread's workspace. Default: its root.",
+  }),
+  timeoutMs: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 600_000 })),
+  ).annotate({ description: "Default 120000." }),
+});
+export type OrchestratorMcpVaultRunInput = typeof OrchestratorMcpVaultRunInput.Type;
+
+export const OrchestratorMcpVaultRunResult = Schema.Struct({
+  exitCode: Schema.NullOr(Schema.Int).annotate({ description: "Null when it timed out." }),
+  stdout: Schema.String,
+  stderr: Schema.String,
+  timedOut: Schema.Boolean,
+  truncated: Schema.Boolean.annotate({ description: "Output was cut; only its start is shown." }),
+});
+export type OrchestratorMcpVaultRunResult = typeof OrchestratorMcpVaultRunResult.Type;
 
 export const OrchestratorMcpEnvironmentLinkInput = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId).annotate({

@@ -36,6 +36,19 @@ describe("summarizeT3ToolCalls", () => {
     ).toBe("Sent 2 messages to 1 thread");
   });
 
+  it("labels vault calls by name and count, never by secret value", () => {
+    const run = completed({
+      toolName: "vault_run",
+      args: { command: "kaggle datasets list", env: { KAGGLE_KEY: "kaggle" } },
+    });
+    expect(summarizeT3ToolCalls("vault-run", [run, run]).label).toBe(
+      "Ran 2 commands with vault secrets",
+    );
+    expect(
+      summarizeT3ToolCalls("vault-list", [completed({ toolName: "vault_list", args: {} })]).label,
+    ).toBe("Listed vault secret names 1 time");
+  });
+
   it("counts the pull requests batch link and unlink calls changed", () => {
     const urls = ["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/1", "not-a-pr"];
     const links = completed({ urls }, { linkedCount: 1 });

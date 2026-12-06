@@ -91,6 +91,19 @@ export function isSubscriptionProvider(
   return true;
 }
 
+type AccountIdentity = Pick<ServerProvider, "driver" | "instanceId" | "auth">;
+
+/**
+ * Subscription limits belong to the account behind an instance, so two instances (or two chats)
+ * on the same login share one budget. Without a known identity the instance id stands in.
+ */
+function providerAccountKey(provider: AccountIdentity): string {
+  const identity = provider.auth.email ?? provider.auth.profileId ?? provider.auth.workspaceId;
+  return identity === undefined
+    ? `instance:${provider.instanceId}`
+    : `${provider.driver}:${identity.trim().toLowerCase()}`;
+}
+
 export interface DelegationLineage {
   readonly depth: number;
   readonly rootThreadId: ThreadId;
@@ -116,59 +129,55 @@ function safeRead<A, E>(thunk: () => Effect.Effect<A, E>, fallback: A): Effect.E
   return Effect.suspend(thunk).pipe(Effect.catchCause(() => Effect.succeed(fallback)));
 }
 
-const inspectDelegationLineage = Effect.fn("DelegationGuard.inspectDelegationLineage")(
-  function* <E1, E2, E3>(
-    reader: DelegationThreadReader<E1, E2, E3>,
-    startThreadId: ThreadId,
-  ) {
-    const ancestorThreadIds: Array<ThreadId> = [];
-    const ancestorProviderInstanceIds: Array<ProviderInstanceId> = [];
-    const visited = new Set<ThreadId>([startThreadId]);
-    let currentThreadId: ThreadId = startThreadId;
-    let depth = 0;
+const inspectDelegationLineage = Effect.fn("DelegationGuard.inspectDelegationLineage")(function* <
+  E1,
+  E2,
+  E3,
+>(reader: DelegationThreadReader<E1, E2, E3>, startThreadId: ThreadId) {
+  const ancestorThreadIds: Array<ThreadId> = [];
+  const ancestorProviderInstanceIds: Array<ProviderInstanceId> = [];
+  const visited = new Set<ThreadId>([startThreadId]);
+  let currentThreadId: ThreadId = startThreadId;
+  let depth = 0;
 
-    for (let hop = 0; hop < MAX_LINEAGE_HOPS; hop++) {
-      const shell = yield* safeRead(() => reader.getThreadShell(currentThreadId), null);
-      if (shell === null) break;
-      if (hop === 0) {
-        ancestorProviderInstanceIds.push(shell.modelSelection.instanceId);
-      }
-      if (
-        shell.lineage.parentThreadId === null ||
-        shell.lineage.relationshipToParent !== "subagent"
-      ) {
-        break;
-      }
-      const parentId = shell.lineage.parentThreadId;
-      if (visited.has(parentId)) break;
-      visited.add(parentId);
-      depth += 1;
-      ancestorThreadIds.push(parentId);
-      const parentShell = yield* safeRead(() => reader.getThreadShell(parentId), null);
-      if (parentShell !== null) {
-        ancestorProviderInstanceIds.push(parentShell.modelSelection.instanceId);
-      }
-      currentThreadId = parentId;
+  for (let hop = 0; hop < MAX_LINEAGE_HOPS; hop++) {
+    const shell = yield* safeRead(() => reader.getThreadShell(currentThreadId), null);
+    if (shell === null) break;
+    if (hop === 0) {
+      ancestorProviderInstanceIds.push(shell.modelSelection.instanceId);
     }
+    if (
+      shell.lineage.parentThreadId === null ||
+      shell.lineage.relationshipToParent !== "subagent"
+    ) {
+      break;
+    }
+    const parentId = shell.lineage.parentThreadId;
+    if (visited.has(parentId)) break;
+    visited.add(parentId);
+    depth += 1;
+    ancestorThreadIds.push(parentId);
+    const parentShell = yield* safeRead(() => reader.getThreadShell(parentId), null);
+    if (parentShell !== null) {
+      ancestorProviderInstanceIds.push(parentShell.modelSelection.instanceId);
+    }
+    currentThreadId = parentId;
+  }
 
-    return {
-      depth,
-      rootThreadId: currentThreadId,
-      ancestorThreadIds,
-      ancestorProviderInstanceIds,
-    } satisfies DelegationLineage;
-  },
-);
+  return {
+    depth,
+    rootThreadId: currentThreadId,
+    ancestorThreadIds,
+    ancestorProviderInstanceIds,
+  } satisfies DelegationLineage;
+});
 
 const isActiveSubagent = (subagent: OrchestrationV2Subagent): boolean =>
   subagent.origin === "app_owned" &&
   (subagent.status === "running" || subagent.status === "pending");
 
 const collectActiveTreeSubagents = Effect.fn("DelegationGuard.collectActiveTreeSubagents")(
-  function* <E1, E2, E3>(
-    reader: DelegationThreadReader<E1, E2, E3>,
-    rootThreadId: ThreadId,
-  ) {
+  function* <E1, E2, E3>(reader: DelegationThreadReader<E1, E2, E3>, rootThreadId: ThreadId) {
     const visited = new Set<ThreadId>();
     const queue: Array<ThreadId> = [rootThreadId];
     const active: Array<OrchestrationV2Subagent> = [];
@@ -178,8 +187,7 @@ const collectActiveTreeSubagents = Effect.fn("DelegationGuard.collectActiveTreeS
       if (visited.has(threadId)) continue;
       visited.add(threadId);
       const { subagents } = yield* safeRead(
-        () =>
-          reader.getThreadRecords(threadId, ["subagents"], { omitSettledSubagents: true }),
+        () => reader.getThreadRecords(threadId, ["subagents"], { omitSettledSubagents: true }),
         { subagents: [] },
       );
       for (const subagent of subagents) {
@@ -197,11 +205,21 @@ const collectActiveTreeSubagents = Effect.fn("DelegationGuard.collectActiveTreeS
   },
 );
 
+interface DelegationReservation {
+  readonly rootThreadId: ThreadId;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly accountKey: string;
+}
+
 export class DelegationGuard {
   private readonly providerSemaphores = new Map<string, Semaphore.Semaphore>();
   private readonly globalSemaphore = Semaphore.makeUnsafe(1);
   private readonly recentTimestampsByProvider = new Map<string, Array<number>>();
   private lastGlobalDispatchAt = 0;
+  /** Slots granted to delegations that have not yet committed a child the projections can count. */
+  private readonly reservations = new Set<DelegationReservation>();
+  /** Roots that delegated since startup and may still have active children, for cross-root caps. */
+  private readonly knownRoots = new Set<ThreadId>();
 
   private semaphoreFor(key: string): Semaphore.Semaphore {
     let sem = this.providerSemaphores.get(key);
@@ -212,7 +230,12 @@ export class DelegationGuard {
     return sem;
   }
 
-  /** Enforces depth, circular-loop, concurrency, rate-limit, and stagger guardrails on `delegate_task`. */
+  /**
+   * Enforces depth, circular-loop, concurrency, rate-limit, and stagger guardrails on
+   * `delegate_task`. The check and the slot reservation share one lock, so concurrent calls cannot
+   * both take the last slot. The caller must `release` the returned reservation once the child is
+   * committed (it is then counted from the projections) or the delegation fails.
+   */
   readonly checkAndPaceDelegation = Effect.fn("DelegationGuard.checkAndPaceDelegation")(function* <
     E1,
     E2,
@@ -223,6 +246,8 @@ export class DelegationGuard {
       readonly reader: DelegationThreadReader<E1, E2, E3>;
       readonly parentThreadId: ThreadId;
       readonly targetProvider: ServerProvider;
+      /** Every provider instance, to resolve the account behind other trees' children. */
+      readonly providers?: ReadonlyArray<ServerProvider> | undefined;
       readonly config?: DelegationGuardConfig | undefined;
     },
   ) {
@@ -249,33 +274,83 @@ export class DelegationGuard {
       });
     }
 
-    const activeInTree = yield* collectActiveTreeSubagents(input.reader, lineage.rootThreadId);
-    if (activeInTree.length >= config.maxActiveSubagents) {
-      return yield* new OrchestratorMcpFailure({
-        code: "rate_limited",
-        message: `Active subagent limit reached (${activeInTree.length}/${config.maxActiveSubagents} running in this thread tree). Wait for a running subagent to finish before spawning another.`,
-      });
-    }
-
     const providerKey = input.targetProvider.instanceId;
-    const activeForProvider = activeInTree.filter(
-      (subagent) => subagent.providerInstanceId === providerKey,
-    ).length;
+    const targetAccountKey = providerAccountKey(input.targetProvider);
+    const accountKeyByInstance = new Map<string, string>(
+      (input.providers ?? []).map((provider) => [
+        provider.instanceId,
+        providerAccountKey(provider),
+      ]),
+    );
+    const accountKeyOf = (instanceId: ProviderInstanceId) =>
+      accountKeyByInstance.get(instanceId) ?? `instance:${instanceId}`;
     const providerConcurrencyCap = subscriptionTarget
       ? config.maxSubscriptionConcurrency
       : config.maxApiConcurrency;
-    if (activeForProvider >= providerConcurrencyCap) {
-      return yield* new OrchestratorMcpFailure({
-        code: "rate_limited",
-        message: `Concurrent subagent limit reached for "${providerKey}" (${activeForProvider}/${providerConcurrencyCap}). Wait for an active "${providerKey}" task to finish or route to another provider.`,
-      });
-    }
-
     const providerSem = this.semaphoreFor(providerKey);
     const self = this;
+    const reservation: DelegationReservation = {
+      rootThreadId: lineage.rootThreadId,
+      providerInstanceId: input.targetProvider.instanceId,
+      accountKey: targetAccountKey,
+    };
+
     yield* self.globalSemaphore.withPermits(1)(
       providerSem.withPermits(1)(
         Effect.gen(function* () {
+          const activeInTree = yield* collectActiveTreeSubagents(
+            input.reader,
+            lineage.rootThreadId,
+          );
+          const reservedInTree = [...self.reservations].filter(
+            (held) => held.rootThreadId === lineage.rootThreadId,
+          );
+          const treeCount = activeInTree.length + reservedInTree.length;
+          if (treeCount >= config.maxActiveSubagents) {
+            return yield* new OrchestratorMcpFailure({
+              code: "rate_limited",
+              message: `Active subagent limit reached (${treeCount}/${config.maxActiveSubagents} running in this thread tree). Wait for a running subagent to finish before spawning another.`,
+            });
+          }
+
+          const activeForProvider =
+            activeInTree.filter((subagent) => subagent.providerInstanceId === providerKey).length +
+            reservedInTree.filter((held) => held.providerInstanceId === providerKey).length;
+          if (activeForProvider >= providerConcurrencyCap) {
+            return yield* new OrchestratorMcpFailure({
+              code: "rate_limited",
+              message: `Concurrent subagent limit reached for "${providerKey}" (${activeForProvider}/${providerConcurrencyCap}). Wait for an active "${providerKey}" task to finish or route to another provider.`,
+            });
+          }
+
+          // Other chats on the same account draw from the same subscription.
+          let accountCount =
+            activeInTree.filter(
+              (subagent) => accountKeyOf(subagent.providerInstanceId) === targetAccountKey,
+            ).length + reservedInTree.filter((held) => held.accountKey === targetAccountKey).length;
+          for (const otherRoot of Array.from(self.knownRoots)) {
+            if (otherRoot === lineage.rootThreadId) continue;
+            const activeElsewhere = yield* collectActiveTreeSubagents(input.reader, otherRoot);
+            const reservedElsewhere = [...self.reservations].filter(
+              (held) => held.rootThreadId === otherRoot,
+            );
+            if (activeElsewhere.length === 0 && reservedElsewhere.length === 0) {
+              self.knownRoots.delete(otherRoot);
+              continue;
+            }
+            accountCount +=
+              activeElsewhere.filter(
+                (subagent) => accountKeyOf(subagent.providerInstanceId) === targetAccountKey,
+              ).length +
+              reservedElsewhere.filter((held) => held.accountKey === targetAccountKey).length;
+          }
+          if (accountCount >= providerConcurrencyCap) {
+            return yield* new OrchestratorMcpFailure({
+              code: "rate_limited",
+              message: `Concurrent subagent limit reached for this provider account across all chats (${accountCount}/${providerConcurrencyCap}, via "${providerKey}"). Wait for an active task on this account to finish or route to another provider.`,
+            });
+          }
+
           const now = yield* Clock.currentTimeMillis;
           const windowCap = subscriptionTarget
             ? config.subscriptionDelegationsPer10m
@@ -308,11 +383,19 @@ export class DelegationGuard {
           self.lastGlobalDispatchAt = dispatchedAt;
           history.push(dispatchedAt);
           self.recentTimestampsByProvider.set(providerKey, history);
+          // Last step, still under the lock: later callers count this slot.
+          self.reservations.add(reservation);
+          self.knownRoots.add(lineage.rootThreadId);
         }),
       ),
     );
 
-    return lineage;
+    return {
+      ...lineage,
+      release: Effect.sync(() => {
+        self.reservations.delete(reservation);
+      }),
+    };
   });
 
   /**

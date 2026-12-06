@@ -99,9 +99,7 @@ export const traceFileConfig = Config.String("OCEAN_TRACE_FILE").pipe(
   Config.option,
   Config.map(Option.getOrUndefined),
 );
-export const traceMaxFilesConfig = Config.Int("OCEAN_TRACE_MAX_FILES").pipe(
-  Config.withDefault(10),
-);
+export const traceMaxFilesConfig = Config.Int("OCEAN_TRACE_MAX_FILES").pipe(Config.withDefault(10));
 
 const EnvServerConfig = Config.all({
   logLevel: Config.LogLevel("OCEAN_LOG_LEVEL").pipe(Config.withDefault("Info")),
@@ -140,6 +138,10 @@ const EnvServerConfig = Config.all({
   port: Config.Port("OCEAN_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("OCEAN_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
   t3Home: Config.String("OCEAN_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  shellEnvironmentPrepared: Config.String("OCEAN_SHELL_ENV_PREPARED").pipe(
+    Config.withDefault(""),
+    Config.map((value) => (value === "1" ? true : undefined)),
+  ),
   devUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option, Config.map(Option.getOrUndefined)),
   devAllowedOrigins: Config.String("OCEAN_DEV_ALLOWED_ORIGINS").pipe(
     Config.withDefault(""),
@@ -377,7 +379,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const desktopBootstrapToken = bootstrap?.desktopBootstrapToken;
   const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
   const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
-  const shellEnvironmentPrepared = bootstrap?.shellEnvironmentPrepared;
+  const shellEnvironmentPrepared =
+    bootstrap?.shellEnvironmentPrepared ?? env.shellEnvironmentPrepared;
   const desktopTelemetryFd = bootstrap?.desktopTelemetryFd;
   const desktopTelemetryControlFd = bootstrap?.desktopTelemetryControlFd;
   const desktopAppUpdate = bootstrap?.desktopAppUpdate;

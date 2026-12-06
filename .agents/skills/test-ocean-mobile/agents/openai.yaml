@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test T3 Mobile"
+  short_description: "Test iOS and Android in Ocean's Device panel"
+  default_prompt: "Use $test-ocean-mobile to verify the affected native mobile flow through Ocean's Device panel and AgentDevice."

@@ -138,6 +138,14 @@ const ProbeToolkit = Toolkit.make(
   }),
   Tool.make("writes_environment", probe),
   Tool.make("writes_owner_work", probe),
+  Tool.make("uses_vault", probe).annotate(
+    McpSchema.EnabledWhen,
+    McpInvocationContext.hiddenFromOutsideClients,
+  ),
+  Tool.make("runs_in_vault", probe).annotate(
+    McpSchema.EnabledWhen,
+    McpInvocationContext.hiddenFromOutsideClients,
+  ),
 );
 const ran = Effect.succeed({ ran: "ran" });
 const probeHandlers: McpToolAccess.Handlers<typeof ProbeToolkit.tools> = {
@@ -157,6 +165,8 @@ const probeHandlers: McpToolAccess.Handlers<typeof ProbeToolkit.tools> = {
   ),
   writes_environment: McpToolAccess.writesEnvironment(() => ran),
   writes_owner_work: McpToolAccess.writesOwnerWork("drive owner work", () => ran),
+  uses_vault: McpToolAccess.usesVault({ commands: false }, () => ran),
+  runs_in_vault: McpToolAccess.usesVault({ commands: true }, () => ran),
 };
 const layerProbeHandlers = McpToolAccess.toLayer(ProbeToolkit, probeHandlers);
 
@@ -197,6 +207,8 @@ export const refusedAtCompileTime = () => {
       starts_threads: unchecked,
       writes_environment: unchecked,
       writes_owner_work: unchecked,
+      uses_vault: unchecked,
+      runs_in_vault: unchecked,
     }),
   );
 };
@@ -345,6 +357,14 @@ it.effect.each([
   ["writes_owner_work", fullAccessLinkedClient, {}, "ran"],
   ["writes_owner_work", atCeilingClient, {}, "ran"],
   ["writes_environment", atCeilingClient, {}, "capability_denied"],
+
+  ["uses_vault", supervised, {}, "ran"],
+  ["uses_vault", plan, {}, "ran"],
+  ["uses_vault", ended, {}, "parent_not_active"],
+  ["runs_in_vault", fullAccess, {}, "ran"],
+  ["runs_in_vault", supervised, {}, "capability_denied"],
+  ["runs_in_vault", plan, {}, "capability_denied"],
+  ["runs_in_vault", ended, {}, "parent_not_active"],
 ] as const)("%s from %o with %o: %s", ([tool, scope, args, expected]) =>
   call(tool, scope, args).pipe(
     Effect.map((outcome) => expect(outcome).toBe(expected)),
@@ -356,6 +376,24 @@ it.effect.each([
       ),
     ),
   ),
+);
+
+it.effect.each(["uses_vault", "runs_in_vault"] as const)(
+  "%s is not offered to outside clients, linked or not",
+  (tool) =>
+    Effect.forEach([fullAccessClient, fullAccessLinkedClient], (scope) =>
+      Effect.flip(call(tool, scope)).pipe(
+        Effect.map((error) => expect(String(error)).toContain("not found")),
+      ),
+    ).pipe(
+      Effect.provide(
+        probeServer(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+          }),
+        ),
+      ),
+    ),
 );
 
 it("refuses a declaration or handlers layer that only wears another's fields", () => {

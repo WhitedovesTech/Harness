@@ -1,3 +1,4 @@
+import * as NodeEvents from "node:events";
 import { expect, it } from "@effect/vitest";
 import { describe, vi } from "vite-plus/test";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -1028,4 +1029,76 @@ describe("downloadContentDisposition", () => {
       `attachment; filename="bad_name.pdf"; filename*=UTF-8''bad%EF%BF%BDname.pdf`,
     );
   });
+});
+
+describe("spawnExternalUrl", () => {
+  type SpawnExternal = NonNullable<Parameters<typeof ServerHttp.spawnExternalUrl>[2]>;
+  type SpawnedChild = ReturnType<SpawnExternal>;
+
+  it.effect("resolves on spawn and unrefs the child process", () => {
+    const lateError = new Error("late failure");
+    return Effect.gen(function* () {
+      const child = new NodeEvents.EventEmitter() as NodeEvents.EventEmitter & {
+        unref: ReturnType<typeof vi.fn>;
+      };
+      child.unref = vi.fn();
+      const spawn = vi.fn(() => {
+        queueMicrotask(() => child.emit("spawn"));
+        return child as unknown as SpawnedChild;
+      });
+
+      yield* ServerHttp.spawnExternalUrl(
+        "linux",
+        "https://example.com/auth",
+        spawn as unknown as SpawnExternal,
+      );
+
+      expect(spawn).toHaveBeenCalledWith("xdg-open", ["https://example.com/auth"], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      expect(child.unref).toHaveBeenCalledTimes(1);
+      // Late error events after spawn should remain handled without crashing.
+      expect(() => child.emit("error", lateError)).not.toThrow();
+    });
+  });
+
+  it.effect("fails cleanly when the opener emits an async error", () =>
+    Effect.gen(function* () {
+      const child = new NodeEvents.EventEmitter() as NodeEvents.EventEmitter & {
+        unref: ReturnType<typeof vi.fn>;
+      };
+      child.unref = vi.fn();
+      const spawn = vi.fn(() => {
+        queueMicrotask(() => child.emit("error", new Error("spawn xdg-open ENOENT")));
+        return child as unknown as SpawnedChild;
+      });
+
+      const exit = yield* ServerHttp.spawnExternalUrl(
+        "linux",
+        "https://example.com/auth",
+        spawn as unknown as SpawnExternal,
+      ).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(child.unref).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("fails cleanly when spawn throws synchronously", () =>
+    Effect.gen(function* () {
+      const spawn = vi.fn(() => {
+        throw new Error("spawn failed");
+      });
+
+      const exit = yield* ServerHttp.spawnExternalUrl(
+        "darwin",
+        "https://example.com/auth",
+        spawn as unknown as SpawnExternal,
+      ).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+    }),
+  );
 });

@@ -314,21 +314,23 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                 separated={index > 0}
                 disabled={key === undefined || (!key && !canManage) || saving}
                 description={
-                  key === undefined
-                    ? gt("Update the environment to use this provider")
-                    : isActive && routed
-                      ? canManage
-                        ? gt("{model} · Tap to change model or key", { model: activeModel })
-                        : gt("{model} · Tap to change model", { model: activeModel })
-                      : isActive && key && canManage
-                        ? gt("Tap to manage key")
-                        : key
-                          ? routed
-                            ? gt("API key saved · choose a model to use it")
-                            : gt("API key saved")
-                          : canManage
-                            ? gt("Add an API key to use this provider")
-                            : gt("Ask an environment administrator to add an API key")
+                  provider === "gemini" && saved.geminiBuiltIn
+                    ? gt("Using Ocean's built-in Gemini key")
+                    : key === undefined
+                      ? gt("Update the environment to use this provider")
+                      : isActive && routed
+                        ? canManage
+                          ? gt("{model} · Tap to change model or key", { model: activeModel })
+                          : gt("{model} · Tap to change model", { model: activeModel })
+                        : isActive && key && canManage
+                          ? gt("Tap to manage key")
+                          : key
+                            ? routed
+                              ? gt("API key saved · choose a model to use it")
+                              : gt("API key saved")
+                            : canManage
+                              ? gt("Add an API key to use this provider")
+                              : gt("Ask an environment administrator to add an API key")
                 }
                 onPress={() => {
                   if (routed) return edit(provider, !isActive);
@@ -388,24 +390,26 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
       else if (credential) void changeKey(provider, credential);
     };
     const keyFooter =
-      draft && !credential
-        ? (source?.invalidReferenceMessage ?? gt("Enter a valid API key."))
-        : routed
-          ? key && !credential
-            ? gt(
-                "Uses the API key saved on this environment. The model choice applies only to this device.",
-              )
-            : gt("Anyone with dictation access to {environment} can bill this key.", {
-                environment: environment.label,
-              })
-          : editing.enable
-            ? gt("Anyone with dictation access to {environment} can bill this key.", {
-                environment: environment.label,
-              })
-            : gt(
-                "Updates the {company} key on {environment}. Your dictation destination stays the same.",
-                { company, environment: environment.label },
-              );
+      provider === "gemini" && saved.geminiBuiltIn && !draft
+        ? gt("Using Ocean's built-in Gemini key. Enter your own key to replace it.")
+        : draft && !credential
+          ? (source?.invalidReferenceMessage ?? gt("Enter a valid API key."))
+          : routed
+            ? key && !credential
+              ? gt(
+                  "Uses the API key saved on this environment. The model choice applies only to this device.",
+                )
+              : gt("Anyone with dictation access to {environment} can bill this key.", {
+                  environment: environment.label,
+                })
+            : editing.enable
+              ? gt("Anyone with dictation access to {environment} can bill this key.", {
+                  environment: environment.label,
+                })
+              : gt(
+                  "Updates the {company} key on {environment}. Your dictation destination stays the same.",
+                  { company, environment: environment.label },
+                );
     return (
       <>
         <Text className="px-2 text-sm text-foreground-muted">{disclosure}</Text>
@@ -515,7 +519,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                 onPress={submit}
               />
             )}
-            {key && canManage ? (
+            {key && canManage && !(provider === "gemini" && saved.geminiBuiltIn) ? (
               <Separated>
                 <ListActionRow
                   tone="danger"
@@ -527,7 +531,12 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                         provider: label,
                         environment: environment.label,
                       }),
-                      message: gt("Everyone using it for dictation will lose access."),
+                      message:
+                        provider === "gemini"
+                          ? gt(
+                              "Using Ocean's built-in Gemini key. Enter your own key to replace it.",
+                            )
+                          : gt("Everyone using it for dictation will lose access."),
                       confirmText: gt("Remove key"),
                       destructive: true,
                       onConfirm: () => void changeKey(provider, null),

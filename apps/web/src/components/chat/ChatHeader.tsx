@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@ocean/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, LockKeyholeIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -44,6 +44,9 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { canUseVaultAtom } from "./vaultAvailability";
+import { openVaultDialog } from "./vaultDialogState";
+import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -97,6 +100,7 @@ export const ChatHeader = memo(function ChatHeader({
     AuthOrchestrationOperateScope,
   );
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(activeThreadEnvironmentId));
+  const canUseVault = useAtomValue(canUseVaultAtom(activeThreadEnvironmentId));
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -410,6 +414,27 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {canUseVault && activeProject !== null && !activeProject.isScratch ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={gt("Vault")}
+              onClick={() =>
+                openVaultDialog({
+                  environmentId: activeThreadEnvironmentId,
+                  projectId: activeProject.id,
+                  projectTitle: activeProject.title,
+                })
+              }
+            />
+          }
+          label={gt("Vault")}
+        >
+          <LockKeyholeIcon aria-hidden />
+        </SharedTooltipTrigger>
+      ) : null}
     </div>
   );
 });

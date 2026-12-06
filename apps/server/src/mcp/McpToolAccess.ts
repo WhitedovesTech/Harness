@@ -3,6 +3,7 @@ import {
   type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  type ProjectId,
   type ProviderInteractionMode,
   type RuntimeMode,
   type ThreadId,
@@ -163,6 +164,42 @@ export const actsAsCaller = <P, A, E, R>(handle: (params: P) => Effect.Effect<A,
         Effect.andThen(writingCaller),
         Effect.flatMap(() => handle(params)),
       ),
+    undefined,
+  );
+
+const vaultCommandsNeedFullAccess =
+  "vault_run puts the user's credentials into a command that no approval prompt shows them, so it needs a thread in Full access. Ask the user to switch this thread to Full access.";
+
+/**
+ * Acts as the calling thread with its project's vault, which holds the user's own credentials:
+ * never for linked work. `commands` is for a tool that runs a command with them, which needs
+ * a full-access thread because nothing asks the user to approve that command first.
+ */
+export const usesVault = <P, A, E, R>(
+  options: { readonly commands: boolean },
+  handle: (
+    params: P,
+    thread: { readonly threadId: ThreadId; readonly projectId: ProjectId },
+  ) => Effect.Effect<A, E, R>,
+) =>
+  declare(
+    (params: P) =>
+      Effect.gen(function* () {
+        const { thread } = yield* requireThreadCaller;
+        const caller = yield* writingCaller;
+        yield* assertNotLinked(caller, "use this environment's vault");
+        if (options.commands) yield* assertFullAccess(caller, vaultCommandsNeedFullAccess);
+        if (caller.caller === undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "thread_not_found",
+            message: "The calling thread was not found.",
+          });
+        }
+        return yield* handle(params, {
+          threadId: thread.threadId,
+          projectId: caller.caller.projectId,
+        });
+      }),
     undefined,
   );
 

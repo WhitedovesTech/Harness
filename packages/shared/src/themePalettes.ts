@@ -1,6 +1,6 @@
 export const BUILT_IN_THEME_IDS = ["ocean-default", "grove", "ocean", "ember", "iris"] as const;
 
-export const MOBILE_DEFAULT_THEME_ID = "ocean";
+export const MOBILE_DEFAULT_THEME_ID = "ocean-standard";
 
 export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
 
@@ -235,9 +235,9 @@ export const T3_CODE_DARK_THEME_COLORS: ThemeColors = {
   terminalScrollbarHover: "#363636",
 };
 
-export const T3_CHAT_THEME: ThemeDefinition = {
+export const ROSE_GARDEN_THEME: ThemeDefinition = {
   id: "ocean-default",
-  label: "T3 Chat",
+  label: "Rose Garden",
   appearance: "light",
   colors: {
     canvas: "oklch(0.982446 0.010114 325.653)",
@@ -911,7 +911,7 @@ export const IRIS_THEME: ThemeDefinition = {
 };
 
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
-  T3_CHAT_THEME,
+  ROSE_GARDEN_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,

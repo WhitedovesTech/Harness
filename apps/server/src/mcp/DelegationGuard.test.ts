@@ -302,18 +302,15 @@ describe("DelegationGuard", () => {
         globalStaggerMs: 0,
         subscriptionCooldownMs: 0,
       });
-      yield* guard.checkAndPaceDelegation({
-        reader: readerIdle,
-        parentThreadId: ThreadId.make("t-root"),
-        targetProvider: agySub,
-        config: cfg,
-      });
-      yield* guard.checkAndPaceDelegation({
-        reader: readerIdle,
-        parentThreadId: ThreadId.make("t-root"),
-        targetProvider: agySub,
-        config: cfg,
-      });
+      for (let i = 0; i < 2; i++) {
+        const admitted = yield* guard.checkAndPaceDelegation({
+          reader: readerIdle,
+          parentThreadId: ThreadId.make("t-root"),
+          targetProvider: agySub,
+          config: cfg,
+        });
+        yield* admitted.release;
+      }
       const rateBlocked = yield* guard
         .checkAndPaceDelegation({
           reader: readerIdle,
@@ -324,6 +321,117 @@ describe("DelegationGuard", () => {
         .pipe(Effect.flip);
       assert.equal(rateBlocked.code, "rate_limited");
       assert.include(rateBlocked.message, "Normal-usage rate limit");
+    }),
+  );
+  it.effect("admits exactly one of two concurrent delegations at cap-1", () =>
+    Effect.gen(function* () {
+      const guard = new DelegationGuard();
+      const target = makeProvider({
+        instanceId: ProviderInstanceId.make("opencode"),
+        driver: ProviderDriverKind.make("opencode"),
+      });
+      const reader = makeReader({
+        shells: { "t-root": makeShell({ id: "t-root", instanceId: "claudeAgent" }) },
+        subagentsByThread: {
+          "t-root": [
+            makeSubagent({ id: "n-1", threadId: "t-root", childThreadId: "c-1", instanceId: "a" }),
+            makeSubagent({ id: "n-2", threadId: "t-root", childThreadId: "c-2", instanceId: "b" }),
+          ],
+        },
+      });
+      const attempt = guard
+        .checkAndPaceDelegation({
+          reader,
+          parentThreadId: ThreadId.make("t-root"),
+          targetProvider: target,
+          config: resolveDelegationGuardConfig({
+            maxActiveSubagents: 3,
+            globalStaggerMs: 0,
+            subscriptionCooldownMs: 0,
+          }),
+        })
+        .pipe(Effect.result);
+
+      const results = yield* Effect.all([attempt, attempt], { concurrency: "unbounded" });
+      const admitted = results.filter((result) => result._tag === "Success");
+      const refused = results.filter((result) => result._tag === "Failure");
+      assert.equal(admitted.length, 1);
+      assert.equal(refused.length, 1);
+
+      // Releasing the reservation frees the slot for the next caller.
+      yield* admitted[0]!.success.release;
+      const retry = yield* attempt;
+      assert.equal(retry._tag, "Success");
+    }),
+  );
+
+  it.effect("caps one subscription account across independent root threads", () =>
+    Effect.gen(function* () {
+      const guard = new DelegationGuard();
+      const codexA = makeProvider({
+        instanceId: ProviderInstanceId.make("codex"),
+        driver: ProviderDriverKind.make("codex"),
+        auth: { status: "authenticated", type: "chatgpt", email: "dev@example.com" },
+      });
+      const codexB = makeProvider({
+        instanceId: ProviderInstanceId.make("codex_work"),
+        driver: ProviderDriverKind.make("codex"),
+        auth: { status: "authenticated", type: "chatgpt", email: "Dev@example.com" },
+      });
+      const codexOther = makeProvider({
+        instanceId: ProviderInstanceId.make("codex_other"),
+        driver: ProviderDriverKind.make("codex"),
+        auth: { status: "authenticated", type: "chatgpt", email: "someone@example.com" },
+      });
+      const providers = [codexA, codexB, codexOther];
+      const rootOneChild = makeSubagent({
+        id: "n-1",
+        threadId: "root-1",
+        childThreadId: "c-1",
+        instanceId: "codex",
+      });
+      const rootTwoChild = makeSubagent({
+        id: "n-2",
+        threadId: "root-2",
+        childThreadId: "c-2",
+        instanceId: "codex_other",
+      });
+      const reader = makeReader({
+        shells: {
+          "root-1": makeShell({ id: "root-1", instanceId: "claudeAgent" }),
+          "root-2": makeShell({ id: "root-2", instanceId: "claudeAgent" }),
+          "root-3": makeShell({ id: "root-3", instanceId: "claudeAgent" }),
+        },
+        subagentsByThread: { "root-1": [rootOneChild], "root-2": [rootTwoChild] },
+      });
+      const config = resolveDelegationGuardConfig({
+        maxSubscriptionConcurrency: 2,
+        globalStaggerMs: 0,
+        subscriptionCooldownMs: 0,
+      });
+      const delegate = (root: string, targetProvider: ServerProvider) =>
+        guard.checkAndPaceDelegation({
+          reader,
+          parentThreadId: ThreadId.make(root),
+          targetProvider,
+          providers,
+          config,
+        });
+
+      // Roots become known to the guard once they delegate.
+      yield* (yield* delegate("root-1", codexOther)).release;
+      yield* (yield* delegate("root-2", codexOther)).release;
+
+      // root-1 already runs one child on dev@example.com (via "codex"); a third chat may take the
+      // second slot on it, but not a third through another instance of the same account.
+      const first = yield* delegate("root-3", codexA);
+      assert.equal(first.rootThreadId, ThreadId.make("root-3"));
+      const blocked = yield* delegate("root-3", codexB).pipe(Effect.flip);
+      assert.equal(blocked.code, "rate_limited");
+      assert.include(blocked.message, "across all chats");
+
+      // A different account is unaffected.
+      yield* delegate("root-3", codexOther);
     }),
   );
 });

@@ -2,11 +2,7 @@ import {
   managedRuntimeModeDenial,
   providerRuntimeModeLimitMessage,
 } from "@ocean/client-runtime/contract-labels";
-import type {
-  ManagedPolicySummary,
-  ProviderRuntimeModeLimit,
-  RuntimeMode,
-} from "@ocean/contracts";
+import type { ManagedPolicySummary, ProviderRuntimeModeLimit, RuntimeMode } from "@ocean/contracts";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import {

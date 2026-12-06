@@ -269,8 +269,6 @@
       </section>
     </main>
     <script>
-      const MIN_SPLASH_MS = 1150;
-      const startedAt = performance.now();
       const stage = document.getElementById("stage");
       const errorBox = document.getElementById("error-box");
       const errorTitle = document.getElementById("error-title");
@@ -294,13 +292,7 @@
             fetch(new URL("/favicon.ico", targetUrl).href).catch(() => {});
           } catch {}
         }
-        const remaining = Math.max(0, MIN_SPLASH_MS - (performance.now() - startedAt));
-        setTimeout(() => {
-          stage.classList.add("exiting");
-          setTimeout(() => {
-            window.location.replace(targetUrl);
-          }, 160);
-        }, remaining);
+        window.location.replace(targetUrl);
       }
 
       async function pollStartupState() {

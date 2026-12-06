@@ -61,6 +61,17 @@ describe("RPC authorization scopes", () => {
     );
   });
 
+  it("keeps every vault method, which handles the user's credentials, behind settings write scope", () => {
+    for (const method of [
+      WS_METHODS.vaultList,
+      WS_METHODS.vaultSet,
+      WS_METHODS.vaultRename,
+      WS_METHODS.vaultDelete,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+    }
+  });
+
   it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
       AuthOrchestrationOperateScope,
