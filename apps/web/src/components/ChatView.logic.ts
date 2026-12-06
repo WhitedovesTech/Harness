@@ -1,3 +1,4 @@
+import { LRUCache } from "../lib/lruCache";
 import { toServerClock } from "@ocean/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@ocean/client-runtime/operations";
 import { replaceComposerContextReferences } from "@ocean/shared/composerContextReferences";
@@ -853,7 +854,7 @@ export function isBranchMismatchDismissedForSession(key: string | null): boolean
 }
 
 // Remember non-Git checkouts to avoid flashing the branch strip before delayed Git status arrives.
-const sessionCheckoutIsRepo = new Map<string, boolean>();
+const sessionCheckoutIsRepo = new LRUCache<boolean>(256, 256 * 1024);
 
 function checkoutIsRepoKey(environmentId: EnvironmentId, cwd: string): string {
   return JSON.stringify([environmentId, cwd]);
@@ -864,7 +865,8 @@ export function rememberCheckoutIsRepo(
   cwd: string,
   isRepo: boolean,
 ): void {
-  sessionCheckoutIsRepo.set(checkoutIsRepoKey(environmentId, cwd), isRepo);
+  const key = checkoutIsRepoKey(environmentId, cwd);
+  sessionCheckoutIsRepo.set(key, isRepo, key.length * 2);
 }
 
 export function recallCheckoutIsRepo(
@@ -873,7 +875,7 @@ export function recallCheckoutIsRepo(
 ): boolean | undefined {
   return cwd === null
     ? undefined
-    : sessionCheckoutIsRepo.get(checkoutIsRepoKey(environmentId, cwd));
+    : (sessionCheckoutIsRepo.get(checkoutIsRepoKey(environmentId, cwd)) ?? undefined);
 }
 
 // Imported history lacks a session until its first prompt; resolve its instance before locking the driver.

@@ -36,7 +36,8 @@ function ChatIndexRouteView() {
 
 function IndexDraftLanding() {
   const projects = useProjects();
-  const threads = useVisibleThreadShells();
+  const hasActiveProjects = projects.some((project) => project.archivedAt == null);
+  const threads = useVisibleThreadShells(hasActiveProjects);
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
