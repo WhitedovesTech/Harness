@@ -9,7 +9,7 @@ import {
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@ocean/contracts";
 import { threadContextRecord } from "@ocean/shared/composerContextReferences";
 import { T, useGT } from "gt-react";
-import { Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -43,8 +43,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
- * composer or the read-only bar, as it does on the main screen. The tab names it and closes it,
- * so only a side chat, which has actions of its own, gets a header.
+ * composer or the read-only bar, as it does on the main screen. A side chat has actions of its
+ * own, so its header carries them; a subagent's names it and leads back to the agents view.
  */
 export default function SideThreadPane(props: {
   /** The thread whose panel shows the tab. */
@@ -157,6 +157,19 @@ export default function SideThreadPane(props: {
       data-testid="side-thread-pane"
       className="flex h-full min-h-0 flex-col"
     >
+      {isSideChat ? null : (
+        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-3 pl-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => useRightPanelStore.getState().open(parentRef, "workflow")}
+          >
+            <ArrowLeftIcon />
+            <T>Back to agents</T>
+          </Button>
+          <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
+        </div>
+      )}
       {isSideChat ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>

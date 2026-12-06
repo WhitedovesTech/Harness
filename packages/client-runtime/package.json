@@ -467,6 +467,10 @@
       "types": "./src/state/contextWindow.ts",
       "default": "./src/state/contextWindow.ts"
     },
+    "./state/thread-agent-tree": {
+      "types": "./src/state/threadAgentTree.ts",
+      "default": "./src/state/threadAgentTree.ts"
+    },
     "./state/thread-subagents": {
       "types": "./src/state/threadSubagents.ts",
       "default": "./src/state/threadSubagents.ts"
@@ -677,7 +681,6 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "@pierre/diffs": "catalog:",
     "@ocean/contracts": "workspace:*",
     "@ocean/issue-tracker-linear": "workspace:*",
     "@ocean/provider-acp-registry": "workspace:*",
@@ -693,6 +696,7 @@
     "@ocean/shared": "workspace:*",
     "@ocean/source-control-core": "workspace:*",
     "@ocean/source-control-definitions": "workspace:*",
+    "@pierre/diffs": "catalog:",
     "effect": "catalog:",
     "gt-i18n": "1.0.40",
     "jszip": "3.10.1",

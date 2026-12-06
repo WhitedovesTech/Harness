@@ -826,6 +826,9 @@
   "166661f94b300f5b": "Terminé",
   "d4d89c139de812a8": "Échec",
   "c1e03a860c856245": "Arrêté",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent en cours} other {{count} agents en cours}}",
+  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent terminé} other {{count} agents terminés}}",
+  "53b6a1bb66a65417": "{count} en attente",
   "7e5abc299ead1d09": "Chargement des plugins de {provider}",
   "21872f69ccbc711d": "Démarrage des serveurs MCP de {provider}",
   "fedaa29ff8815a77": "Chargement des hooks de {provider}",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {La discussion annexe attend une réponse} approval {La discussion annexe attend une approbation} other {La discussion annexe a besoin de vous}}} other {{need, select, input {Le sous-agent attend une réponse} approval {Le sous-agent attend une approbation} other {Le sous-agent a besoin de vous}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} discussions annexes attendent une réponse} approval {{count} discussions annexes attendent une approbation} other {{count} discussions annexes ont besoin de vous}}} subagent {{need, select, input {{count} sous-agents attendent une réponse} approval {{count} sous-agents attendent une approbation} other {{count} sous-agents ont besoin de vous}}} other {{need, select, input {{count} fils attendent une réponse} approval {{count} fils attendent une approbation} other {{count} fils ont besoin de vous}}}}",
   "4bed196a655ab14f": "{live} agents sur {total} en cours",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent terminé} other {{count} agents terminés}}",
   "4dd09c829329a994": "Message en file d’attente",
   "c0ea8898cd494336": "Impossible de vérifier l’accès de cette connexion aux diagnostics et à l’utilisation.",
   "953b6473de4b9ad6": "Cette connexion n’a pas accès aux diagnostics et à l’utilisation.",
@@ -1873,6 +1875,7 @@
   "a1fcc064a5cece14": "Copier le fil",
   "2eb493c9e7a5fe9a": "Associer une pull request au fil",
   "abbbacfec60327d7": "Afficher les éléments associés",
+  "f9924b3f1b899d24": "Afficher les agents",
   "9b0b1c3cd6f0fe1a": "Ouvrir le coffre-fort",
   "67f5b13c3c7bcd40": "Partager avec un invité",
   "82da5b8b340217ac": "Redémarrer la session de l’agent",
@@ -2560,6 +2563,7 @@
   "ac0de2a59d9c8860": "Appareil",
   "1354df9fb7278843": "Regardez un simulateur iOS ou un émulateur Android.",
   "fdcd9643e2e63b15": "Posez une question annexe pendant que ce fil continue de travailler.",
+  "2632f324dc2d9c48": "Agents",
   "1944f04b75ddf26d": "Fil sur {label}",
   "314cfeebf191ba0d": "approbation requise",
   "4e5b7363441a3831": "réponse requise",
@@ -3351,6 +3355,27 @@
   "f2a955905704b91d": "{hours} h {minutes} min",
   "3609f564a63c8eca": "{minutes} min",
   "9251bb742f60720d": "{hours} h",
+  "112cdbb01b00d6dc": "{summary}. Ouvrir les agents.",
+  "e2555840cd6b2d65": "Orchestrateur",
+  "90ec7fe00a44ea52": "Ouvrir la discussion {title}",
+  "0bc72950072ee1aa": [
+    "sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "Pas encore d’agent",
+  "de45b075b016cb14": [
+    "Afficher ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " de plus"
+  ],
   "035aab5e99159bd8": "{count, plural, one {… {hidden} caractère au milieu n’est pas affiché.} other {… {hidden} caractères au milieu ne sont pas affichés.}} Le texte se termine par :",
   "011b1ef726fa9928": "Faites défiler chaque partie pour la lire en entier.",
   "6c6e16b9488f8b91": "Faites défiler pour tout lire.",
@@ -4210,6 +4235,7 @@
   "c1844a6d9443df20": "Ajoute cette discussion annexe au prochain message du fil principal.",
   "e42d6bd2de470521": "Supprimer la discussion annexe",
   "6a116665c8d9ad75": "Fermer la discussion annexe",
+  "a44518271d9c26ee": "Retour aux agents",
   "a5e57fdfde50aade": "Ajouter à la discussion",
   "492a438bf9dbd45d": "Cette discussion annexe a été supprimée.",
   "255a537ab23ddd2d": "Ce fil n’est plus disponible.",
@@ -4331,15 +4357,6 @@
   ],
   "e58a1d884fa1d8f2": "Détails du fil",
   "43c5fbd02c6f330a": "Afficher moins",
-  "de45b075b016cb14": [
-    "Afficher ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " de plus"
-  ],
   "02d9667ff2c8e0b8": "Ticket {key} : {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} commentaire} other {{count} commentaires}}",
   "6cb3c5e8506f5c33": "Environnement et worktree",
@@ -4430,7 +4447,6 @@
   "dcc2eb7f42d0ac64": "arrêtée",
   "b8531f1dc1ad2675": "terminée",
   "58d50eb72243ff0b": "pas commencée",
-  "90ec7fe00a44ea52": "Ouvrir la discussion {title}",
   "eb5016ae059060f7": "Arrêter le workflow {label}",
   "26cdfa7256962a1e": "Réduire {label}",
   "947b0173a3989335": "Développer {label}",
@@ -4439,7 +4455,6 @@
   "e3f5d0845373dbc9": "{count, plural, one {{settled}/{count} agent} other {{settled}/{count} agents}}",
   "70821a606b7a7b4f": "Arrêter tout le workflow",
   "14172f88d51d8511": "Échec",
-  "2a61b633ec5035a5": "Pas encore d’agent",
   "c206140543c3ed2a": "Démarrage",
   "9c7fbfd113775555": "En cours",
   "2761dfae1e729195": "En file d’attente",
@@ -4484,14 +4499,6 @@
   "a65861ad58565591": "Discussions annexes · {runningSideChats} en cours",
   "05c120510a9b85d8": [
     "Échec de ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "0bc72950072ee1aa": [
-    "sur ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -6305,7 +6312,6 @@
   "c193540d6298ce6a": "Configurer",
   "2ca89fd7bbd7ea94": "Cette connexion ne peut pas contrôler les terminaux.",
   "fb41d01d5dadcac0": "Cette connexion ne peut pas gérer les agents.",
-  "2632f324dc2d9c48": "Agents",
   "598d1d38b945c279": "Ajouter d’autres agents",
   "615a8310fb4afa0b": "Configurer un agent",
   "878c6bcda7eb5adc": "Impossible de vérifier les projets. {error}",

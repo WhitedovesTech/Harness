@@ -117,6 +117,7 @@ import {
   useComposerThreadDraft,
 } from "../../composerDraftStore";
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
+import { AgentsComposerTab } from "./AgentsComposerTab";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
@@ -411,6 +412,8 @@ export interface ChatComposerProps {
   isPreparingWorktree: boolean;
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
+  /** Offers the agents tab beside the stash badge; a boolean so the memoized composer stays still. */
+  showAgentsTab?: boolean;
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -3737,6 +3740,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             </ComposerBanner.Attachment>
           ) : null}
         </ComposerBanner.Column>
+        {props.showAgentsTab ? <AgentsComposerTab threadRef={routeThreadRef} /> : null}
         <ComposerStashBadge
           count={stashQueue.length}
           menuOpen={isStashMenuOpen}

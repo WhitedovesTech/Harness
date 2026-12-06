@@ -826,6 +826,9 @@
   "166661f94b300f5b": "Done",
   "d4d89c139de812a8": "Failed",
   "c1e03a860c856245": "Stopped",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent running} other {{count} agents running}}",
+  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent done} other {{count} agents done}}",
+  "53b6a1bb66a65417": "{count} waiting",
   "7e5abc299ead1d09": "Loading {provider} plugins",
   "21872f69ccbc711d": "Starting {provider} MCP servers",
   "fedaa29ff8815a77": "Loading {provider} hooks",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Side chat needs input} approval {Side chat needs approval} other {Side chat needs you}}} other {{need, select, input {Subagent needs input} approval {Subagent needs approval} other {Subagent needs you}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} side chats need input} approval {{count} side chats need approval} other {{count} side chats need you}}} subagent {{need, select, input {{count} subagents need input} approval {{count} subagents need approval} other {{count} subagents need you}}} other {{need, select, input {{count} threads need input} approval {{count} threads need approval} other {{count} threads need you}}}}",
   "4bed196a655ab14f": "{live} of {total} agents working",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent done} other {{count} agents done}}",
   "4dd09c829329a994": "Queued message",
   "c0ea8898cd494336": "Could not check this connection's access to diagnostics and usage.",
   "953b6473de4b9ad6": "This connection does not have access to diagnostics and usage.",
@@ -1873,6 +1875,7 @@
   "a1fcc064a5cece14": "Copy thread",
   "2eb493c9e7a5fe9a": "Link pull request to thread",
   "abbbacfec60327d7": "Show linked items",
+  "f9924b3f1b899d24": "Show agents",
   "9b0b1c3cd6f0fe1a": "Open vault",
   "67f5b13c3c7bcd40": "Share with guest",
   "82da5b8b340217ac": "Restart agent session",
@@ -2560,6 +2563,7 @@
   "ac0de2a59d9c8860": "Device",
   "1354df9fb7278843": "Watch an iOS Simulator or Android Emulator.",
   "fdcd9643e2e63b15": "Ask a side question while this thread keeps working.",
+  "2632f324dc2d9c48": "Agents",
   "1944f04b75ddf26d": "Thread on {label}",
   "314cfeebf191ba0d": "needs approval",
   "4e5b7363441a3831": "needs input",
@@ -3351,6 +3355,27 @@
   "f2a955905704b91d": "{hours}h {minutes}m",
   "3609f564a63c8eca": "{minutes}m",
   "9251bb742f60720d": "{hours}h",
+  "112cdbb01b00d6dc": "{summary}. Open agents.",
+  "e2555840cd6b2d65": "Orchestrator",
+  "90ec7fe00a44ea52": "Open {title} chat",
+  "0bc72950072ee1aa": [
+    "on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "No agents yet",
+  "de45b075b016cb14": [
+    "Show ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " more"
+  ],
   "035aab5e99159bd8": "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
   "011b1ef726fa9928": "Scroll each part to read all of it.",
   "6c6e16b9488f8b91": "Scroll to read all of it.",
@@ -4211,6 +4236,7 @@
   "c1844a6d9443df20": "Adds this side chat to the main thread's next message.",
   "e42d6bd2de470521": "Delete side chat",
   "6a116665c8d9ad75": "Close side chat",
+  "a44518271d9c26ee": "Back to agents",
   "a5e57fdfde50aade": "Add to chat",
   "492a438bf9dbd45d": "This side chat was deleted.",
   "255a537ab23ddd2d": "This thread is no longer available.",
@@ -4332,15 +4358,6 @@
   ],
   "e58a1d884fa1d8f2": "Thread details",
   "43c5fbd02c6f330a": "Show less",
-  "de45b075b016cb14": [
-    "Show ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " more"
-  ],
   "02d9667ff2c8e0b8": "Issue {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} comment} other {{count} comments}}",
   "6cb3c5e8506f5c33": "Environment and worktree",
@@ -4431,7 +4448,6 @@
   "dcc2eb7f42d0ac64": "stopped",
   "b8531f1dc1ad2675": "done",
   "58d50eb72243ff0b": "not started",
-  "90ec7fe00a44ea52": "Open {title} chat",
   "eb5016ae059060f7": "Stop workflow {label}",
   "26cdfa7256962a1e": "Collapse {label}",
   "947b0173a3989335": "Expand {label}",
@@ -4440,7 +4456,6 @@
   "e3f5d0845373dbc9": "{count, plural, one {{settled}/{count} agent} other {{settled}/{count} agents}}",
   "70821a606b7a7b4f": "Stop entire workflow",
   "14172f88d51d8511": "Failed",
-  "2a61b633ec5035a5": "No agents yet",
   "c206140543c3ed2a": "Starting",
   "9c7fbfd113775555": "Running",
   "2761dfae1e729195": "Queued",
@@ -4490,14 +4505,6 @@
       "v": "v"
     },
     " failed"
-  ],
-  "0bc72950072ee1aa": [
-    "on ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Stop subagent",
   "075398ac562d74b0": "Disconnect agent session",
@@ -6306,7 +6313,6 @@
   "c193540d6298ce6a": "Set up",
   "2ca89fd7bbd7ea94": "This connection cannot control terminals.",
   "fb41d01d5dadcac0": "This connection cannot manage agents.",
-  "2632f324dc2d9c48": "Agents",
   "598d1d38b945c279": "Add more agents",
   "615a8310fb4afa0b": "Set up an agent",
   "878c6bcda7eb5adc": "Could not check projects. {error}",

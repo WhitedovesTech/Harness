@@ -826,6 +826,9 @@
   "166661f94b300f5b": "Fertig",
   "d4d89c139de812a8": "Fehlgeschlagen",
   "c1e03a860c856245": "Gestoppt",
+  "6b2c1ffa65525987": "{count, plural, one {{count} Agent läuft} other {{count} Agenten laufen}}",
+  "ba1727ddc7a0a0b6": "{count, plural, one {{count} Agent fertig} other {{count} Agenten fertig}}",
+  "53b6a1bb66a65417": "{count} wartend",
   "7e5abc299ead1d09": "{provider}-Plugins werden geladen",
   "21872f69ccbc711d": "{provider}-MCP-Server werden gestartet",
   "fedaa29ff8815a77": "{provider}-Hooks werden geladen",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Nebenchat wartet auf Eingabe} approval {Nebenchat wartet auf Genehmigung} other {Nebenchat braucht dich}}} other {{need, select, input {Subagent wartet auf Eingabe} approval {Subagent wartet auf Genehmigung} other {Subagent braucht dich}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} Nebenchats warten auf Eingabe} approval {{count} Nebenchats warten auf Genehmigung} other {{count} Nebenchats brauchen dich}}} subagent {{need, select, input {{count} Subagenten warten auf Eingabe} approval {{count} Subagenten warten auf Genehmigung} other {{count} Subagenten brauchen dich}}} other {{need, select, input {{count} Threads warten auf Eingabe} approval {{count} Threads warten auf Genehmigung} other {{count} Threads brauchen dich}}}}",
   "4bed196a655ab14f": "{live} von {total} Agenten arbeiten",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} Agent fertig} other {{count} Agenten fertig}}",
   "4dd09c829329a994": "Eingereihte Nachricht",
   "c0ea8898cd494336": "Der Zugriff dieser Verbindung auf Diagnose und Nutzung konnte nicht geprüft werden.",
   "953b6473de4b9ad6": "Diese Verbindung hat keinen Zugriff auf Diagnose und Nutzung.",
@@ -1872,6 +1874,7 @@
   "a1fcc064a5cece14": "Thread kopieren",
   "2eb493c9e7a5fe9a": "Pull Request mit Thread verknüpfen",
   "abbbacfec60327d7": "Verknüpfte Elemente anzeigen",
+  "f9924b3f1b899d24": "Agenten anzeigen",
   "9b0b1c3cd6f0fe1a": "Tresor öffnen",
   "67f5b13c3c7bcd40": "Mit Gast teilen",
   "82da5b8b340217ac": "Agentensitzung neu starten",
@@ -2560,6 +2563,7 @@
   "ac0de2a59d9c8860": "Gerät",
   "1354df9fb7278843": "Einen iOS-Simulator oder Android-Emulator ansehen.",
   "fdcd9643e2e63b15": "Stelle eine Nebenfrage, während dieser Thread weiterarbeitet.",
+  "2632f324dc2d9c48": "Agenten",
   "1944f04b75ddf26d": "Thread auf {label}",
   "314cfeebf191ba0d": "Genehmigung nötig",
   "4e5b7363441a3831": "Eingabe nötig",
@@ -3352,6 +3356,26 @@
   "f2a955905704b91d": "{hours} Std. {minutes} Min.",
   "3609f564a63c8eca": "{minutes} Min.",
   "9251bb742f60720d": "{hours} Std.",
+  "112cdbb01b00d6dc": "{summary}. Agenten öffnen.",
+  "e2555840cd6b2d65": "Orchestrator",
+  "90ec7fe00a44ea52": "Chat {title} öffnen",
+  "0bc72950072ee1aa": [
+    "auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "Noch keine Agenten",
+  "de45b075b016cb14": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " weitere anzeigen"
+  ],
   "035aab5e99159bd8": "{count, plural, one {… {hidden} Zeichen in der Mitte wird nicht angezeigt.} other {… {hidden} Zeichen in der Mitte werden nicht angezeigt.}} Der Text endet mit:",
   "011b1ef726fa9928": "Scrolle in beiden Teilen, um alles zu lesen.",
   "6c6e16b9488f8b91": "Scrolle, um alles zu lesen.",
@@ -4213,6 +4237,7 @@
   "c1844a6d9443df20": "Fügt diesen Nebenchat der nächsten Nachricht des Haupt-Threads hinzu.",
   "e42d6bd2de470521": "Nebenchat löschen",
   "6a116665c8d9ad75": "Nebenchat schließen",
+  "a44518271d9c26ee": "Zurück zu den Agenten",
   "a5e57fdfde50aade": "Zum Chat hinzufügen",
   "492a438bf9dbd45d": "Dieser Nebenchat wurde gelöscht.",
   "255a537ab23ddd2d": "Dieser Thread ist nicht mehr verfügbar.",
@@ -4334,14 +4359,6 @@
   ],
   "e58a1d884fa1d8f2": "Thread-Details",
   "43c5fbd02c6f330a": "Weniger anzeigen",
-  "de45b075b016cb14": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " weitere anzeigen"
-  ],
   "02d9667ff2c8e0b8": "Issue {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} Kommentar} other {{count} Kommentare}}",
   "6cb3c5e8506f5c33": "Umgebung und Worktree",
@@ -4432,7 +4449,6 @@
   "dcc2eb7f42d0ac64": "gestoppt",
   "b8531f1dc1ad2675": "fertig",
   "58d50eb72243ff0b": "nicht gestartet",
-  "90ec7fe00a44ea52": "Chat {title} öffnen",
   "eb5016ae059060f7": "Workflow {label} stoppen",
   "26cdfa7256962a1e": "{label} einklappen",
   "947b0173a3989335": "{label} ausklappen",
@@ -4441,7 +4457,6 @@
   "e3f5d0845373dbc9": "{count, plural, one {{settled}/{count} Agent} other {{settled}/{count} Agenten}}",
   "70821a606b7a7b4f": "Gesamten Workflow stoppen",
   "14172f88d51d8511": "Fehlgeschlagen",
-  "2a61b633ec5035a5": "Noch keine Agenten",
   "c206140543c3ed2a": "Startet",
   "9c7fbfd113775555": "Läuft",
   "2761dfae1e729195": "Eingereiht",
@@ -4491,14 +4506,6 @@
       "v": "v"
     },
     " fehlgeschlagen"
-  ],
-  "0bc72950072ee1aa": [
-    "auf ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Subagent stoppen",
   "075398ac562d74b0": "Agentensitzung trennen",
@@ -6305,7 +6312,6 @@
   "c193540d6298ce6a": "Einrichten",
   "2ca89fd7bbd7ea94": "Diese Verbindung kann keine Terminals steuern.",
   "fb41d01d5dadcac0": "Diese Verbindung kann keine Agenten verwalten.",
-  "2632f324dc2d9c48": "Agenten",
   "598d1d38b945c279": "Weitere Agenten hinzufügen",
   "615a8310fb4afa0b": "Einen Agenten einrichten",
   "878c6bcda7eb5adc": "Projekte konnten nicht geprüft werden. {error}",

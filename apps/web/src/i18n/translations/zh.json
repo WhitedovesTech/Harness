@@ -826,6 +826,9 @@
   "166661f94b300f5b": "完成",
   "d4d89c139de812a8": "失败",
   "c1e03a860c856245": "已停止",
+  "6b2c1ffa65525987": "{count, plural, other {{count} 个智能体运行中}}",
+  "ba1727ddc7a0a0b6": "{count, plural, other {{count} 个智能体已完成}}",
+  "53b6a1bb66a65417": "{count} 个等待中",
   "7e5abc299ead1d09": "正在加载 {provider} 插件",
   "21872f69ccbc711d": "正在启动 {provider} MCP 服务器",
   "fedaa29ff8815a77": "正在加载 {provider} 钩子",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {侧聊需要输入} approval {侧聊需要批准} other {侧聊需要你处理}}} other {{need, select, input {子智能体需要输入} approval {子智能体需要批准} other {子智能体需要你处理}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} 个侧聊需要输入} approval {{count} 个侧聊需要批准} other {{count} 个侧聊需要你处理}}} subagent {{need, select, input {{count} 个子智能体需要输入} approval {{count} 个子智能体需要批准} other {{count} 个子智能体需要你处理}}} other {{need, select, input {{count} 个会话需要输入} approval {{count} 个会话需要批准} other {{count} 个会话需要你处理}}}}",
   "4bed196a655ab14f": "{total} 个智能体中有 {live} 个正在工作",
-  "ba1727ddc7a0a0b6": "{count, plural, other {{count} 个智能体已完成}}",
   "4dd09c829329a994": "排队消息",
   "c0ea8898cd494336": "无法检查此连接的诊断和用量访问权限。",
   "953b6473de4b9ad6": "此连接没有诊断和用量访问权限。",
@@ -1873,6 +1875,7 @@
   "a1fcc064a5cece14": "复制会话",
   "2eb493c9e7a5fe9a": "为会话关联 PR",
   "abbbacfec60327d7": "显示已关联项",
+  "f9924b3f1b899d24": "显示智能体",
   "9b0b1c3cd6f0fe1a": "打开保险库",
   "67f5b13c3c7bcd40": "与访客共享",
   "82da5b8b340217ac": "重启智能体会话",
@@ -2564,6 +2567,7 @@
   "ac0de2a59d9c8860": "设备",
   "1354df9fb7278843": "查看 iOS 模拟器或 Android 模拟器。",
   "fdcd9643e2e63b15": "在会话继续运行的同时追问一个旁支问题。",
+  "2632f324dc2d9c48": "智能体",
   "1944f04b75ddf26d": "{label} 上的会话",
   "314cfeebf191ba0d": "待批准",
   "4e5b7363441a3831": "待输入",
@@ -3355,6 +3359,27 @@
   "f2a955905704b91d": "{hours} 小时 {minutes} 分钟",
   "3609f564a63c8eca": "{minutes} 分钟",
   "9251bb742f60720d": "{hours} 小时",
+  "112cdbb01b00d6dc": "{summary}。打开智能体。",
+  "e2555840cd6b2d65": "编排器",
+  "90ec7fe00a44ea52": "打开 {title} 对话",
+  "0bc72950072ee1aa": [
+    "位于 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "还没有智能体",
+  "de45b075b016cb14": [
+    "再显示 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 个"
+  ],
   "035aab5e99159bd8": "{count, plural, other {… 中间的 {hidden} 个字符未显示。}} 文本结尾为：",
   "011b1ef726fa9928": "滚动每个部分以阅读全部内容。",
   "6c6e16b9488f8b91": "滚动以阅读全部内容。",
@@ -4214,6 +4239,7 @@
   "c1844a6d9443df20": "把这段侧聊附加到主会话的下一条消息中。",
   "e42d6bd2de470521": "删除侧聊",
   "6a116665c8d9ad75": "关闭侧聊",
+  "a44518271d9c26ee": "返回智能体",
   "a5e57fdfde50aade": "添加到对话",
   "492a438bf9dbd45d": "这段侧聊已删除。",
   "255a537ab23ddd2d": "这个会话已不可用。",
@@ -4335,15 +4361,6 @@
   ],
   "e58a1d884fa1d8f2": "会话详情",
   "43c5fbd02c6f330a": "收起",
-  "de45b075b016cb14": [
-    "再显示 ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " 个"
-  ],
   "02d9667ff2c8e0b8": "issue {key}：{title}",
   "4276743ee60a3c62": "{count, plural, other {{count} 条评论}}",
   "6cb3c5e8506f5c33": "环境与工作树",
@@ -4435,7 +4452,6 @@
   "dcc2eb7f42d0ac64": "已停止",
   "b8531f1dc1ad2675": "已完成",
   "58d50eb72243ff0b": "未开始",
-  "90ec7fe00a44ea52": "打开 {title} 对话",
   "eb5016ae059060f7": "停止工作流 {label}",
   "26cdfa7256962a1e": "折叠 {label}",
   "947b0173a3989335": "展开 {label}",
@@ -4444,7 +4460,6 @@
   "e3f5d0845373dbc9": "{count, plural, other {{settled}/{count} 个智能体}}",
   "70821a606b7a7b4f": "停止整个工作流",
   "14172f88d51d8511": "失败",
-  "2a61b633ec5035a5": "还没有智能体",
   "c206140543c3ed2a": "正在启动",
   "9c7fbfd113775555": "运行中",
   "2761dfae1e729195": "排队中",
@@ -4494,14 +4509,6 @@
       "v": "v"
     },
     " 失败"
-  ],
-  "0bc72950072ee1aa": [
-    "位于 ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "停止子智能体",
   "075398ac562d74b0": "断开智能体会话",
@@ -6310,7 +6317,6 @@
   "c193540d6298ce6a": "设置",
   "2ca89fd7bbd7ea94": "此连接无法控制终端。",
   "fb41d01d5dadcac0": "此连接无法管理智能体。",
-  "2632f324dc2d9c48": "智能体",
   "598d1d38b945c279": "添加更多智能体",
   "615a8310fb4afa0b": "设置智能体",
   "878c6bcda7eb5adc": "无法检查项目。{error}",

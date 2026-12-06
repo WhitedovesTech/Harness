@@ -826,6 +826,9 @@
   "166661f94b300f5b": "Terminado",
   "d4d89c139de812a8": "Falló",
   "c1e03a860c856245": "Detenido",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agente en ejecución} other {{count} agentes en ejecución}}",
+  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente terminado} other {{count} agentes terminados}}",
+  "53b6a1bb66a65417": "{count} en espera",
   "7e5abc299ead1d09": "Cargando plugins de {provider}",
   "21872f69ccbc711d": "Iniciando servidores MCP de {provider}",
   "fedaa29ff8815a77": "Cargando hooks de {provider}",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {El chat lateral necesita una respuesta} approval {El chat lateral necesita aprobación} other {El chat lateral te necesita}}} other {{need, select, input {El subagente necesita una respuesta} approval {El subagente necesita aprobación} other {El subagente te necesita}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} chats laterales necesitan una respuesta} approval {{count} chats laterales necesitan aprobación} other {{count} chats laterales te necesitan}}} subagent {{need, select, input {{count} subagentes necesitan una respuesta} approval {{count} subagentes necesitan aprobación} other {{count} subagentes te necesitan}}} other {{need, select, input {{count} hilos necesitan una respuesta} approval {{count} hilos necesitan aprobación} other {{count} hilos te necesitan}}}}",
   "4bed196a655ab14f": "{live} de {total} agentes trabajando",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente terminado} other {{count} agentes terminados}}",
   "4dd09c829329a994": "Mensaje en cola",
   "c0ea8898cd494336": "No se pudo comprobar el acceso de esta conexión al diagnóstico y al uso.",
   "953b6473de4b9ad6": "Esta conexión no tiene acceso al diagnóstico ni al uso.",
@@ -1873,6 +1875,7 @@
   "a1fcc064a5cece14": "Copiar hilo",
   "2eb493c9e7a5fe9a": "Vincular una pull request al hilo",
   "abbbacfec60327d7": "Mostrar elementos vinculados",
+  "f9924b3f1b899d24": "Mostrar agentes",
   "9b0b1c3cd6f0fe1a": "Abrir bóveda",
   "67f5b13c3c7bcd40": "Compartir con un invitado",
   "82da5b8b340217ac": "Reiniciar sesión del agente",
@@ -2560,6 +2563,7 @@
   "ac0de2a59d9c8860": "Dispositivo",
   "1354df9fb7278843": "Mira un simulador de iOS o un emulador de Android.",
   "fdcd9643e2e63b15": "Haz una pregunta aparte mientras este hilo sigue trabajando.",
+  "2632f324dc2d9c48": "Agentes",
   "1944f04b75ddf26d": "Hilo en {label}",
   "314cfeebf191ba0d": "necesita aprobación",
   "4e5b7363441a3831": "necesita respuesta",
@@ -3351,6 +3355,27 @@
   "f2a955905704b91d": "{hours} h {minutes} min",
   "3609f564a63c8eca": "{minutes} min",
   "9251bb742f60720d": "{hours} h",
+  "112cdbb01b00d6dc": "{summary}. Abrir agentes.",
+  "e2555840cd6b2d65": "Orquestador",
+  "90ec7fe00a44ea52": "Abrir el chat de {title}",
+  "0bc72950072ee1aa": [
+    "en ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "Aún no hay agentes",
+  "de45b075b016cb14": [
+    "Mostrar ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " más"
+  ],
   "035aab5e99159bd8": "{count, plural, one {… No se muestra {hidden} carácter del medio.} other {… No se muestran {hidden} caracteres del medio.}} El texto termina con:",
   "011b1ef726fa9928": "Desplázate en cada parte para leerla entera.",
   "6c6e16b9488f8b91": "Desplázate para leerlo todo.",
@@ -4209,6 +4234,7 @@
   "c1844a6d9443df20": "Añade este chat lateral al próximo mensaje del hilo principal.",
   "e42d6bd2de470521": "Eliminar chat lateral",
   "6a116665c8d9ad75": "Cerrar chat lateral",
+  "a44518271d9c26ee": "Volver a los agentes",
   "a5e57fdfde50aade": "Añadir al chat",
   "492a438bf9dbd45d": "Este chat lateral se eliminó.",
   "255a537ab23ddd2d": "Este hilo ya no está disponible.",
@@ -4330,15 +4356,6 @@
   ],
   "e58a1d884fa1d8f2": "Detalles del hilo",
   "43c5fbd02c6f330a": "Mostrar menos",
-  "de45b075b016cb14": [
-    "Mostrar ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " más"
-  ],
   "02d9667ff2c8e0b8": "Issue {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} comentario} other {{count} comentarios}}",
   "6cb3c5e8506f5c33": "Entorno y worktree",
@@ -4429,7 +4446,6 @@
   "dcc2eb7f42d0ac64": "detenida",
   "b8531f1dc1ad2675": "terminada",
   "58d50eb72243ff0b": "sin empezar",
-  "90ec7fe00a44ea52": "Abrir el chat de {title}",
   "eb5016ae059060f7": "Detener el flujo de trabajo {label}",
   "26cdfa7256962a1e": "Contraer {label}",
   "947b0173a3989335": "Expandir {label}",
@@ -4438,7 +4454,6 @@
   "e3f5d0845373dbc9": "{count, plural, one {{settled}/{count} agente} other {{settled}/{count} agentes}}",
   "70821a606b7a7b4f": "Detener todo el flujo de trabajo",
   "14172f88d51d8511": "Falló",
-  "2a61b633ec5035a5": "Aún no hay agentes",
   "c206140543c3ed2a": "Iniciando",
   "9c7fbfd113775555": "En ejecución",
   "2761dfae1e729195": "En cola",
@@ -4488,14 +4503,6 @@
       "v": "v"
     },
     " falló"
-  ],
-  "0bc72950072ee1aa": [
-    "en ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Detener subagente",
   "075398ac562d74b0": "Desconectar la sesión del agente",
@@ -6304,7 +6311,6 @@
   "c193540d6298ce6a": "Configurar",
   "2ca89fd7bbd7ea94": "Esta conexión no puede controlar terminales.",
   "fb41d01d5dadcac0": "Esta conexión no puede gestionar agentes.",
-  "2632f324dc2d9c48": "Agentes",
   "598d1d38b945c279": "Añadir más agentes",
   "615a8310fb4afa0b": "Configurar un agente",
   "878c6bcda7eb5adc": "No se pudieron comprobar los proyectos. {error}",
