@@ -910,4 +910,121 @@ describe("VoiceInputController", () => {
     expect(harness.recorder.record).not.toHaveBeenCalled();
     expect(harness.controller.currentState.error).toContain("background");
   });
+
+  it("tracks connecting and listening live states and refines partial-then-final text at the cursor", async () => {
+    const onStateChange = vi.fn();
+    let captureDraft = draft({ text: "Note: ", selection: { start: 6, end: 6 } });
+    const commits: Array<{
+      text: string;
+      selection: { start: number; end: number };
+      live: boolean;
+    }> = [];
+    let emitState!: (state: "connecting" | "listening") => void;
+    let emitTranscript!: (text: { committed: string; tentative: string }) => void;
+    const finish = deferred<string>();
+    const harness = createHarness(
+      {
+        onStateChange,
+        readDraft: () => captureDraft,
+        commitDraft: (text, selection, options) => {
+          captureDraft = { ...captureDraft, text, selection };
+          commits.push({ text, selection, live: Boolean(options?.live) });
+        },
+        getTranscriber: () => ({
+          prepare: async (options) => {
+            options.onStreamingState?.("connecting");
+            emitState = (state) => options.onStreamingState?.(state);
+            emitTranscript = (text) => options.onLiveTranscript?.(text);
+            return {
+              ...preparedStreamingTranscription(() => finish.promise),
+              streaming: { finish: () => finish.promise },
+            };
+          },
+        }),
+      },
+      captureDraft,
+    );
+
+    await harness.controller.start();
+    expect(harness.controller.currentState).toMatchObject({
+      phase: "recording",
+      liveState: "connecting",
+    });
+
+    emitState("listening");
+    expect(harness.controller.currentState).toMatchObject({
+      phase: "recording",
+      liveState: "listening",
+    });
+
+    emitTranscript({ committed: "", tentative: "hel" });
+    emitTranscript({ committed: "", tentative: "hello" });
+    emitTranscript({ committed: "Hello ", tentative: "wor" });
+    expect(commits).toEqual([
+      { text: "Note: hel", selection: { start: 9, end: 9 }, live: true },
+      { text: "Note: hello", selection: { start: 11, end: 11 }, live: true },
+      { text: "Note: Hello wor", selection: { start: 15, end: 15 }, live: true },
+    ]);
+
+    const stopping = harness.controller.stop();
+    finish.resolve("Hello world.");
+    await stopping;
+
+    expect(commits.at(-1)).toEqual({
+      text: "Note: Hello world.",
+      selection: { start: 18, end: 18 },
+      live: false,
+    });
+    expect(harness.controller.currentState.phase).toBe("idle");
+  });
+
+  it("reverts live partials on cancel and preserves only finalized text on error", async () => {
+    let captureDraft = draft({ text: "hello world", selection: { start: 6, end: 11 } });
+    const commits: Array<{
+      text: string;
+      selection: { start: number; end: number };
+      live: boolean;
+    }> = [];
+    let emitTranscript!: (text: { committed: string; tentative: string }) => void;
+    let finishPromise = deferred<string>();
+    const harness = createHarness(
+      {
+        readDraft: () => captureDraft,
+        commitDraft: (text, selection, options) => {
+          captureDraft = { ...captureDraft, text, selection };
+          commits.push({ text, selection, live: Boolean(options?.live) });
+        },
+        getTranscriber: () => ({
+          prepare: async (options) => {
+            options.onStreamingState?.("listening");
+            emitTranscript = (text) => options.onLiveTranscript?.(text);
+            return {
+              ...preparedStreamingTranscription(() => finishPromise.promise),
+              streaming: { finish: () => finishPromise.promise },
+            };
+          },
+        }),
+      },
+      captureDraft,
+    );
+
+    await harness.controller.start();
+    emitTranscript({ committed: "universe ", tentative: "maybe" });
+    expect(captureDraft.text).toBe("hello universe maybe");
+    harness.controller.cancel();
+    expect(captureDraft).toEqual(draft({ text: "hello world", selection: { start: 6, end: 11 } }));
+
+    finishPromise = deferred<string>();
+    captureDraft = draft({ text: "Prefix ", selection: { start: 7, end: 7 } });
+    await harness.controller.start();
+    emitTranscript({ committed: "Keep this.", tentative: " drop this" });
+    const stopping = harness.controller.stop();
+    finishPromise.reject(
+      new VoiceTranscriptionError({ code: "unavailable", message: "Lost link" }),
+    );
+    await stopping;
+
+    expect(captureDraft.text).toBe("Prefix Keep this.");
+    expect(harness.controller.currentState).toMatchObject({ phase: "error", error: "Lost link" });
+  });
 });

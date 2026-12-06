@@ -5,7 +5,10 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { PreparedConnection } from "@ocean/client-runtime/connection";
-import { getEnvironmentSpeechModels } from "@ocean/client-runtime/voice-input";
+import {
+  getEnvironmentSpeechModels,
+  type VoiceTranscriptionOptions,
+} from "@ocean/client-runtime/voice-input";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
@@ -37,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   connected: new Set<string>(),
   voiceCapable: new Set<string>(),
   cloudVoiceCapable: new Set<string>(),
+  cloudVoiceStreaming: new Set<string>(),
   canDictate: new Set<string>(),
   prepared: new Map<string, unknown>(),
   primaryEnvironmentId: "primary-env",
@@ -63,6 +67,11 @@ const mocks = vi.hoisted(() => ({
   draft: "",
   appleSpeech: false,
   storedDraft: "",
+  liveSession: null as {
+    emitState?: (state: "connecting" | "listening") => void;
+    emitTranscript?: (text: { committed: string; tentative: string }) => void;
+    resolveFinish?: (text: string) => void;
+  } | null,
 }));
 
 vi.mock("../components/sidebar/mainAppLocation", () => ({
@@ -91,6 +100,7 @@ vi.mock("../state/environments", () => ({
               capabilities: {
                 voiceTranscription: mocks.voiceCapable.has(environmentId),
                 cloudVoiceTranscription: mocks.cloudVoiceCapable.has(environmentId),
+                cloudVoiceStreaming: mocks.cloudVoiceStreaming.has(environmentId),
               },
             },
           },
@@ -202,8 +212,33 @@ function mockPlatform(
       stop: async () => {},
     },
     transcriber: {
-      prepare: async () => {
+      prepare: async (options: VoiceTranscriptionOptions) => {
         mocks.recordingOptions.push(input.getTranscriptionOptions());
+        if (
+          input.cloudProvider === "gemini" &&
+          (input as { supportsCloudStreaming?: boolean }).supportsCloudStreaming &&
+          mocks.liveSession
+        ) {
+          const live = mocks.liveSession;
+          const finish = Promise.withResolvers<string>();
+          live.resolveFinish = finish.resolve;
+          live.emitState = (state) => options.onStreamingState?.(state);
+          live.emitTranscript = (text) => {
+            if (input.shouldStreamInline?.() !== false && options.onLiveTranscript) {
+              options.onLiveTranscript(text);
+            } else {
+              input.onText(text);
+            }
+          };
+          options.onStreamingState?.("connecting");
+          return {
+            locale: "en",
+            streaming: {
+              finish: () => finish.promise,
+            },
+            transcribe: async () => "unexpected batch",
+          };
+        }
         return {
           locale: "en",
           transcribe: async () => {
@@ -235,6 +270,7 @@ function setup(options: { readonly destination?: string | null } = {}) {
   mocks.connected = new Set(["primary-env", THREAD_ENV, "env-a", "env-b"]);
   mocks.voiceCapable = new Set(["primary-env", THREAD_ENV, "env-a", "env-b"]);
   mocks.cloudVoiceCapable.clear();
+  mocks.cloudVoiceStreaming.clear();
   mocks.canDictate = new Set(mocks.voiceCapable);
   mocks.prepared.clear();
   mocks.statusRequests = [];
@@ -260,6 +296,7 @@ function setup(options: { readonly destination?: string | null } = {}) {
   mocks.draft = "";
   mocks.appleSpeech = false;
   mocks.storedDraft = "";
+  mocks.liveSession = null;
 }
 
 function setDestination(environmentId: string | null) {
@@ -275,6 +312,8 @@ function Probe(props: {
   readonly showWizard?: boolean;
   readonly ownerKey?: string;
   readonly persistent?: boolean;
+  readonly label?: string;
+  readonly presented?: boolean;
 }) {
   const value = useEnvironmentSpeechInput({
     environmentId: THREAD_ENV as EnvironmentId,
@@ -282,6 +321,8 @@ function Probe(props: {
     projectName: props.projectName,
     cleanup: props.cleanup,
     ownerKey: props.ownerKey ?? "draft",
+    ...(props.label === undefined ? {} : { label: props.label }),
+    ...(props.presented === undefined ? {} : { presented: props.presented }),
     persistentDraft: props.persistent
       ? {
           readStoredText: () => mocks.storedDraft,
@@ -1014,4 +1055,52 @@ it("drops a queued submission for a non-persistent draft when switching owners",
   });
   await vi.waitFor(() => expect(mocks.voice.state.phase).toBe("idle"));
   expect(submit).not.toHaveBeenCalled();
+});
+
+it("shows Connecting then Listening for live Gemini and refines inline draft text without preview", async () => {
+  setup();
+  mocks.cloudVoiceCapable.add("env-a");
+  mocks.cloudVoiceStreaming.add("env-a");
+  mocks.liveSession = {};
+  mocks.draft = "Fix: ";
+  chooseAudioDestination({
+    kind: "cloud",
+    provider: "gemini",
+    environmentId: "env-a" as EnvironmentId,
+  });
+  mocks.committed.mockImplementation((text: string) => {
+    mocks.draft = text;
+  });
+
+  await using _screen = await render(
+    <>
+      <Probe label="Live thread" presented={false} />
+      <GlobalVoiceInputIndicator />
+    </>,
+  );
+
+  await act(() => mocks.voice.start());
+  expect(mocks.voice.state).toMatchObject({ phase: "recording", liveState: "connecting" });
+  expect(page.getByText("Connecting…")).toBeInTheDocument();
+
+  await act(async () => {
+    mocks.liveSession!.emitState?.("listening");
+  });
+  expect(mocks.voice.state).toMatchObject({ phase: "recording", liveState: "listening" });
+  expect(page.getByText("Listening")).toBeInTheDocument();
+
+  await act(async () => {
+    mocks.liveSession!.emitTranscript?.({ committed: "", tentative: "hel" });
+    mocks.liveSession!.emitTranscript?.({ committed: "Hello ", tentative: "wor" });
+  });
+  expect(mocks.draft).toBe("Fix: Hello wor");
+  expect(mocks.voice.preview).toBeNull();
+
+  await act(async () => {
+    const stopping = mocks.voice.stop();
+    mocks.liveSession!.resolveFinish?.("Hello world.");
+    await stopping;
+  });
+  expect(mocks.draft).toBe("Fix: Hello world.");
+  expect(mocks.voice.state.phase).toBe("idle");
 });

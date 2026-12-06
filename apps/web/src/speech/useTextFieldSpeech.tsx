@@ -26,23 +26,46 @@ export function useTextFieldSpeech(input: {
   useEffect(() => {
     latest.current = input;
   });
+  const pendingDraftRef = useRef<{
+    readonly ownerKey: string;
+    readonly prevText: string;
+    readonly text: string;
+    readonly selection: { readonly start: number; readonly end: number };
+  } | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const readDraft = () => {
+    const field = latest.current.textareaRef.current;
+    const fieldValue = field?.value ?? latest.current.text;
+    const pending = pendingDraftRef.current;
+    if (pending && pending.ownerKey === latest.current.ownerKey) {
+      if (fieldValue === pending.prevText) {
+        return { text: pending.text, selection: pending.selection };
+      }
+      pendingDraftRef.current = null;
+    }
+    const cursor = field?.selectionStart ?? latest.current.text.length;
+    return {
+      text: fieldValue,
+      selection: { start: cursor, end: field?.selectionEnd ?? cursor },
+    };
+  };
   const speech = useEnvironmentSpeechInput({
     environmentId: input.environmentId,
     projectId: input.projectId,
     ownerKey: input.ownerKey,
     disabled: input.disabled,
     offerSetup: false,
-    readDraft: () => {
-      const field = latest.current.textareaRef.current;
-      const cursor = field?.selectionStart ?? latest.current.text.length;
-      return {
-        text: field?.value ?? latest.current.text,
-        selection: { start: cursor, end: field?.selectionEnd ?? cursor },
+    readDraft,
+    commitDraft: (text, selection, options) => {
+      const prevText = readDraft().text;
+      pendingDraftRef.current = {
+        ownerKey: latest.current.ownerKey,
+        prevText,
+        text,
+        selection,
       };
-    },
-    commitDraft: (text, selection) => {
       latest.current.onTextChange(text);
+      if (options?.live) return;
       window.requestAnimationFrame(() => {
         const field = latest.current.textareaRef.current;
         if (!field) return;

@@ -5,6 +5,7 @@ import {
   SPEECH_STREAM_MAX_CHUNK_BYTES,
   SPEECH_STREAM_MAX_QUEUED_BYTES,
   SpeechStreamEvent,
+  type CloudSpeechProvider,
   type SpeechStreamText,
   type SpeechTranscriptionOptions,
 } from "@ocean/contracts";
@@ -16,8 +17,10 @@ const decodeEvent = Schema.decodeUnknownSync(Schema.fromJsonString(SpeechStreamE
 export function openSpeechStream(input: {
   readonly url: string;
   readonly options: SpeechTranscriptionOptions;
+  readonly provider?: CloudSpeechProvider | undefined;
   readonly signal: AbortSignal;
   readonly canSend: () => boolean;
+  readonly onReady?: (() => void) | undefined;
   readonly onText: (text: SpeechStreamText) => void;
   readonly onError: (error: Error) => void;
   readonly createSocket?: (url: string) => WebSocket;
@@ -83,7 +86,14 @@ export function openSpeechStream(input: {
   };
   socket.addEventListener("open", () => {
     if (!input.canSend()) return fail(translatableError(msg("Voice consent was revoked.")));
-    if (!closed) socket.send(JSON.stringify({ type: "start", options: input.options }));
+    if (!closed)
+      socket.send(
+        JSON.stringify({
+          type: "start",
+          options: input.options,
+          ...(input.provider ? { provider: input.provider } : {}),
+        }),
+      );
   });
   socket.addEventListener("message", (event) => {
     if (closed) return;
@@ -95,6 +105,7 @@ export function openSpeechStream(input: {
           if (isReady) throw translatableError(msg("Unexpected speech stream response."));
           isReady = true;
           clearTimeout(timer);
+          input.onReady?.();
           pump();
           break;
         case "update":
@@ -106,6 +117,9 @@ export function openSpeechStream(input: {
           if (message.text) input.onText(message.text);
           pump();
           if (inFlight.length) armTimeout();
+          break;
+        case "transcript":
+          input.onText(message.text);
           break;
         case "finished":
           if (!finishSent) throw translatableError(msg("Unexpected speech stream response."));

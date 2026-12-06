@@ -106,3 +106,45 @@ it("fails on disconnect and times out stalled inference", async () => {
     vi.useRealTimers();
   }
 });
+
+it("sends cloud provider on start, fires onReady, and handles pushed transcript updates", async () => {
+  const socket = new TestSocket();
+  const abort = new AbortController();
+  const onReady = vi.fn();
+  const onText = vi.fn();
+  const onError = vi.fn();
+  const stream = openSpeechStream({
+    url: "wss://environment.test/ws/voice",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    provider: "gemini",
+    signal: abort.signal,
+    canSend: () => true,
+    onReady,
+    onText,
+    onError,
+    createSocket: () => socket as unknown as WebSocket,
+  });
+  socket.dispatchEvent(new Event("open"));
+  expect(JSON.parse(socket.sent.shift() as string)).toEqual({
+    type: "start",
+    provider: "gemini",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  });
+  expect(onReady).not.toHaveBeenCalled();
+  socket.receive({ type: "ready" });
+  expect(onReady).toHaveBeenCalledOnce();
+
+  stream.feed(new Float32Array([0.1]));
+  const final = stream.finish();
+  socket.receive({ type: "update", revision: 1, text: null });
+  socket.receive({ type: "transcript", text: { committed: "", tentative: "hel" } });
+  socket.receive({ type: "transcript", text: { committed: "hello ", tentative: "world" } });
+  socket.receive({ type: "finished", text: "hello world" });
+
+  expect(onText.mock.calls.map(([text]) => text)).toEqual([
+    { committed: "", tentative: "hel" },
+    { committed: "hello ", tentative: "world" },
+  ]);
+  await expect(final).resolves.toBe("hello world");
+  expect(onError).not.toHaveBeenCalled();
+});

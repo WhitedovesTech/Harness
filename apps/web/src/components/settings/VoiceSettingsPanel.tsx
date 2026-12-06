@@ -1238,7 +1238,10 @@ function TranscriptionTest(props: {
       text: draftRef.current,
       selection: { start: draftRef.current.length, end: draftRef.current.length },
     }),
-    commitDraft: (text) => setTranscript(text),
+    commitDraft: (text) => {
+      draftRef.current = text;
+      setTranscript(text);
+    },
   });
   return (
     <SettingsSearchTarget {...setting("transcription-test")} hidden={props.hidden}>

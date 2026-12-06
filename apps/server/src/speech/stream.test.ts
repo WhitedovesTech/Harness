@@ -3,23 +3,36 @@ import { it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { SpeechStreamEvent, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@ocean/contracts";
+import {
+  CloudSpeechError,
+  SpeechStreamEvent,
+  DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  type SpeechStreamCommand,
+} from "@ocean/contracts";
+import * as SecretResolver from "@ocean/secret-provider-core/server/SecretResolver";
+import * as ServerSettings from "../serverSettings.ts";
+import * as CloudSpeech from "./CloudSpeech.ts";
 import type { SpeechService, SpeechStream } from "./SpeechService.ts";
 import { runSpeechSocket } from "./stream.ts";
 import type * as NetAddress from "effect/net/NetAddress";
 
 const decodeEvent = Schema.decodeUnknownSync(Schema.fromJsonString(SpeechStreamEvent));
 
-function client(url: string) {
+function client(
+  url: string,
+  startCommand: Extract<SpeechStreamCommand, { type: "start" }> = {
+    type: "start",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  },
+) {
   const socket = new WebSocket(url);
-  socket.addEventListener("open", () =>
-    socket.send(JSON.stringify({ type: "start", options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS })),
-  );
+  socket.addEventListener("open", () => socket.send(JSON.stringify(startCommand)));
   const events: SpeechStreamEvent[] = [];
   let waiter: ReturnType<typeof Promise.withResolvers<SpeechStreamEvent>> | undefined;
   socket.addEventListener("message", ({ data }) => {
@@ -45,6 +58,7 @@ function client(url: string) {
 const withServer = Effect.fn("test.speech.withServer")(function* (
   startStream: SpeechService["Service"]["startStream"],
   run: (url: string) => Promise<void>,
+  cloudStartStream?: CloudSpeech.CloudSpeech["Service"]["startStream"],
 ) {
   const routes = HttpRouter.add(
     "GET",
@@ -52,7 +66,11 @@ const withServer = Effect.fn("test.speech.withServer")(function* (
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const socket = yield* request.upgrade;
-      yield* runSpeechSocket(socket, { startStream }).pipe(Effect.scoped);
+      yield* runSpeechSocket(
+        socket,
+        { startStream },
+        cloudStartStream ? { startStream: cloudStartStream } : undefined,
+      ).pipe(Effect.scoped);
       return HttpServerResponse.empty();
     }),
   );
@@ -197,4 +215,166 @@ it.effect("releases the stream when a started client goes silent", () =>
     yield* TestClock.adjust("1 minute");
     expect(yield* Deferred.isDone(released)).toBe(true);
   }),
+);
+
+class FakeGeminiSocket implements CloudSpeech.GeminiLiveWebSocketLike {
+  readyState = 0;
+  private readonly listeners = new Map<string, Array<(event: any) => void>>();
+  private readonly onSend: (socket: FakeGeminiSocket, payload: Record<string, unknown>) => void;
+
+  constructor(onSend: (socket: FakeGeminiSocket, payload: Record<string, unknown>) => void) {
+    this.onSend = onSend;
+    queueMicrotask(() => {
+      this.readyState = 1;
+      this.emit("open", {});
+    });
+  }
+
+  addEventListener(type: string, listener: (event: any) => void) {
+    const existing = this.listeners.get(type) ?? [];
+    existing.push(listener);
+    this.listeners.set(type, existing);
+  }
+
+  send(data: string) {
+    this.onSend(this, JSON.parse(data) as Record<string, unknown>);
+  }
+
+  close(code = 1000, reason = "") {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.emit("close", { code, reason });
+  }
+
+  emit(type: string, event: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+
+  emitJson(payload: Record<string, unknown>) {
+    this.emit("message", { data: JSON.stringify(payload) });
+  }
+}
+
+it.live("streams live Gemini partial transcripts and finalizes over /ws/voice", () =>
+  Effect.gen(function* () {
+    let chunkCount = 0;
+    const cloud = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+        ),
+      ),
+    );
+    const fakeGeminiLayer = Layer.succeed(
+      CloudSpeech.GeminiLiveWebSocketFactory,
+      () =>
+        new FakeGeminiSocket((ws, payload) => {
+          if ("setup" in payload) {
+            ws.emitJson({ setupComplete: {} });
+            return;
+          }
+          const rt = payload.realtimeInput as
+            | { audio?: { data: string }; audioStreamEnd?: boolean }
+            | undefined;
+          if (rt?.audio) {
+            chunkCount++;
+            if (chunkCount === 1) {
+              ws.emitJson({ serverContent: { interimInputTranscription: { text: "hel" } } });
+              ws.emitJson({ serverContent: { inputTranscription: { text: "hello " } } });
+            }
+          }
+          if (rt?.audioStreamEnd) {
+            ws.emitJson({
+              serverContent: { inputTranscription: { text: "world", finished: true } },
+            });
+          }
+        }),
+    );
+
+    yield* withServer(
+      () => Effect.die("local speech should not run for gemini"),
+      async (url) => {
+        const connection = client(url, {
+          type: "start",
+          provider: "gemini",
+          options: { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechRemoveFillerWords: false },
+        });
+        const events: SpeechStreamEvent[] = [];
+        try {
+          expect(await connection.next()).toEqual({ type: "ready" });
+          connection.socket.send(new Float32Array([0.25, 0.5]));
+          while (
+            events.filter((event) => event.type === "transcript").length < 2 ||
+            events.filter((event) => event.type === "update").length < 1
+          ) {
+            events.push(await connection.next());
+          }
+          expect(events.filter((event) => event.type === "update")).toEqual([
+            { type: "update", revision: 1, text: null },
+          ]);
+          expect(events.filter((event) => event.type === "transcript")).toEqual([
+            { type: "transcript", text: { committed: "", tentative: "hel" } },
+            { type: "transcript", text: { committed: "hello ", tentative: "" } },
+          ]);
+          connection.socket.send(JSON.stringify({ type: "finish" }));
+          let finished: SpeechStreamEvent | undefined;
+          while (!finished) {
+            const next = await connection.next();
+            if (next.type === "finished") finished = next;
+          }
+          expect(finished).toEqual({ type: "finished", text: "hello world" });
+        } finally {
+          connection.socket.close();
+        }
+      },
+      (provider, options) =>
+        cloud.startStream(provider, options).pipe(Effect.provide(fakeGeminiLayer)),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("forwards CloudSpeechError messages over /ws/voice if Gemini fails mid-stream", () =>
+  Effect.gen(function* () {
+    let activeSocket: FakeGeminiSocket | undefined;
+    const cloud = yield* CloudSpeech.CloudSpeech.pipe(
+      Effect.provide(
+        CloudSpeech.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+        ),
+      ),
+    );
+    const fakeGeminiLayer = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, () => {
+      activeSocket = new FakeGeminiSocket((ws, payload) => {
+        if ("setup" in payload) ws.emitJson({ setupComplete: {} });
+      });
+      return activeSocket;
+    });
+
+    yield* withServer(
+      () => Effect.die("local speech should not run"),
+      async (url) => {
+        const connection = client(url, {
+          type: "start",
+          provider: "gemini",
+          options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        });
+        try {
+          expect(await connection.next()).toEqual({ type: "ready" });
+          activeSocket!.close(1011, "RESOURCE_EXHAUSTED");
+          expect(await connection.next()).toEqual({
+            type: "error",
+            message: new CloudSpeechError({ provider: "gemini", reason: "rate-limit" }).message,
+          });
+        } finally {
+          connection.socket.close();
+        }
+      },
+      (provider, options) =>
+        cloud.startStream(provider, options).pipe(Effect.provide(fakeGeminiLayer)),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
 );

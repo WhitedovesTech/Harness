@@ -347,9 +347,14 @@ export const SPEECH_STREAM_MAX_CHUNK_BYTES = SPEECH_SAMPLE_RATE * 4;
 export const SPEECH_STREAM_MAX_QUEUED_BYTES = SPEECH_SAMPLE_RATE * 4 * 5 * 60;
 
 export const SpeechStreamCommand = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("start"), options: SpeechTranscriptionOptions }),
+  Schema.Struct({
+    type: Schema.Literal("start"),
+    options: SpeechTranscriptionOptions,
+    provider: Schema.optionalKey(CloudSpeechProvider),
+  }),
   Schema.Struct({ type: Schema.Literal("finish") }),
 ]);
+export type SpeechStreamCommand = typeof SpeechStreamCommand.Type;
 
 export const SpeechStreamText = Schema.Struct({
   committed: Schema.String,
@@ -364,6 +369,7 @@ export const SpeechStreamEvent = Schema.Union([
     revision: Schema.Int,
     text: Schema.NullOr(SpeechStreamText),
   }),
+  Schema.Struct({ type: Schema.Literal("transcript"), text: SpeechStreamText }),
   Schema.Struct({ type: Schema.Literal("finished"), text: Schema.String }),
   Schema.Struct({ type: Schema.Literal("error"), message: Schema.String }),
 ]);

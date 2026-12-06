@@ -1,10 +1,15 @@
+import type { SpeechStreamText } from "@ocean/contracts";
 import { msg } from "gt-i18n";
 import { MarkedText, translatableMessage } from "../errors/translatable.ts";
 import * as Schema from "effect/Schema";
 
+export type VoiceStreamingState = "connecting" | "listening";
+
 /** Cancellation is cooperative: settle only after the underlying work has stopped. */
 export type VoiceTranscriptionOptions = {
   readonly signal: AbortSignal;
+  readonly onStreamingState?: ((state: VoiceStreamingState) => void) | undefined;
+  readonly onLiveTranscript?: ((text: SpeechStreamText) => void) | undefined;
 };
 
 export type VoiceStreamingSession = {

@@ -1881,6 +1881,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       expectedText?: string;
       expandedCursorAfterReplace?: number;
       focusEditorAfterReplace?: boolean;
+      suppressTrigger?: boolean;
       citationComment?: {
         start: number;
         sourceAnchor: AssistantCitationSourceAnchor;
@@ -1939,7 +1940,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     setComposerCursor(nextCursor);
     setComposerTrigger(
-      isLiteralPendingAnswer ? null : detectComposerTrigger(next.text, nextExpandedCursor),
+      isLiteralPendingAnswer || options?.suppressTrigger
+        ? null
+        : detectComposerTrigger(next.text, nextExpandedCursor),
     );
     if (options?.focusEditorAfterReplace !== false) {
       window.requestAnimationFrame(() => {
@@ -1981,11 +1984,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     isComposerApprovalState ||
     activePendingIsResponding ||
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
+  const speechOwnerKey = questionAttachmentTarget ?? composerDraftTargetKey;
+  const liveSpeechDraftRef = useRef<{
+    readonly ownerKey: string;
+    readonly text: string;
+    readonly selection: { readonly start: number; readonly end: number };
+  } | null>(null);
   const speechInput = useEnvironmentSpeechInput({
     environmentId,
     projectId: activeProjectId,
     projectName,
-    ownerKey: questionAttachmentTarget ?? composerDraftTargetKey,
+    ownerKey: speechOwnerKey,
     disabled: dictationDisabled,
     label: activeThread?.title ?? null,
     presented: !hiddenThread,
@@ -2011,6 +2020,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 })),
         },
     readDraft: () => {
+      const pending = liveSpeechDraftRef.current;
+      if (pending && pending.ownerKey === speechOwnerKey && promptRef.current === pending.text) {
+        return { text: pending.text, selection: pending.selection };
+      }
+      liveSpeechDraftRef.current = null;
       const snapshot = readComposerSnapshot();
       return {
         text: snapshot.value,
@@ -2020,16 +2034,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       };
     },
-    commitDraft: (text, selection) => {
-      const snapshot = readComposerSnapshot();
-      const applied = applyPromptReplacement(0, snapshot.value.length, text, {
-        expectedText: snapshot.value,
+    commitDraft: (text, selection, options) => {
+      const pending = liveSpeechDraftRef.current;
+      const expectedText =
+        pending && pending.ownerKey === speechOwnerKey && promptRef.current === pending.text
+          ? pending.text
+          : readComposerSnapshot().value;
+      const applied = applyPromptReplacement(0, expectedText.length, text, {
+        expectedText,
         focusEditorAfterReplace: false,
+        ...(options?.live ? { suppressTrigger: true } : {}),
       });
       if (!applied) return;
+      if (options?.live) {
+        liveSpeechDraftRef.current = { ownerKey: speechOwnerKey, text, selection };
+      } else {
+        liveSpeechDraftRef.current = null;
+      }
       const cursor = collapseExpandedComposerCursor(text, selection.start, isLiteralPendingAnswer);
       setComposerCursor(cursor);
-      window.requestAnimationFrame(() => composerEditorRef.current?.focusAt(cursor));
+      if (!options?.live) {
+        window.requestAnimationFrame(() => composerEditorRef.current?.focusAt(cursor));
+      }
     },
   });
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;

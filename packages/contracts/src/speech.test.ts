@@ -1,12 +1,19 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "./speech.ts";
+import {
+  EnvironmentSpeechModel,
+  EnvironmentSpeechStatus,
+  SpeechStreamCommand,
+  SpeechStreamEvent,
+} from "./speech.ts";
 
 const decodeStatus = Schema.decodeUnknownSync(EnvironmentSpeechStatus);
 const encodeStatus = Schema.encodeSync(EnvironmentSpeechStatus);
 const decodeModel = Schema.decodeUnknownSync(EnvironmentSpeechModel);
 const encodeModel = Schema.encodeSync(EnvironmentSpeechModel);
+const decodeStreamCommand = Schema.decodeUnknownSync(SpeechStreamCommand);
+const decodeStreamEvent = Schema.decodeUnknownSync(SpeechStreamEvent);
 
 const legacyStatus = {
   supported: true,
@@ -94,4 +101,27 @@ it.each([
       }),
     ).toThrow();
   }
+});
+
+it("decodes cloud provider start commands and live transcript events", () => {
+  const command = decodeStreamCommand({
+    type: "start",
+    provider: "gemini",
+    options: {
+      speechLanguage: "auto",
+      speechTranslateToEnglish: false,
+      speechCustomWords: [],
+      speechRemoveFillerWords: true,
+    },
+  });
+  expect(command).toMatchObject({ type: "start", provider: "gemini" });
+
+  const event = decodeStreamEvent({
+    type: "transcript",
+    text: { committed: "hello ", tentative: "world" },
+  });
+  expect(event).toEqual({
+    type: "transcript",
+    text: { committed: "hello ", tentative: "world" },
+  });
 });
