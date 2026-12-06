@@ -14,6 +14,7 @@ import {
   ProviderUserInputAnswers,
   IsoDateTime,
   OrchestratorMcpFailure,
+  ThreadHandoffDetails,
   OrchestrationV2DispatchCommandResult,
   ThreadId,
   RunId,
@@ -169,12 +170,13 @@ const ThreadConfigureTool = Tool.make("ocean_thread_configure", {
 const ThreadTransferTool = Tool.make("ocean_thread_transfer", {
   ...commandTool,
   description:
-    "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `targetThreadId` in the same project. status: its context transfers.",
+    "Move context between threads. Omit `threadId` for this thread. fork: copy context from `sourcePoint` (default latest stable run) and optionally include `handoff` with goal and brief; the new thread waits. merge_back: return context to the related `targetThreadId` and optionally include `handoff` with a report. status: its context transfers.",
   parameters: Schema.Struct({
     action: Schema.Literals(["fork", "merge_back", "status"]),
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     sourcePoint: Schema.optional(OrchestrationV2ThreadForkSourcePoint),
+    handoff: Schema.optional(ThreadHandoffDetails),
     targetThreadId: Schema.optional(ThreadId),
     title: Schema.optional(TrimmedNonEmptyString),
   }),
@@ -187,6 +189,7 @@ const ThreadTransferTool = Tool.make("ocean_thread_transfer", {
           sourceThreadId: OrchestrationV2ContextTransfer.fields.sourceThreadId,
           targetThreadId: OrchestrationV2ContextTransfer.fields.targetThreadId,
           status: OrchestrationV2ContextTransfer.fields.status,
+          handoff: Schema.optional(ThreadHandoffDetails),
         }),
       ),
     }),

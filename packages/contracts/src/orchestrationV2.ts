@@ -1,5 +1,6 @@
 import { OrchestrationMessageContext } from "./composerContext.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
+import { ThreadHandoffDetails } from "./handoff.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -278,6 +279,7 @@ export const OrchestrationV2ContextTransfer = Schema.Struct({
   targetThreadId: ThreadId,
   sourcePoint: OrchestrationV2ContextSourcePoint,
   basePoint: Schema.NullOr(OrchestrationV2ContextSourcePoint),
+  handoff: Schema.optional(ThreadHandoffDetails),
   sourceProviderInstanceId: Schema.NullOr(ProviderInstanceId),
   sourceTokenUsage: Schema.optional(OrchestrationV2ProviderTurnTokenUsage),
   targetProviderInstanceId: Schema.NullOr(ProviderInstanceId),
@@ -3781,6 +3783,7 @@ export const OrchestrationV2Command = Schema.Union([
     targetThreadId: ThreadId,
     sourcePoint: OrchestrationV2ThreadForkSourcePoint,
     title: Schema.optional(TrimmedNonEmptyString),
+    handoff: Schema.optional(ThreadHandoffDetails),
     sideChat: Schema.optional(Schema.Boolean),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
@@ -3791,6 +3794,7 @@ export const OrchestrationV2Command = Schema.Union([
     sourceThreadId: ThreadId,
     targetThreadId: ThreadId,
     sourcePoint: OrchestrationV2ThreadForkSourcePoint,
+    handoff: Schema.optional(ThreadHandoffDetails),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({

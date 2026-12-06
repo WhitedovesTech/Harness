@@ -11,6 +11,7 @@ import {
 } from "@ocean/contracts";
 import { ACP_SESSION_MODE_OPTION_ID } from "@ocean/provider-acp/server/sessionConfig";
 import * as Effect from "effect/Effect";
+import { formatHandoffBrief } from "../orchestration-v2/handoff.ts";
 
 /** How much a runtime mode allows, narrowest first. */
 export function runtimeModeRank(mode: RuntimeMode): number {
@@ -150,7 +151,13 @@ export const providerOptionDescriptors = (
 
 /** The task as its child receives it, with the role the caller asked for. */
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
+  const task =
+    input.brief === undefined
+      ? input.task
+      : `${formatHandoffBrief(input.task, input.brief)}
+
+At completion, include a fenced \`\`\`handoff block containing a JSON object with status (completed, partial, blocked, or failed), summary, workspace (branch and commit, null when unavailable), filesChanged, testsRun, and openIssues. Use arrays of strings for the last three fields. Report only work and checks you actually performed.`;
   return input.role === undefined || input.role === "general"
-    ? input.task
-    : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
+    ? task
+    : `Act as the ${input.role} sub-agent for this task.\n\n${task}`;
 }

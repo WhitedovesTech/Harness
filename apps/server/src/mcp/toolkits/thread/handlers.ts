@@ -168,11 +168,12 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const { projection } = yield* readThread(input.threadId, ["contextTransfers"]);
         return {
           transfers: projection.contextTransfers.map(
-            ({ id, sourceThreadId, targetThreadId, status }) => ({
+            ({ id, sourceThreadId, targetThreadId, status, handoff }) => ({
               id,
               sourceThreadId,
               targetThreadId,
               status,
+              ...(handoff === undefined ? {} : { handoff }),
             }),
           ),
         };
@@ -195,6 +196,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
                 sourceThreadId: projection.thread.id,
                 targetThreadId,
                 sourcePoint,
+                ...(input.handoff === undefined ? {} : { handoff: input.handoff }),
                 createdBy: "agent",
                 creationSource: "mcp",
               })
@@ -209,6 +211,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               sourceThreadId: projection.thread.id,
               targetThreadId,
               sourcePoint,
+              ...(input.handoff === undefined ? {} : { handoff: input.handoff }),
               ...(input.title === undefined ? {} : { title: input.title }),
               createdBy: "agent",
               creationSource: "mcp",

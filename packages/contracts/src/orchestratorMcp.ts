@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { AuthMcpClientAccess } from "./auth.ts";
+import { HandoffBrief, HandoffReport } from "./handoff.ts";
 import {
   ContextTransferId,
   EnvironmentId,
@@ -170,7 +171,11 @@ export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
-  task: OrchestratorMcpPrompt,
+  task: OrchestratorMcpPrompt.annotate({ description: "Goal for the child agent." }),
+  brief: Schema.optional(HandoffBrief).annotate({
+    description:
+      "Relevant paths, constraints, done criteria, and the parent checkout. Use empty lists or null checkout values where appropriate.",
+  }),
   // Some providers send the whole target object as JSON text.
   target: Schema.optional(
     Schema.Union([OrchestratorMcpTarget, Schema.fromJsonString(OrchestratorMcpTarget)]),
@@ -241,6 +246,9 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
   summary: Schema.NullOr(Schema.String),
+  report: Schema.optional(HandoffReport).annotate({
+    description: "Structured completion report from the child, when supplied.",
+  }),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
     description:

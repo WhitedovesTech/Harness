@@ -19,6 +19,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
@@ -406,6 +407,29 @@ describe("ocean_worktree_handoff", () => {
     });
   });
 
+  it.effect("carries checkout context in the worktree continuation", () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      yield* runHandoff(harness, {
+        branch: "feature/continue",
+        continuationPrompt: "Fix the lexer",
+        brief: {
+          paths: ["src/lexer.ts"],
+          constraints: ["Keep the public API"],
+          doneCriteria: ["Lexer tests pass"],
+          parent: { branch: "main", commit: "abc123" },
+        },
+      });
+      expect(harness.dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          continuation: expect.objectContaining({
+            text: expect.stringContaining('"commit": "abc123"'),
+          }),
+        }),
+      );
+    });
+  });
+
   it.effect("uses the fetched commit and remote PR base for an explicit local alias", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -413,7 +437,8 @@ describe("ocean_worktree_handoff", () => {
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "handoff-remote-base-" });
       const cwd = `${directory}/repo`;
       const remote = `${directory}/remote.git`;
-      const worktreePath = `${directory}/worktree`;
+      const path = yield* Path.Path;
+      const worktreePath = path.join(directory, "worktree");
       yield* fs.makeDirectory(cwd);
       const command = (at: string, args: string[]) =>
         git.execute({ operation: "handoff-test", cwd: at, args });

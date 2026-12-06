@@ -138,6 +138,7 @@ import {
   runtimeModeRank,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
+import { readHandoffReport } from "../orchestration-v2/handoff.ts";
 import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -2038,6 +2039,7 @@ const make = Effect.gen(function* () {
         instanceId: task.providerInstanceId,
         model: task.model,
       };
+    const report = readHandoffReport(derivedResult);
     const result = {
       taskId: task.id,
       childThreadId: task.childThreadId,
@@ -2055,6 +2057,7 @@ const make = Effect.gen(function* () {
       executedModel: runExecutedModel(childControls, executionRun),
       options: modelSelection.options ?? [],
       summary: derivedResult,
+      ...(report === undefined ? {} : { report }),
       resultContextTransferId,
       latestTerminalRunId: terminalRun?.id ?? null,
       latestTerminalStatus:
@@ -2235,6 +2238,7 @@ const make = Effect.gen(function* () {
           ),
         );
     }
+    const report = readHandoffReport(task.result);
     return {
       taskId: task.id,
       childThreadId: null,
@@ -2253,6 +2257,7 @@ const make = Effect.gen(function* () {
       model: task.model,
       executedModel: task.executedModel ?? null,
       summary: task.result,
+      ...(report === undefined ? {} : { report }),
       resultContextTransferId: null,
       latestTerminalRunId: null,
       latestTerminalStatus: terminal

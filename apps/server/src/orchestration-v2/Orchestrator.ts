@@ -1,3 +1,4 @@
+import { readHandoffReport } from "./handoff.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -6235,7 +6236,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       threadId: command.targetThreadId,
       providerInstanceId: transfer.sourceProviderInstanceId ?? targetThread.providerInstanceId,
       occurredAt: now,
-      payload: transfer,
+      payload: {
+        ...transfer,
+        ...(command.handoff === undefined ? {} : { handoff: command.handoff }),
+      },
     });
   });
 
@@ -6386,6 +6390,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       targetThreadId: command.targetThreadId,
       sourcePoint: contextSourcePointForRun(sourceProjection, sourceRun),
       basePoint: forkTransfer.sourcePoint,
+      ...(command.handoff === undefined ? {} : { handoff: command.handoff }),
       sourceProviderInstanceId: sourceRun.providerInstanceId,
       targetProviderInstanceId: targetProjection.thread.modelSelection.instanceId,
       targetRunId: null,
@@ -15629,9 +15634,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         targetThreadId: parentThreadId,
         type: "subagent_result",
       });
+      const report = readHandoffReport(result.text);
       const resultTransfer: OrchestrationV2ContextTransfer = {
         id: resultTransferId,
         type: "subagent_result",
+        ...(report === undefined ? {} : { handoff: { report } }),
         sourceThreadId: childThreadId,
         targetThreadId: parentThreadId,
         sourcePoint: {

@@ -1699,6 +1699,15 @@ describe("OrchestratorMcpService provider resolution", () => {
             ? "runtime-request.updated"
             : "subagent.updated";
       const terminal = wake.endsWith("completion");
+      const handoffReport = {
+        status: "completed" as const,
+        summary: "Reviewed the change",
+        workspace: { branch: "review", commit: "6a1b2c3" },
+        filesChanged: [],
+        testsRun: ["lexer.test.ts"],
+        openIssues: [],
+      };
+      const handoffText = "done\n\n```handoff\n" + JSON.stringify(handoffReport) + "\n```";
       let ready = false;
       const task = () => ({
         id: taskId,
@@ -1711,7 +1720,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         childThreadId,
         model: "gpt-5.4",
         status: ready && terminal ? "completed" : "running",
-        result: ready && wake === "parent completion" ? "done" : null,
+        result: ready && wake === "parent completion" ? handoffText : null,
       });
       const child = () =>
         ({
@@ -1830,7 +1839,10 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.isFalse(result.waitTimedOut);
         if (terminal) {
           assert.equal(result.status, "completed");
-          if (wake === "parent completion") assert.equal(result.summary, "done");
+          if (wake === "parent completion") {
+            assert.equal(result.summary, handoffText);
+            assert.deepEqual(result.report, handoffReport);
+          }
         } else {
           assert.equal(result.status, "running");
           if (wake === "child question") assert.isTrue(result.hasPendingQuestion);

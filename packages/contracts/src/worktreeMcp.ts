@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { GitRefName, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { HandoffBrief } from "./handoff.ts";
 
 /** Uses the managed worktree folder; handoff detaches the provider, ending this turn and resuming there next run. */
 export const WorktreeMcpHandoffInput = Schema.Struct({
@@ -26,6 +27,9 @@ export const WorktreeMcpHandoffInput = Schema.Struct({
       description: "Work to resume in the worktree next turn. Omitted: thread waits.",
     }),
   ),
+  brief: Schema.optional(HandoffBrief).annotate({
+    description: "Structured checkout context for continuationPrompt.",
+  }),
 });
 export type WorktreeMcpHandoffInput = typeof WorktreeMcpHandoffInput.Type;
 

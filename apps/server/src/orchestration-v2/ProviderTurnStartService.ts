@@ -1200,7 +1200,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
+      const projectedMessageText = withMessageSenderNote(
         providerMessage,
         projectComposerContextForProvider({
           text: providerMessage.text,
@@ -1208,6 +1208,18 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
+      const transferDetails =
+        slashCommand || isProviderCommand(providerMessage)
+          ? []
+          : projection.contextTransfers.flatMap((transfer) =>
+              (transfer.type === "fork" || transfer.type === "merge_back") &&
+              transfer.targetThreadId === input.threadId &&
+              transfer.targetRunId === run.id &&
+              transfer.handoff !== undefined
+                ? [`Thread handoff\n${JSON.stringify(transfer.handoff, null, 2)}`]
+                : [],
+            );
+      const messageText = [projectedMessageText, ...transferDetails].join("\n\n");
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||
