@@ -826,6 +826,9 @@
   "166661f94b300f5b": "Klar",
   "d4d89c139de812a8": "Misslyckades",
   "c1e03a860c856245": "Stoppad",
+  "6b2c1ffa65525987": "{count, plural, one {{count} agent körs} other {{count} agenter körs}}",
+  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent klar} other {{count} agenter klara}}",
+  "53b6a1bb66a65417": "{count} väntar",
   "7e5abc299ead1d09": "Läser in plugins för {provider}",
   "21872f69ccbc711d": "Startar MCP-servrar för {provider}",
   "fedaa29ff8815a77": "Läser in hooks för {provider}",
@@ -924,7 +927,6 @@
   "352655bb7a196642": "{kind, select, sideChat {{need, select, input {Sidochatten behöver indata} approval {Sidochatten behöver godkännande} other {Sidochatten behöver dig}}} other {{need, select, input {Subagenten behöver indata} approval {Subagenten behöver godkännande} other {Subagenten behöver dig}}}}",
   "e931fd397ade526b": "{kind, select, sideChat {{need, select, input {{count} sidochattar behöver indata} approval {{count} sidochattar behöver godkännande} other {{count} sidochattar behöver dig}}} subagent {{need, select, input {{count} subagenter behöver indata} approval {{count} subagenter behöver godkännande} other {{count} subagenter behöver dig}}} other {{need, select, input {{count} trådar behöver indata} approval {{count} trådar behöver godkännande} other {{count} trådar behöver dig}}}}",
   "4bed196a655ab14f": "{live} av {total} agenter arbetar",
-  "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent klar} other {{count} agenter klara}}",
   "4dd09c829329a994": "Köat meddelande",
   "c0ea8898cd494336": "Kunde inte kontrollera den här anslutningens åtkomst till diagnostik och användning.",
   "953b6473de4b9ad6": "Den här anslutningen har inte åtkomst till diagnostik och användning.",
@@ -1873,6 +1875,7 @@
   "a1fcc064a5cece14": "Kopiera tråd",
   "2eb493c9e7a5fe9a": "Länka pull request till tråd",
   "abbbacfec60327d7": "Visa länkade objekt",
+  "f9924b3f1b899d24": "Visa agenter",
   "9b0b1c3cd6f0fe1a": "Öppna valv",
   "67f5b13c3c7bcd40": "Dela med gäst",
   "82da5b8b340217ac": "Starta om agentsessionen",
@@ -2553,6 +2556,7 @@
   "ac0de2a59d9c8860": "Enhet",
   "1354df9fb7278843": "Titta på en iOS-simulator eller Android-emulator.",
   "fdcd9643e2e63b15": "Ställ en sidofråga medan tråden fortsätter arbeta.",
+  "2632f324dc2d9c48": "Agenter",
   "1944f04b75ddf26d": "Tråd på {label}",
   "314cfeebf191ba0d": "behöver godkännande",
   "4e5b7363441a3831": "behöver input",
@@ -3344,6 +3348,27 @@
   "f2a955905704b91d": "{hours} h {minutes} min",
   "3609f564a63c8eca": "{minutes} min",
   "9251bb742f60720d": "{hours} h",
+  "112cdbb01b00d6dc": "{summary}. Öppna agenter.",
+  "e2555840cd6b2d65": "Orkestrerare",
+  "90ec7fe00a44ea52": "Öppna chatten {title}",
+  "0bc72950072ee1aa": [
+    "på ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "2a61b633ec5035a5": "Inga agenter än",
+  "de45b075b016cb14": [
+    "Visa ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " till"
+  ],
   "035aab5e99159bd8": "{count, plural, one {… {hidden} tecken i mitten visas inte.} other {… {hidden} tecken i mitten visas inte.}} Texten slutar med:",
   "011b1ef726fa9928": "Scrolla i varje del för att läsa allt.",
   "6c6e16b9488f8b91": "Scrolla för att läsa allt.",
@@ -4205,6 +4230,7 @@
   "c1844a6d9443df20": "Lägger till den här sidochatten i huvudtrådens nästa meddelande.",
   "e42d6bd2de470521": "Ta bort sidochatt",
   "6a116665c8d9ad75": "Stäng sidochatt",
+  "a44518271d9c26ee": "Tillbaka till agenter",
   "a5e57fdfde50aade": "Lägg till i chatten",
   "492a438bf9dbd45d": "Den här sidochatten togs bort.",
   "255a537ab23ddd2d": "Den här tråden är inte längre tillgänglig.",
@@ -4326,15 +4352,6 @@
   ],
   "e58a1d884fa1d8f2": "Tråddetaljer",
   "43c5fbd02c6f330a": "Visa mindre",
-  "de45b075b016cb14": [
-    "Visa ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " till"
-  ],
   "02d9667ff2c8e0b8": "Ärende {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} kommentar} other {{count} kommentarer}}",
   "6cb3c5e8506f5c33": "Miljö och worktree",
@@ -4425,7 +4442,6 @@
   "dcc2eb7f42d0ac64": "stoppad",
   "b8531f1dc1ad2675": "klar",
   "58d50eb72243ff0b": "inte startad",
-  "90ec7fe00a44ea52": "Öppna chatten {title}",
   "eb5016ae059060f7": "Stoppa arbetsflödet {label}",
   "26cdfa7256962a1e": "Fäll ihop {label}",
   "947b0173a3989335": "Fäll ut {label}",
@@ -4434,7 +4450,6 @@
   "e3f5d0845373dbc9": "{count, plural, one {{settled}/{count} agent} other {{settled}/{count} agenter}}",
   "70821a606b7a7b4f": "Stoppa hela arbetsflödet",
   "14172f88d51d8511": "Misslyckad",
-  "2a61b633ec5035a5": "Inga agenter än",
   "c206140543c3ed2a": "Startar",
   "9c7fbfd113775555": "Körs",
   "2761dfae1e729195": "I kö",
@@ -4484,14 +4499,6 @@
       "v": "v"
     },
     " misslyckades"
-  ],
-  "0bc72950072ee1aa": [
-    "på ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "3237699bd13dd4bb": "Stoppa subagent",
   "075398ac562d74b0": "Koppla från agentsession",
@@ -6299,7 +6306,6 @@
   "c193540d6298ce6a": "Konfigurera",
   "2ca89fd7bbd7ea94": "Den här anslutningen kan inte styra terminaler.",
   "fb41d01d5dadcac0": "Den här anslutningen kan inte hantera agenter.",
-  "2632f324dc2d9c48": "Agenter",
   "598d1d38b945c279": "Lägg till fler agenter",
   "615a8310fb4afa0b": "Konfigurera en agent",
   "878c6bcda7eb5adc": "Kunde inte kontrollera projekt. {error}",

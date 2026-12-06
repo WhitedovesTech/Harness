@@ -147,6 +147,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  useAgentTree,
   useAnyEnvironmentHiding,
   useDelegatedUnderParent,
   useHiddenThreadKeys,
@@ -156,6 +157,7 @@ import {
   useVisibleThreadShells,
   waitForProject,
 } from "../state/entities";
+import { agentTreeHeadline } from "@ocean/client-runtime/state/thread-agent-tree";
 import { isShownUnderParent, visibleLinkedThreads } from "@ocean/client-runtime/state/threads";
 import {
   resolveThreadActionProjectRef,
@@ -529,6 +531,9 @@ function OpenCommandPaletteDialog(props: {
         ? scopeThreadRef(activeThread.environmentId, activeThread.id)
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
+  const agentTree = useAgentTree(
+    activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
+  );
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
@@ -1573,6 +1578,21 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (activeThread !== null && agentTree !== null && agentTree.counts.total > 0) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-thread-agents",
+      searchTerms: ["agents", "subagents", "workflow", "orchestrator", "tree", "running"],
+      title: gt("Show agents"),
+      description: agentTreeHeadline(agentTree.counts, messages),
+      icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "workflow");
       },
     });
   }

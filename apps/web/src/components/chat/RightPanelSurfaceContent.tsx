@@ -12,6 +12,7 @@ import type {
 } from "@ocean/contracts";
 import { scopedThreadKey } from "@ocean/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import { AgentsWorkflowPanel } from "./AgentsWorkflowPanel";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -232,6 +233,8 @@ export function RightPanelSurfaceContent(props: {
       );
     case "pull-requests":
       return <ThreadPullRequestsPanel threadRef={threadRef} />;
+    case "workflow":
+      return <AgentsWorkflowPanel threadRef={threadRef} />;
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

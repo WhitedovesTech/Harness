@@ -41,6 +41,29 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("opens the agents view as one tab that survives a reload and reopens once closed", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "workflow");
+    store.open(refA, "workflow");
+    const panel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(panel().surfaces).toEqual([{ id: "workflow", kind: "workflow" }]);
+    expect(panel().activeSurfaceId).toBe("workflow");
+
+    await reloadRightPanelStore();
+    expect(panel().surfaces).toEqual([{ id: "workflow", kind: "workflow" }]);
+
+    useRightPanelStore.getState().closeSurface(refA, "workflow");
+    expect(panel().surfaces).toEqual([]);
+    await reopenClosedView(useClosedViewStore.getState().entries[0]!, {
+      workspaceAvailable: true,
+      openPreview: () => {
+        throw new Error("A workflow tab must not create a browser session");
+      },
+    });
+    expect(panel().surfaces).toEqual([{ id: "workflow", kind: "workflow" }]);
+  });
+
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

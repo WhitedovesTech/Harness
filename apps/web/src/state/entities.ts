@@ -30,6 +30,7 @@ import type {
   TurnItemId,
 } from "@ocean/contracts";
 import type { ThreadCheckpointSummary } from "@ocean/client-runtime/state/thread-checkpoints";
+import { deriveAgentTree, type AgentTree } from "@ocean/client-runtime/state/thread-agent-tree";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
@@ -470,6 +471,74 @@ export function useThreadRelationshipShells(
   ref: ScopedThreadRef,
 ): ReadonlyArray<OrchestrationV2ThreadShell> {
   return useAtomValue(relationshipShellsAtomFamily(threadKey(ref)));
+}
+
+const EMPTY_SHELLS: ReadonlyArray<OrchestrationV2ThreadShell> = Object.freeze([]);
+const EMPTY_AGENT_TREE_SHELLS_ATOM = Atom.make(EMPTY_SHELLS).pipe(
+  Atom.withLabel("web-thread-agent-tree-shells:empty"),
+);
+
+/**
+ * The thread's own shell followed by every subagent thread beneath it, at any depth. Most threads
+ * have none, so the scan for children stops at the first match and builds nothing without one.
+ */
+const agentTreeShellsAtomFamily = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  let previous = EMPTY_SHELLS;
+  return Atom.make((get) => {
+    // Quiet shells hold still through streaming, so a working agent does not repaint the panel.
+    const quietShell = (thread: OrchestrationV2ThreadShell) =>
+      get(environmentThreadShells.quietThreadShellAtom({ ...ref, threadId: thread.id }))?.source ??
+      thread;
+    const root = get(environmentThreadShells.quietThreadShellAtom(ref))?.source;
+    if (root === undefined) {
+      previous = EMPTY_SHELLS;
+      return previous;
+    }
+    const reached: OrchestrationV2ThreadShell[] = [root];
+    const threads = get(environmentThreadShells.environmentThreadsAtom(ref.environmentId));
+    const isChild = (thread: OrchestrationV2ThreadShell) =>
+      thread.lineage.relationshipToParent === "subagent" && thread.lineage.parentThreadId !== null;
+    if (
+      threads.some((thread) => isChild(thread) && thread.lineage.parentThreadId === ref.threadId)
+    ) {
+      const childrenByParent = new Map<ThreadId, OrchestrationV2ThreadShell[]>();
+      for (const thread of threads) {
+        if (!isChild(thread)) continue;
+        const parentId = thread.lineage.parentThreadId!;
+        const siblings = childrenByParent.get(parentId);
+        if (siblings === undefined) childrenByParent.set(parentId, [thread]);
+        else siblings.push(thread);
+      }
+      const seen = new Set<ThreadId>([ref.threadId]);
+      const pending = [ref.threadId];
+      for (const parent of pending) {
+        for (const child of childrenByParent.get(parent) ?? []) {
+          if (seen.has(child.id)) continue;
+          seen.add(child.id);
+          pending.push(child.id);
+          reached.push(quietShell(child));
+        }
+      }
+    }
+    if (arrayElementsEqual(previous, reached)) return previous;
+    previous = reached;
+    return reached;
+  }).pipe(Atom.withLabel(`web-thread-agent-tree-shells:${key}`));
+});
+
+/**
+ * The thread as an orchestrator with its agents beneath it, or null when it has no shell yet.
+ * Derived from the shell and the thread's own subagent rows, so it adds nothing to the wire.
+ */
+export function useAgentTree(ref: ScopedThreadRef | null): AgentTree | null {
+  const shells = useAtomValue(
+    ref === null ? EMPTY_AGENT_TREE_SHELLS_ATOM : agentTreeShellsAtomFamily(threadKey(ref)),
+  );
+  const subagents = useQuietThreadProjection(ref)?.projection.subagents;
+  const root = shells[0];
+  if (root === undefined) return null;
+  return deriveAgentTree({ root, shells, subagents: subagents ?? [] });
 }
 
 interface SubagentChild {
