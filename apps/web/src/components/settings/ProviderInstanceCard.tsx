@@ -1351,7 +1351,11 @@ export function ProviderInstanceCard({
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
         <SettingsRow title={gt("Status")} status={statusContent} />
         {enabled && effectiveProvider ? (
-          <ProviderQuotaStrip provider={effectiveProvider} variant="settings" />
+          <ProviderQuotaStrip
+            provider={effectiveProvider}
+            environmentId={environmentId}
+            variant="settings"
+          />
         ) : null}
         <SettingsRow
           title={gt("Display name")}

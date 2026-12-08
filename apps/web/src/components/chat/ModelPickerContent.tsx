@@ -1258,6 +1258,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             entryByInstanceId.get(selectedInstanceId) !== undefined ? (
               <ProviderQuotaStrip
                 provider={entryByInstanceId.get(selectedInstanceId)!.snapshot}
+                environmentId={props.environmentId}
+                model={selectedInstanceId === props.activeInstanceId ? activeModelSlug : undefined}
                 variant="picker"
                 onOpenUsage={onRequestClose}
               />

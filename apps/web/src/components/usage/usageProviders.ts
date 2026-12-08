@@ -37,6 +37,21 @@ export const PROVIDER_PRESENTATION = {
     color: "#8c7bd1",
     driverKind: ProviderDriverKind.make("antigravity"),
   },
+  deepseek: {
+    label: "DeepSeek",
+    color: "#4d6bfe",
+    driverKind: ProviderDriverKind.make("deepseek"),
+  },
+  kiro: {
+    label: "Kiro",
+    color: "#9b72cf",
+    driverKind: ProviderDriverKind.make("kiro"),
+  },
+  acp: {
+    label: "ACP",
+    color: "#6b9e78",
+    driverKind: ProviderDriverKind.make("acpRegistry"),
+  },
   pi: {
     label: "Pi",
     color: "#4d9f8a",

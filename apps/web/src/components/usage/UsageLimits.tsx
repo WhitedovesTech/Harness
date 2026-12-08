@@ -39,6 +39,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { LocalUsageSection } from "./LocalUsageMeters";
 import { formatResetsIn, resetCreditChoices } from "@ocean/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -438,5 +439,10 @@ export function UsageLimitsSection({
       ];
     }),
   );
-  return <UsageLimitsPooled presentations={selected} now={now} />;
+  return (
+    <>
+      <UsageLimitsPooled presentations={selected} now={now} />
+      <LocalUsageSection presentations={selected} now={now} />
+    </>
+  );
 }

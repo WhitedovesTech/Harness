@@ -703,20 +703,6 @@ export function UsageLimitsPooled({
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
-  const localTrackedProviders = [
-    ...new Map(
-      [...presentations.values()].flatMap((presentation) =>
-        (presentation.serverConfig?.providers ?? [])
-          .filter(
-            (provider) =>
-              provider.enabled &&
-              provider.installed &&
-              (provider.usageLimits === undefined || provider.usageLimits.windows.length === 0),
-          )
-          .map((provider) => [`${provider.driver}:${provider.instanceId}`, provider] as const),
-      ),
-    ).values(),
-  ];
   return (
     <div className="flex flex-col gap-8">
       {pools.length === 0 &&
@@ -839,21 +825,6 @@ export function UsageLimitsPooled({
         </section>
       ))}
       <LimitNotices notices={notices} />
-      {localTrackedProviders.length > 0 ? (
-        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-card/30 px-4 py-3 text-xs text-muted-foreground">
-          <span>
-            <T>
-              Local token & cost history active for{" "}
-              <Var>
-                {localTrackedProviders
-                  .map((p) => p.displayName?.trim() || String(p.driver))
-                  .join(", ")}
-              </Var>{" "}
-              (no remote % window reported).
-            </T>
-          </span>
-        </section>
-      ) : null}
     </div>
   );
 }
