@@ -16,23 +16,44 @@ export const equal = (left: string, right: string) => {
   return a.length === b.length && NodeCrypto.timingSafeEqual(a, b);
 };
 
-export function makePasswordHasher() {
+// Runs at most `concurrency` tasks at once and queues up to `queueLimit` more in arrival order.
+// Beyond that the caller is turned away, so a burst waits briefly instead of failing outright
+// while memory stays bounded (each scrypt holds ~128 MiB).
+export function makeLimiter(concurrency: number, queueLimit: number) {
   let running = 0;
-  const derive = async (password: string, salt: string) => {
-    if (running >= 2) throw new ControlError({ code: "rate_limited" });
-    running += 1;
+  const waiting: Array<() => void> = [];
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
+  };
+  return async <A>(task: () => Promise<A>): Promise<A> => {
+    if (running < concurrency) running += 1;
+    else if (waiting.length >= queueLimit) throw new ControlError({ code: "rate_limited" });
+    else await new Promise<void>((resolve) => waiting.push(resolve));
     try {
+      return await task();
+    } finally {
+      release();
+    }
+  };
+}
+
+export function makePasswordHasher(
+  limits = { concurrency: 2, queueLimit: 32 },
+  cost = passwordOptions,
+) {
+  const limited = makeLimiter(limits.concurrency, limits.queueLimit);
+  const derive = (password: string, salt: string) =>
+    limited(async () => {
       const derived = await new Promise<Buffer>((resolve, reject) => {
-        NodeCrypto.scrypt(password, Buffer.from(salt, "hex"), 32, passwordOptions, (error, key) => {
+        NodeCrypto.scrypt(password, Buffer.from(salt, "hex"), 32, cost, (error, key) => {
           if (error) reject(error);
           else resolve(key);
         });
       });
       return derived.toString("hex");
-    } finally {
-      running -= 1;
-    }
-  };
+    });
   return {
     hash: async (password: string) => {
       const salt = NodeCrypto.randomBytes(16).toString("hex");

@@ -22,6 +22,7 @@ import { Mail } from "./Mail.ts";
 const minute = 60_000;
 const day = 24 * 60 * minute;
 const challengeLifetime = 15 * minute;
+const unverifiedLifetime = day;
 const maxCodeAttempts = 5;
 const iso = (time: number) => DateTime.formatIso(DateTime.makeUnsafe(time));
 
@@ -125,6 +126,12 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
       db.transaction(() => {
         db.run("DELETE FROM challenges WHERE expires_at <= ?", now);
         if (purpose === "signup") {
+          // Anyone can start a signup for any address, so unclaimed rows must not pile up.
+          db.run(
+            "DELETE FROM users WHERE verified_at IS NULL AND created_at < ? " +
+              "AND NOT EXISTS (SELECT 1 FROM challenges WHERE challenges.email = users.email)",
+            now - unverifiedLifetime,
+          );
           db.run(
             "INSERT INTO users(id,email,created_at) VALUES(?,?,?) ON CONFLICT(email) DO NOTHING",
             newId(),

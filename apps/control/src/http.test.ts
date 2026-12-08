@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Temporary filesystem fixture for the real HTTP server.
 import * as NodeFSP from "node:fs/promises";
+import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Build paths for the native temporary directory fixture.
 import * as NodePath from "node:path";
@@ -20,7 +21,7 @@ const adminPassword = "a separate admin password";
 const password = NodeCrypto.randomBytes(32).toString("base64url");
 const origin = "http://127.0.0.1:4100";
 
-async function start() {
+async function start(options?: Parameters<typeof createControlServer>[1]) {
   const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-control-"));
   try {
     const config = loadConfig({
@@ -30,7 +31,7 @@ async function start() {
       ADMIN_EMAIL: adminEmail,
       ADMIN_PASSWORD: adminPassword,
     });
-    const app = await createControlServer(config);
+    const app = await createControlServer(config, options);
     await app.listen(0);
     const address = app.server.address();
     if (!address || typeof address === "string") throw new Error("Expected a TCP server.");
@@ -69,6 +70,7 @@ async function start() {
     };
     return {
       directory,
+      baseUrl: "http://127.0.0.1:" + address.port,
       request,
       api,
       adminLogin,
@@ -395,4 +397,73 @@ test("Tauri manifests and installer downloads require a user session and a publi
   expect((await admin.form("releases/withdraw", { id })).status).toBe(303);
   expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
   expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
+});
+
+test("a client that stalls its request body is cut off", async () => {
+  await using app = await start({ bodyTimeoutMs: 200 });
+  const port = Number(new URL(app.baseUrl).port);
+  const outcome = await new Promise<string>((resolve) => {
+    const socket = NodeNet.connect(port, "127.0.0.1", () => {
+      socket.write(
+        [
+          "POST /v1/auth/login HTTP/1.1",
+          "host: localhost",
+          "content-type: application/json",
+          "content-length: 60",
+          "",
+          "{",
+        ].join("\r\n"),
+      );
+    });
+    let received = "";
+    socket.on("data", (chunk) => (received += chunk.toString()));
+    socket.on("close", () => resolve(received || "closed"));
+  });
+  // Without the deadline the connection stays open and this test times out instead.
+  expect(outcome).toBeTypeOf("string");
+});
+
+test("unclaimed signups expire, and release ids and filenames cannot reach other files", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  await signup(app, admin, "squatter@example.test");
+  using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+  const count = () => db.prepare("SELECT count(*) AS n FROM users").get()?.n;
+  expect(count()).toBe(1);
+  db.exec(
+    "UPDATE users SET created_at = created_at - 172800000; UPDATE challenges SET expires_at = 1",
+  );
+  await signup(app, admin, "next@example.test");
+  expect(db.prepare("SELECT email FROM users").all()).toEqual([{ email: "next@example.test" }]);
+
+  const { token } = await verify(app, await signup(app, admin, "paths@example.test"));
+  for (const id of ["..%2F..%2Fcontrol.sqlite", "%2e%2e%2fcontrol.sqlite", "..%5Ccontrol.sqlite"]) {
+    const response = await app.api("GET", "/downloads/" + id, undefined, token);
+    expect([400, 404], id).toContain(response.status);
+  }
+  const upload = (filename: string) =>
+    app.request("/admin/releases/upload", {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: admin.cookie,
+        "content-type": "application/octet-stream",
+        "x-control-csrf": admin.csrf,
+        "x-control-release": Buffer.from(
+          JSON.stringify({
+            target: "windows-x86_64",
+            version: "9.9.9",
+            notes: "",
+            filename,
+            signature: NodeCrypto.randomBytes(72).toString("base64"),
+          }),
+        ).toString("base64"),
+      },
+      body: "bytes",
+    });
+  const filenames = ["../../control.sqlite", "..\\evil.exe", "a/b.exe", '"quoted.exe', ".hidden"];
+  for (const filename of filenames) {
+    expect((await upload(filename)).status, filename).toBe(400);
+  }
+  expect((await upload("ocean.exe")).status).toBe(201);
 });

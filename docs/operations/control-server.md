@@ -48,7 +48,7 @@ The Gemini Live key is encrypted at rest. Signed-in Ocean clients receive the ke
 
 ## HTTP API
 
-The [shared Schema contracts](../../packages/contracts/src/control.ts) define the request and response fields. POST and PUT requests with a body use `application/json`. Protected routes use `Authorization: Bearer <token>`. User sessions expire after 30 days. Errors use `{"error":"<code>"}`, with HTTP 409 on Vault revision conflicts and HTTP 429 with `Retry-After` on rate limits.
+The [shared Schema contracts](../../packages/contracts/src/control.ts) define the request and response fields. POST and PUT requests with a body use `application/json`. Protected routes use `Authorization: Bearer <token>`. User sessions expire after 30 days. Errors use `{"error":"<code>"}`, with HTTP 409 on Vault revision conflicts and HTTP 429 with `Retry-After` on rate limits. Password hashing runs two derivations at a time; a burst waits in a queue of 32 and anything beyond that receives 429. JSON and form bodies must arrive within 10 seconds.
 
 | Method and route                             | Access | Success                                                                                                                                                    |
 | -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

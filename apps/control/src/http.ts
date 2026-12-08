@@ -60,18 +60,38 @@ function contentType(request: NodeHttp.IncomingMessage) {
   return header(request, "content-type").split(";", 1)[0]?.trim().toLowerCase();
 }
 
-async function body(request: NodeHttp.IncomingMessage, type: string, limit: number) {
+// The listener's request timeout has to cover installer uploads, so small JSON and form bodies get
+// their own deadline: an unauthenticated client cannot hold a connection by dripping bytes.
+async function body(
+  request: NodeHttp.IncomingMessage,
+  type: string,
+  limit: number,
+  timeoutMs: number,
+) {
   if (contentType(request) !== type) throw new ControlError({ code: "bad_request" });
   if (Number(header(request, "content-length")) > limit)
     throw new ControlError({ code: "too_large" });
   let length = 0;
+  let timedOut = false;
   const chunks: Buffer[] = [];
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    const bytes = Buffer.from(chunk);
-    length += bytes.length;
-    if (length > limit) throw new ControlError({ code: "too_large" });
-    chunks.push(bytes);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    request.destroy();
+  }, timeoutMs);
+  try {
+    for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+      const bytes = Buffer.from(chunk);
+      length += bytes.length;
+      if (length > limit) throw new ControlError({ code: "too_large" });
+      chunks.push(bytes);
+    }
+  } catch (error) {
+    if (timedOut) throw new ControlError({ code: "bad_request" });
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
+  if (timedOut) throw new ControlError({ code: "bad_request" });
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -188,7 +208,11 @@ const layers = (config: ControlConfig) =>
     Layer.provide(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)),
   );
 
-export async function createControlServer(config: ControlConfig) {
+export async function createControlServer(
+  config: ControlConfig,
+  options: { readonly bodyTimeoutMs?: number } = {},
+) {
+  const bodyTimeoutMs = options.bodyTimeoutMs ?? 10_000;
   const runtime = ManagedRuntime.make(layers(config));
   const run = runtime.runPromise.bind(runtime);
   try {
@@ -247,6 +271,7 @@ export async function createControlServer(config: ControlConfig) {
                     request,
                     jsonType,
                     route.path === ControlApi.putVault.path ? 1_405_000 : 8_192,
+                    bodyTimeoutMs,
                   ),
                 );
         const output = await run(
@@ -366,7 +391,7 @@ export async function createControlServer(config: ControlConfig) {
         }
         if (method === "POST") {
           try {
-            const fields = new URLSearchParams(await body(request, formType, 8_192));
+            const fields = new URLSearchParams(await body(request, formType, 8_192, bodyTimeoutMs));
             const input = decode(ControlAdminCredentials, {
               email: fields.get("email"),
               password: fields.get("password"),
@@ -462,7 +487,7 @@ export async function createControlServer(config: ControlConfig) {
       }
       if (method !== "POST") throw new ControlError({ code: "not_found" });
       try {
-        const fields = new URLSearchParams(await body(request, formType, 8_192));
+        const fields = new URLSearchParams(await body(request, formType, 8_192, bodyTimeoutMs));
         if (!equal(admin.csrf, fields.get("csrf") ?? ""))
           throw new ControlError({ code: "forbidden" });
         await run(auth.adminSession(token));
