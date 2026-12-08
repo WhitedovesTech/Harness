@@ -1,4 +1,4 @@
-import { scopeThreadRef } from "@ocean/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@ocean/client-runtime/environment";
 import type { SideThreadOpenIntent } from "@ocean/client-runtime/side-thread";
 import { resolveSubagentMetadata } from "@ocean/client-runtime/state/subagent-display";
 import {
@@ -17,11 +17,16 @@ import { cn } from "../../lib/utils";
 import { openSideThread } from "../../lib/sideChatPane";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
-import { useAgentTree } from "../../state/entities";
+import { useAgentTree, useQuietThreadProjection, useThreadShell } from "../../state/entities";
+import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
+import { toastManager } from "../ui/toast";
 import { AgentDetailsPopover } from "./AgentDetailsPopover";
+import { openAgentMap, useAgentMapRequest } from "./agentMapRequest";
 import { AgentElapsed } from "./AgentElapsed";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 
@@ -38,6 +43,241 @@ const RAW_STATUS: Record<AgentTreeStatus, string> = {
 };
 
 const ORCHESTRATOR_LABEL = msg("Orchestrator");
+
+type MapBranch = { node: AgentTreeNode; children: MapBranch[] };
+
+function mapBranches(agents: ReadonlyArray<AgentTreeNode>) {
+  const roots: MapBranch[] = [];
+  const stack: MapBranch[] = [];
+  for (const node of agents) {
+    const branch = { node, children: [] };
+    while (stack.length > 0 && stack[stack.length - 1]!.node.depth >= node.depth) stack.pop();
+    const parent = stack[stack.length - 1];
+    (parent ? parent.children : roots).push(branch);
+    stack.push(branch);
+  }
+  return roots;
+}
+
+function MapBranches(props: {
+  branches: MapBranch[];
+  onSelect: (node: AgentTreeNode) => void;
+  providers: ReadonlyArray<ServerProvider> | undefined;
+  providerEntries: ReadonlyArray<ProviderInstanceEntry>;
+}) {
+  return (
+    <div className="relative ms-8 flex flex-col gap-2 before:absolute before:start-[-32px] before:top-1/2 before:h-px before:w-4 before:bg-border">
+      {props.branches.map((branch) => (
+        <div
+          key={branch.node.key}
+          className="relative flex items-center before:absolute before:start-[-16px] before:top-1/2 before:h-px before:w-4 before:bg-border after:absolute after:inset-y-0 after:start-[-16px] after:w-px after:bg-border first:after:top-1/2 last:after:bottom-1/2 only:after:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => props.onSelect(branch.node)}
+            className="flex w-[300px] shrink-0 items-center gap-2 rounded-lg border border-border bg-card p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <AgentRowBody
+              node={{ ...branch.node, depth: 0 }}
+              providers={props.providers}
+              providerEntries={props.providerEntries}
+            />
+          </button>
+          {branch.children.length > 0 ? (
+            <MapBranches {...props} branches={branch.children} />
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AgentMap(props: {
+  tree: AgentTree;
+  threadRef: ScopedThreadRef;
+  providers: ReadonlyArray<ServerProvider> | undefined;
+  providerEntries: ReadonlyArray<ProviderInstanceEntry>;
+  openThread: (node: AgentTreeNode, intent: SideThreadOpenIntent) => void;
+}) {
+  const request = useAgentMapRequest((state) => state.request);
+  const current = request?.threadKey === scopedThreadKey(props.threadRef) ? request : null;
+  const open = current !== null;
+  const selectedKey = current?.agentKey ?? null;
+  const setSelectedKey = (agentKey: string | null) => openAgentMap(props.threadRef, agentKey);
+  const setOpen = (value: boolean) => {
+    if (!value) useAgentMapRequest.setState({ request: null });
+  };
+  const projection = useQuietThreadProjection(props.threadRef)?.projection;
+  const shell = useThreadShell(props.threadRef)?.source;
+  const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
+  const gt = useGT();
+  const [stopping, setStopping] = useState(false);
+  const requestedAgent = projection?.subagents.find((entry) => entry.id === selectedKey);
+  const selected = [props.tree.root, ...props.tree.agents].find(
+    (node) =>
+      node.key === selectedKey ||
+      (requestedAgent?.childThreadId != null && node.threadId === requestedAgent.childThreadId),
+  );
+  const agent = projection?.subagents.find(
+    (entry) =>
+      entry.id === selectedKey ||
+      (selected?.threadId != null && entry.childThreadId === selected.threadId),
+  );
+  const childRef =
+    selected?.threadId && !selected.remote
+      ? scopeThreadRef(props.threadRef.environmentId, selected.threadId)
+      : null;
+  const childProjection = useQuietThreadProjection(childRef)?.projection;
+  const tools =
+    childProjection?.visibleTurnItems.filter(
+      ({ item }) => item.type === "command_execution" || item.type === "dynamic_tool",
+    ) ?? [];
+  const canStop =
+    agent &&
+    agent.startedAt &&
+    ["pending", "running", "waiting"].includes(agent.status) &&
+    (agent.origin === "app_owned" ||
+      (agent.driver === "claudeAgent" &&
+        agent.runId != null &&
+        agent.nativeTaskRef?.strength === "strong" &&
+        agent.nativeTaskRef.nativeId !== null));
+  const { modelLabel } = useAgentModelLabel(selected ?? props.tree.root, props.providers);
+  const branches = mapBranches(props.tree.agents);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          openAgentMap(props.threadRef);
+        }}
+      >
+        <T>Expand map</T>
+      </Button>
+      <DialogPopup className={selected ? "w-full max-w-[520px]" : "w-full max-w-[1200px]"}>
+        <DialogHeader>
+          <DialogTitle>{selected ? selected.title : <T>Agent map</T>}</DialogTitle>
+        </DialogHeader>
+        {selected ? (
+          <div className="max-h-[75vh] space-y-4 overflow-auto p-6 pt-1">
+            <Button variant="ghost" size="sm" onClick={() => setSelectedKey(null)}>
+              <T>Back to map</T>
+            </Button>
+            <div className="flex items-center gap-2">
+              <AgentRowBody
+                node={{ ...selected, depth: 0 }}
+                providers={props.providers}
+                providerEntries={props.providerEntries}
+              />
+              <AgentDetailsPopover
+                node={selected}
+                environmentId={props.threadRef.environmentId}
+                modelLabel={modelLabel}
+                orchestrator={selected.key === props.tree.root.key}
+              />
+            </div>
+            {agent?.prompt ? (
+              <details open={selected.status === "working"}>
+                <summary className="cursor-pointer text-sm font-medium">
+                  <T>Prompt</T>
+                </summary>
+                <pre className="mt-2 whitespace-pre-wrap break-words rounded-md border border-border p-3 text-xs">
+                  {agent.prompt}
+                </pre>
+              </details>
+            ) : null}
+            {tools.length > 0 ? (
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">
+                  <T>Tool calls</T>
+                </summary>
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  {tools.map(({ item }) => (
+                    <li key={item.id}>
+                      {item.type === "command_execution"
+                        ? item.input
+                        : item.type === "dynamic_tool"
+                          ? item.toolName
+                          : null}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+            {selected.threadId !== null && !selected.remote ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  props.openThread(selected, "primary");
+                  setOpen(false);
+                }}
+              >
+                <T>Open thread</T>
+              </Button>
+            ) : null}
+            {canStop ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={stopping}
+                onClick={async () => {
+                  setStopping(true);
+                  const result = await interrupt({
+                    environmentId: props.threadRef.environmentId,
+                    input: { threadId: agent.threadId, subagentId: agent.id },
+                  });
+                  setStopping(false);
+                  if (result._tag === "Failure")
+                    toastManager.add({ type: "error", title: gt("Could not stop subagent") });
+                }}
+              >
+                <T>Stop</T>
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="max-h-[75vh] overflow-auto p-6 pt-1" data-testid="agent-map">
+            <div className="flex w-max min-w-full items-center">
+              <button
+                type="button"
+                onClick={() => setSelectedKey(props.tree.root.key)}
+                className="sticky start-0 z-10 flex w-[320px] shrink-0 items-center gap-2 rounded-lg border border-border bg-card p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <AgentRowBody
+                  node={props.tree.root}
+                  providers={props.providers}
+                  providerEntries={props.providerEntries}
+                  orchestrator
+                />
+              </button>
+              <MapBranches
+                branches={branches}
+                onSelect={(node) => setSelectedKey(node.key)}
+                providers={props.providers}
+                providerEntries={props.providerEntries}
+              />
+            </div>
+            {shell?.pendingBackgroundTasks?.filter((task) => task.kind !== "subagent").length ? (
+              <section className="mt-4 space-y-2">
+                <h3 className="text-sm font-medium">
+                  <T>Background tasks</T>
+                </h3>
+                {shell.pendingBackgroundTasks
+                  .filter((task) => task.kind !== "subagent")
+                  .map((task) => (
+                    <div key={task.taskId} className="rounded-lg border border-border p-2 text-xs">
+                      {task.description ?? task.command ?? task.taskId}
+                    </div>
+                  ))}
+              </section>
+            ) : null}
+          </div>
+        )}
+      </DialogPopup>
+    </Dialog>
+  );
+}
 
 function statusTextClass(status: AgentTreeStatus) {
   if (status === "failed") return "text-destructive";
@@ -298,6 +538,15 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
         providers={providers}
         providerEntries={providerEntries}
       />
+      <div className="flex justify-end px-2">
+        <AgentMap
+          tree={tree}
+          threadRef={threadRef}
+          providers={providers}
+          providerEntries={providerEntries}
+          openThread={openThread}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {agents.length === 0 ? (
           <p className="px-2.5 py-1.5 text-2xs text-muted-foreground/70">
