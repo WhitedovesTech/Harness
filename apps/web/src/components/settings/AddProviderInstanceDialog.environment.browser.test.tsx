@@ -8,6 +8,7 @@ const actions = vi.hoisted(() => ({
   toast: vi.fn(),
   onOpenChange: vi.fn(),
   canManageProviders: true,
+  prepareAcpRegistryAgent: vi.fn(),
 }));
 const settingsHooks = vi.hoisted(() => ({
   read: vi.fn(() => ({ providerInstances: {} })),
@@ -37,6 +38,10 @@ vi.mock(import("../ui/toast"), async (original) => {
   const actual = await original();
   return { ...actual, toastManager: { ...actual.toastManager, add: actions.toast } };
 });
+vi.mock(import("../../state/use-atom-command"), async (original) => ({
+  ...(await original()),
+  useAtomCommand: () => actions.prepareAcpRegistryAgent,
+}));
 vi.mock(import("./ProviderWizardAuthenticationStep"), async (original) => ({
   ...(await original()),
   ProviderWizardAuthenticationStep: (props: {
@@ -83,7 +88,8 @@ function button(label: string) {
 const click = (label: string) => act(async () => button(label).click());
 const radio = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-    (element) => element.textContent?.trim() === label,
+    (element) =>
+      element.getAttribute("aria-label") === label || element.textContent?.trim() === label,
   );
 const input = (selector: string) => {
   const found = document.querySelector<HTMLInputElement>(selector);
@@ -110,6 +116,9 @@ function setup() {
   actions.canManageProviders = true;
   actions.toast.mockReset();
   actions.onOpenChange.mockReset();
+  actions.prepareAcpRegistryAgent
+    .mockReset()
+    .mockResolvedValue({ _tag: "Success", value: { prepared: true } });
   settingsHooks.read.mockReset().mockReturnValue({ providerInstances: {} });
   settingsHooks.mutate.mockReset().mockResolvedValue({ _tag: "Success", value: {} });
   settingsHooks.useMutation.mockReset().mockReturnValue(settingsHooks.mutate);
@@ -137,7 +146,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     });
   });
 
-  it("lists only Kiro and DeepSeek under Other AI subs and hides fx, Cursor, and the ACP Registry", async () => {
+  it("lists the 14 curated vendor CLIs under Other AI subs and hides fx, Cursor, and the raw ACP Registry", async () => {
     setup();
     await using _screen = await render(dialog());
     expect(radio("Codex")).toBeDefined();
@@ -150,22 +159,52 @@ describe("AddProviderInstanceDialog environment routing", () => {
     const otherGrid = document.querySelector('[aria-label="Other AI subs"]');
     expect(otherGrid).not.toBeNull();
     const otherLabels = [...otherGrid!.querySelectorAll<HTMLElement>('[role="radio"]')].map(
-      (element) => element.textContent?.trim(),
+      (element) => element.getAttribute("aria-label"),
     );
-    expect(otherLabels).toEqual(["Kiro", "DeepSeek"]);
+    expect(otherLabels).toEqual([
+      "Kiro",
+      "DeepSeek",
+      "Devin",
+      "Qwen Code",
+      "Gemini CLI",
+      "GitHub Copilot",
+      "Kimi Code",
+      "Mistral Vibe",
+      "Junie",
+      "Factory Droid",
+      "Amp",
+      "Cline",
+      "Auggie",
+      "MiniMax Code",
+    ]);
     expect(document.body.textContent).not.toContain("ACP Registry");
     expect(document.body.textContent).not.toContain("Enter manually");
     expect(document.body.textContent).not.toContain("Local ACP command");
+    expect(document.body.textContent).not.toContain("Agoragentic");
+    expect(document.body.textContent).not.toContain("crow-cli");
 
-    await act(async () => radio("DeepSeek")!.click());
+    await act(async () => radio("Devin")!.click());
     await click("Next");
-    await click("Next");
-    await click("Add instance");
+    await click("Continue to sign-in");
+    expect(actions.prepareAcpRegistryAgent).toHaveBeenCalledWith({
+      environmentId: remoteEnvironmentId,
+      input: { agentId: "devin" },
+    });
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "deepseek",
-      instance: { driver: "deepseek", enabled: true, displayName: "DeepSeek" },
+      instanceId: "acpRegistry_devin",
+      instance: {
+        driver: "acpRegistry",
+        enabled: true,
+        displayName: "Devin",
+        config: {
+          agentId: "devin",
+          distribution: "auto",
+          registryIconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/devin.svg",
+        },
+      },
     });
+    expect(signInStep()?.textContent).toContain("remote-device/acpRegistry_devin");
   });
 
   it("includes an explicitly added accent color and advances to Sign in for Antigravity", async () => {

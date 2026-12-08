@@ -1,3 +1,4 @@
+import { CURATED_OTHER_AI_SUBS, type CuratedOtherAiSub } from "@ocean/contracts";
 import type { ProviderClientDefinition } from "@ocean/provider-core/client";
 import { msg } from "gt-react";
 
@@ -25,6 +26,12 @@ export const ADD_PROVIDER_SIGN_IN_WIZARD_STEPS = [
   SIGN_IN_STEP_LABEL,
 ] as const;
 
+export const ADD_PROVIDER_CURATED_ACP_WIZARD_STEPS = [
+  PROVIDER_STEP,
+  IDENTITY_STEP_LABEL,
+  SIGN_IN_STEP_LABEL,
+] as const;
+
 export interface ProviderIdentityDraft {
   readonly label: string;
   readonly accentColor: string;
@@ -33,12 +40,12 @@ export interface ProviderIdentityDraft {
 
 export function partitionAddableProviders(definitions: ReadonlyArray<ProviderClientDefinition>): {
   readonly featured: ReadonlyArray<ProviderClientDefinition>;
-  readonly otherAiSubs: ReadonlyArray<ProviderClientDefinition>;
+  readonly otherAiSubs: ReadonlyArray<CuratedOtherAiSub>;
 } {
   const addable = definitions.filter((option) => option.addable !== false);
   return {
     featured: addable.filter((option) => option.featured !== false),
-    otherAiSubs: addable.filter((option) => option.featured === false),
+    otherAiSubs: CURATED_OTHER_AI_SUBS,
   };
 }
 

@@ -28,16 +28,48 @@ describe("resolveWizardNavigation", () => {
 });
 
 describe("partitionAddableProviders", () => {
-  it("lists only Kiro and DeepSeek under Other AI subs and hides fx, cursor, and acpRegistry", () => {
+  it("lists the 14 curated vendor CLIs under Other AI subs and hides fx, cursor, and the raw ACP Registry", () => {
     const { featured, otherAiSubs } = partitionAddableProviders(providerClients.definitions);
     const featuredDrivers = featured.map((definition) => definition.driverKind);
-    const otherDrivers = otherAiSubs.map((definition) => definition.driverKind);
-    const allAddableDrivers = [...featuredDrivers, ...otherDrivers];
+    const otherIds = otherAiSubs.map((entry) => entry.id);
+    const otherLabels = otherAiSubs.map((entry) => entry.label);
 
-    expect(otherDrivers).toEqual(["kiro", "deepseek"]);
-    expect(allAddableDrivers).not.toContain("fx");
-    expect(allAddableDrivers).not.toContain("cursor");
-    expect(allAddableDrivers).not.toContain("acpRegistry");
+    expect(otherIds).toEqual([
+      "kiro",
+      "deepseek",
+      "devin",
+      "qwen-code",
+      "gemini",
+      "github-copilot-cli",
+      "kimi-code",
+      "mistral-vibe",
+      "junie",
+      "factory-droid",
+      "amp-acp",
+      "cline",
+      "auggie",
+      "minimax-code",
+    ]);
+    expect(otherLabels).toEqual([
+      "Kiro",
+      "DeepSeek",
+      "Devin",
+      "Qwen Code",
+      "Gemini CLI",
+      "GitHub Copilot",
+      "Kimi Code",
+      "Mistral Vibe",
+      "Junie",
+      "Factory Droid",
+      "Amp",
+      "Cline",
+      "Auggie",
+      "MiniMax Code",
+    ]);
+    expect(otherIds).not.toContain("kimi");
+    expect(featuredDrivers).not.toContain("fx");
+    expect(featuredDrivers).not.toContain("cursor");
+    expect(featuredDrivers).not.toContain("acpRegistry");
     expect(featuredDrivers).toContain("grok");
     expect(featuredDrivers).toContain("codex");
     expect(featuredDrivers).toContain("claudeAgent");
