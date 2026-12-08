@@ -39,7 +39,7 @@ export const geminiIcon: ProviderIcon = {
   ],
 };
 
-export const deepSeekIcon: ProviderIcon = {
+const deepSeekIcon: ProviderIcon = {
   viewBox: "0 0 24 24",
   fill: { light: "#4D6BFE", dark: "#6B8AFF" },
   paths: [

@@ -156,10 +156,11 @@ const isDriverTargetInstalled = Effect.fn("providerAutoScan.isDriverTargetInstal
       AntigravityInstallation.AntigravityInstallation,
     );
     if (Option.isSome(installation)) {
-      const resolved = yield* installation.value
-        .resolve()
-        .pipe(Effect.orElseSucceed(() => Option.none()));
-      if (Option.isSome(resolved)) return true;
+      const resolved = yield* installation.value.resolve().pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+      if (resolved) return true;
     }
   }
   return false;

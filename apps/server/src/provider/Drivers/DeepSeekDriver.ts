@@ -73,7 +73,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-export const DEEPSEEK_DRIVER_KIND = ProviderDriverKind.make("deepseek");
+const DEEPSEEK_DRIVER_KIND = ProviderDriverKind.make("deepseek");
 export const DEEPSEEK_ACP_ARGS = ["--profile", "acp"] as const;
 const DEEPSEEK_API_KEY_ENV = "DEEPSEEK_API_KEY";
 const DEEPSEEK_DEFAULT_MODEL_SLUG = "default";
@@ -147,6 +147,12 @@ export function buildDeepSeekAcpSpawnInput(
   };
 }
 
+const deepSeekProbePatch = (root: string) =>
+  JSON.stringify([
+    { id: "session-persistence-jsonl", config: { root } },
+    { id: "session-projection-cache", disabled: true },
+  ]);
+
 /**
  * DeepSeek Harness (`dsh --profile acp`) persists `session/new` before any prompt
  * and does not advertise `session/delete`. Redirect status probes to a scoped temp dir.
@@ -157,10 +163,7 @@ export const isolateDeepSeekProbeHistory = Effect.fn("DeepSeekDriver.isolateDeep
     const path = yield* Path.Path;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dsh-acp-probe-" });
     const patchPath = path.join(directory, "probe.json");
-    const patch = JSON.stringify([
-      { id: "session-persistence-jsonl", config: { root: path.join(directory, "sessions") } },
-      { id: "session-projection-cache", disabled: true },
-    ]);
+    const patch = deepSeekProbePatch(path.join(directory, "sessions"));
     yield* fs.writeFileString(patchPath, patch);
     return {
       ...spawn,
@@ -170,9 +173,7 @@ export const isolateDeepSeekProbeHistory = Effect.fn("DeepSeekDriver.isolateDeep
 );
 
 function flattenSelectOptionChoices(
-  options: ReadonlyArray<
-    EffectAcpSchema.SessionConfigSelectOption | EffectAcpSchema.SessionConfigSelectGroup
-  >,
+  options: ReadonlyArray<EffectAcpSchema.SessionConfigSelectOptions[number]>,
 ): ReadonlyArray<{ readonly value: string; readonly name: string }> {
   const choices: Array<{ readonly value: string; readonly name: string }> = [];
   for (const entry of options) {
@@ -266,7 +267,7 @@ function buildDeepSeekSnapshot(
   });
 }
 
-export const buildInitialDeepSeekProviderSnapshot = Effect.fn(
+const buildInitialDeepSeekProviderSnapshot = Effect.fn(
   "DeepSeekDriver.buildInitialDeepSeekProviderSnapshot",
 )(function* (settings: DeepSeekSettings): Effect.fn.Return<ServerProviderDraft> {
   const now = yield* DateTime.now;
@@ -300,11 +301,9 @@ const runDeepSeekCli = Effect.fn("DeepSeekDriver.runDeepSeekCli")(function* (
 const AUTH_ERROR_PATTERN =
   /auth(?:enticat|oriz)?|unauth|api[_\s-]?key|not signed in|sign in|login|401|credential/i;
 
-function isAcpRequestError(cause: unknown): cause is EffectAcpErrors.AcpRequestError {
-  return cause instanceof EffectAcpErrors.AcpRequestError;
-}
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
-export function isDeepSeekAuthError(cause: unknown): boolean {
+function isDeepSeekAuthError(cause: unknown): boolean {
   if (
     typeof cause === "object" &&
     cause !== null &&
@@ -351,7 +350,7 @@ export interface CheckDeepSeekStatusOptions {
     environment: NodeJS.ProcessEnv,
   ) => Effect.Effect<
     ReadonlyArray<ServerProviderModel> | undefined,
-    unknown,
+    Effect.Error<ReturnType<typeof probeDeepSeekAcpSession>>,
     | ChildProcessSpawner.ChildProcessSpawner
     | SecureRandom.SecureRandom
     | FileSystem.FileSystem
@@ -476,27 +475,25 @@ export const checkDeepSeekProviderStatus = Effect.fn("DeepSeekDriver.checkDeepSe
   },
 );
 
-const makeDeepSeekAcpRuntime = Effect.fn("DeepSeekDriver.makeDeepSeekAcpRuntime")(
-  function* (input: {
+const makeDeepSeekAcpRuntime = Effect.fn("DeepSeekDriver.makeDeepSeekAcpRuntime")(function* (
+  input: Omit<AcpSessionRuntime.AcpSessionRuntimeOptions, "spawn"> & {
     readonly settings: DeepSeekAcpRuntimeSettings | null | undefined;
     readonly environment?: NodeJS.ProcessEnv;
-    readonly cwd: string;
-    readonly clientInfo?: AcpSessionRuntime.AcpSessionRuntimeOptions["clientInfo"];
-  }): Effect.fn.Return<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
-    EffectAcpErrors.AcpError,
-    ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
-  > {
-    const { settings, environment, ...runtimeOptions } = input;
-    const context = yield* Layer.build(
-      AcpSessionRuntime.layer({
-        ...runtimeOptions,
-        spawn: buildDeepSeekAcpSpawnInput(settings, input.cwd, environment),
-      }),
-    );
-    return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));
   },
-);
+): Effect.fn.Return<
+  AcpSessionRuntime.AcpSessionRuntime["Service"],
+  EffectAcpErrors.AcpError,
+  ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
+> {
+  const { settings, environment, ...runtimeOptions } = input;
+  const context = yield* Layer.build(
+    AcpSessionRuntime.layer({
+      ...runtimeOptions,
+      spawn: buildDeepSeekAcpSpawnInput(settings, input.cwd, environment),
+    }),
+  );
+  return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));
+});
 
 function makeDeepSeekAcpAdapterFlavor(options: {
   readonly settings: DeepSeekSettings;
@@ -673,6 +670,7 @@ export const DeepSeekDriver: ProviderDriver<DeepSeekSettings, DeepSeekDriverEnv>
       instanceId,
       driverKind: DEEPSEEK_DRIVER_KIND,
       continuationIdentity,
+      enabled,
       displayName,
       accentColor,
       snapshot,

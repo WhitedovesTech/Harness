@@ -179,13 +179,6 @@ export function resolveProviderCliSetup(
   return null;
 }
 
-export function resolveOnboardingProviderInstallCommand(
-  driver: keyof typeof BUILTIN_INSTALL_COMMANDS,
-  platform: ExecutionEnvironmentPlatformOs,
-): string {
-  return selectInstallCommand(BUILTIN_INSTALL_COMMANDS[driver], platform);
-}
-
 export function resolveOnboardingProviderLoginCommand(
   provider: ServerProvider,
   settings: ServerSettings,

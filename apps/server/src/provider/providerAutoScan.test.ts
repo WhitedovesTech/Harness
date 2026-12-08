@@ -52,8 +52,8 @@ describe("providerAutoScan", () => {
     const gemini = findCuratedOtherAiSubById("gemini") as CuratedAcpRegistryOtherAiSub;
     const vibe = findCuratedOtherAiSubById("mistral-vibe") as CuratedAcpRegistryOtherAiSub;
     const policy: ManagedPolicySummary = {
-      source: "file",
-      organizationName: "Acme",
+      organization: "Acme",
+      lockedSettings: [],
       limits: {
         providers: {
           allowedDrivers: [

@@ -284,7 +284,7 @@ export function findCuratedOtherAiSubById(id: string): CuratedOtherAiSub | undef
   return CURATED_BY_ID.get(id);
 }
 
-export function findCuratedOtherAiSubByRegistryAgentId(
+function findCuratedOtherAiSubByRegistryAgentId(
   agentId: string | null | undefined,
 ): CuratedAcpRegistryOtherAiSub | undefined {
   const trimmed = agentId?.trim();
