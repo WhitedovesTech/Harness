@@ -18,6 +18,7 @@ import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type SettingsPath =
+  | "/settings/account"
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
@@ -97,6 +98,7 @@ export interface SettingsSearchAvailability {
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+  "/settings/account": msg("Account"),
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -143,6 +145,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Preferences"),
     headingHidden: true,
     paths: [
+      "/settings/account",
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
@@ -1003,12 +1006,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("onboarding setup first run getting started agents import projects")],
   },
   {
-    id: "privacy-policy",
-    title: msg("Privacy policy"),
-    to: "/settings/about",
-    searchTerms: [msg("telemetry analytics usage data tracking legal opt out")],
-  },
-  {
     id: "telemetry-export",
     title: msg("OpenTelemetry export"),
     to: "/settings/diagnostics",
@@ -1033,9 +1030,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "open-source-licenses",
-    title: msg("Open source licenses"),
-    to: "/settings/about",
+    id: "account-profile",
+    title: msg("Profile"),
+    to: "/settings/account",
+    searchTerms: [msg("account name email sign in log out user")],
   },
   {
     id: "keybindings",
@@ -1537,6 +1535,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
 
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
+  "/settings/account": null,
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,

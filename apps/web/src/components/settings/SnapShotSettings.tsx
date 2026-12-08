@@ -488,7 +488,6 @@ export function SnapShotSettings() {
               />
               <SettingsRow
                 {...setting("snap-shot-sound")}
-                description={gt("Choose the sound played when capture starts.")}
                 control={
                   <Menu>
                     <MenuTrigger
@@ -550,7 +549,6 @@ export function SnapShotSettings() {
               />
               <SettingsRow
                 {...setting("snap-shot-flash")}
-                description={gt("Show a gentle cue on the captured window.")}
                 status={feedbackUnavailable}
                 control={
                   <Switch
