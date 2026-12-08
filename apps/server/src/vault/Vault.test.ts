@@ -12,6 +12,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import { Account } from "../account/Account.ts";
 import * as Vault from "./Vault.ts";
 
 const first = ProjectId.make("project-one");
@@ -175,7 +176,7 @@ const sweepProjects = new Map<ProjectId, string | null>([
   [second, null],
 ]);
 
-it.effect("removes a deleted project's file the next time it starts", () =>
+it.effect("keeps a project's .env file after deletion and makes it available on restore", () =>
   Effect.gen(function* () {
     const vaultFiles = Effect.map(secretFiles, (files) =>
       files.filter(({ name }) => /^vault-[0-9a-f]{32}\.bin$/.test(name)),
@@ -191,10 +192,84 @@ it.effect("removes a deleted project's file the next time it starts", () =>
 
     sweepProjects.set(first, "2026-01-01T00:00:00.000Z");
     yield* withVault(Effect.void);
-    assert.lengthOf(yield* vaultFiles, 1);
+    assert.lengthOf(yield* vaultFiles, 2);
     const kept = yield* withVault(
       Vault.Vault.use((vault) => vault.read({ projectId: second, names: ["kaggle"] })),
     );
     assert.strictEqual(kept.values.get("kaggle"), "v2");
+    sweepProjects.set(first, null);
+    const restored = yield* withVault(
+      Vault.Vault.use((vault) => vault.read({ projectId: first, names: ["kaggle"] })),
+    );
+    assert.strictEqual(restored.values.get("kaggle"), "v1");
   }).pipe(Effect.provide(layerDependencies(sweepProjects))),
+);
+
+it.effect("includes Account Vault entries across projects and lets project .env override", () =>
+  withVault(
+    Effect.gen(function* () {
+      const vault = yield* Vault.Vault;
+      yield* vault.set({ projectId: first, name: "SHARED", value: "project-override" });
+      yield* vault.set({ projectId: second, name: "LOCAL_ONLY", value: "local" });
+
+      assert.deepStrictEqual(
+        (yield* vault.list({ projectId: first })).map((entry) => entry.name),
+        ["SHARED"],
+      );
+      assert.deepStrictEqual(
+        (yield* vault.list({ projectId: first, includeAccount: true })).map((entry) => entry.name),
+        ["ACCOUNT_ONLY", "SHARED"],
+      );
+
+      const firstRead = yield* vault.read({
+        projectId: first,
+        names: ["SHARED", "ACCOUNT_ONLY", "LOCAL_ONLY"],
+      });
+      assert.deepStrictEqual(
+        [...firstRead.values],
+        [
+          ["SHARED", "project-override"],
+          ["ACCOUNT_ONLY", "account-secret"],
+        ],
+      );
+      assert.deepStrictEqual(firstRead.missing, ["LOCAL_ONLY"]);
+
+      const secondRead = yield* vault.read({
+        projectId: second,
+        names: ["SHARED", "ACCOUNT_ONLY"],
+      });
+      assert.deepStrictEqual(
+        [...secondRead.values],
+        [
+          ["SHARED", "account-shared"],
+          ["ACCOUNT_ONLY", "account-secret"],
+        ],
+      );
+    }),
+  ).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        layerDependencies(
+          new Map([
+            [first, null],
+            [second, null],
+          ]),
+        ),
+        Layer.mock(Account)({
+          vaultEntries: Effect.succeed({
+            SHARED: {
+              value: "account-shared",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+            ACCOUNT_ONLY: {
+              value: "account-secret",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          }),
+        }),
+      ),
+    ),
+  ),
 );

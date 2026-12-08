@@ -433,7 +433,7 @@ export function CommandPalette(props: {
         actions.push({
           key: "openVault",
           kind: "action",
-          title: gt("Open vault"),
+          title: gt("Open .env"),
           searchTerms: ["vault", "secret", "secrets", "key", "token", "credential", "password"],
           run: () =>
             navigation.navigate("Vault", {

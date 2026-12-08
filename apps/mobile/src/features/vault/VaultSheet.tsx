@@ -31,7 +31,7 @@ import { useProject } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
-const TITLE = msg("Vault");
+const TITLE = msg(".env");
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 
 type VaultSheetTarget = { readonly environmentId: EnvironmentId; readonly projectId: ProjectId };
@@ -111,7 +111,7 @@ export function VaultSheet({ route }: StaticScreenProps<VaultSheetTarget>) {
     const failure = squashAtomCommandFailure(result);
     return failure instanceof Error && failure.message.length > 0
       ? failure.message
-      : gt("Could not reach the vault.");
+      : gt("Could not reach the project .env.");
   };
 
   const startEditing = (next: Editing, initialName: string) => {
@@ -190,7 +190,7 @@ export function VaultSheet({ route }: StaticScreenProps<VaultSheetTarget>) {
   const confirmDelete = (entry: VaultEntry) => {
     if (busy) return;
     Dialog.confirm({
-      title: gt('Delete "{name}" from the vault?', { name: entry.name }),
+      title: gt('Delete "{name}" from the project .env?', { name: entry.name }),
       message: gt("Agents lose access to it. This cannot be undone."),
       confirmText: gt("Delete"),
       destructive: true,
@@ -225,7 +225,7 @@ export function VaultSheet({ route }: StaticScreenProps<VaultSheetTarget>) {
       ) : null}
       {loaded.status === "failed" ? (
         <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
-          <T>Could not load the vault.</T>
+          <T>Could not load the project .env.</T>
         </Text>
       ) : null}
       {loaded.status === "ready" && entries.length === 0 && editing === null ? (

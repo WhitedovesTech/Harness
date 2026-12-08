@@ -117,7 +117,7 @@ function VaultDialog(props: {
     const failure = squashAtomCommandFailure(result);
     return failure instanceof Error && failure.message.length > 0
       ? failure.message
-      : gt("Could not reach the vault.");
+      : gt("Could not reach the project .env.");
   };
 
   const stopEditing = () => {
@@ -170,9 +170,12 @@ function VaultDialog(props: {
   const remove = async (entry: VaultEntry) => {
     if (busy) return;
     const confirmed = await ensureLocalApi().dialogs.confirm(
-      gt('Delete "{name}" from the vault?\nAgents lose access to it. This cannot be undone.', {
-        name: entry.name,
-      }),
+      gt(
+        'Delete "{name}" from the project .env?\nAgents lose access to it. This cannot be undone.',
+        {
+          name: entry.name,
+        },
+      ),
       { variant: "destructive" },
     );
     if (!confirmed || closed.current) return;
@@ -203,7 +206,7 @@ function VaultDialog(props: {
       <DialogPopup className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            <T>Vault</T>
+            <T>.env</T>
           </DialogTitle>
           <DialogDescription>
             <T>
@@ -222,7 +225,7 @@ function VaultDialog(props: {
             ) : null}
             {loaded.status === "failed" ? (
               <p role="alert" className="text-destructive text-xs">
-                <T>Could not load the vault.</T>
+                <T>Could not load the project .env.</T>
               </p>
             ) : null}
             {loaded.status === "ready" && entries.length === 0 && editing === null ? (

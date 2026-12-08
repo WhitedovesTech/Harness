@@ -239,7 +239,7 @@ const RequestSecretTool = Tool.make("request_secret", {
 
 const VaultListTool = Tool.make("vault_list", {
   description:
-    "List the names of secrets the user saved in this project's vault. Never their values. Use a name with `vault_run`.",
+    "List secret names from the project's .env and the user's Account Vault. Use a name with `vault_run`.",
   success: OrchestratorMcpVaultListResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
