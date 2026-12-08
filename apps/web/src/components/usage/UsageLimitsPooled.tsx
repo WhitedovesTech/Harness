@@ -39,7 +39,6 @@ import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
-import { shortQuotaWindowLabel } from "./ProviderQuotaStrip";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -625,12 +624,7 @@ function PoolWindowCard({
           <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
         ) : null}
         <span className="flex items-baseline gap-2">
-          <span
-            className={cn(
-              "text-3xl font-semibold tracking-tight tabular-nums",
-              remainingTone,
-            )}
-          >
+          <span className={cn("text-3xl font-semibold tracking-tight tabular-nums", remainingTone)}>
             {pool.remainingPercent}%
           </span>
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
@@ -725,57 +719,6 @@ export function UsageLimitsPooled({
   ];
   return (
     <div className="flex flex-col gap-8">
-      {pools.length > 0 ? (
-        <section
-          aria-label={gt("At-a-glance limits")}
-          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-border/60 bg-card/50 px-4 py-3 shadow-xs"
-        >
-          {pools.map((pool) => {
-            const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
-            const windows = displayLimitWindows(pool);
-            return (
-              <div
-                key={pool.driver}
-                className="flex items-center gap-2.5 rounded-xl border border-border/40 bg-background/60 px-3 py-1.5 text-xs"
-              >
-                <ProviderInstanceIcon
-                  driverKind={pool.driver}
-                  displayName={label}
-                  indicatorBackground="var(--background)"
-                  className="size-4"
-                  iconClassName="size-3.5 text-foreground/80"
-                />
-                <span className="font-medium text-foreground">{label}</span>
-                {windows.map((window) => {
-                  const toneClass =
-                    window.remainingPercent <= 10
-                      ? "text-error-foreground"
-                      : window.remainingPercent <= 20
-                        ? "text-warning-foreground"
-                        : "text-foreground";
-                  return (
-                    <span
-                      key={`${window.kind}:${window.id}`}
-                      className="inline-flex items-baseline gap-1 tabular-nums"
-                    >
-                      <span className="text-muted-foreground">
-                        {shortQuotaWindowLabel({
-                          id: window.id,
-                          kind: window.kind,
-                          label: window.label,
-                        })}
-                      </span>
-                      <span className={cn("font-semibold", toneClass)}>
-                        {window.remainingPercent}%
-                      </span>
-                    </span>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </section>
-      ) : null}
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
@@ -835,17 +778,16 @@ export function UsageLimitsPooled({
                       className="grid grid-cols-[minmax(0,9rem)_minmax(4rem,1fr)_auto] items-center gap-x-4 text-xs"
                     >
                       <span className="truncate text-muted-foreground">{window.label}</span>
-                      <div
-                        aria-hidden
-                        className="h-2 overflow-hidden rounded-full bg-muted/80"
-                      >
+                      <div aria-hidden className="h-2 overflow-hidden rounded-full bg-muted/80">
                         {remaining > 0 ? (
                           <div
                             className={cn(
                               "h-full w-full origin-left rounded-full transition-transform duration-300 ease-out will-change-transform",
                               barFillClass,
                             )}
-                            style={{ transform: `scaleX(${Math.max(0, Math.min(1, remaining / 100))})` }}
+                            style={{
+                              transform: `scaleX(${Math.max(0, Math.min(1, remaining / 100))})`,
+                            }}
                           />
                         ) : null}
                       </div>

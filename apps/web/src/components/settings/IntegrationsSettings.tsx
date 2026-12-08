@@ -734,7 +734,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
             }
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Open links in")}>
+          <SelectTrigger size="sm" className="w-full sm:w-48" aria-label={gt("Open links in")}>
             <SelectValue>{m(LINK_TARGET_LABELS[linkTarget])}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -791,7 +791,7 @@ function BrowserSearchEngineSetting() {
               if (value !== null) updateSettings({ browserStartPage: value });
             }}
           >
-            <SelectTrigger size="sm" className="w-full sm:w-44" aria-label={gt("Start page")}>
+            <SelectTrigger size="sm" className="w-full sm:w-48" aria-label={gt("Start page")}>
               <SelectValue>{startPage === "blank" ? blankLabel : searchEngineLabel}</SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -828,7 +828,7 @@ function BrowserSearchEngineSetting() {
               }
             }}
           >
-            <SelectTrigger size="sm" className="w-full sm:w-40" aria-label={gt("Search engine")}>
+            <SelectTrigger size="sm" className="w-full sm:w-48" aria-label={gt("Search engine")}>
               <SelectValue>{m(SEARCH_ENGINE_LABELS[engine])}</SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>

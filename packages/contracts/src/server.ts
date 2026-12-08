@@ -192,6 +192,31 @@ export const ProviderRuntimeModeLimitsResult = Schema.Struct({
 });
 export type ProviderRuntimeModeLimitsResult = typeof ProviderRuntimeModeLimitsResult.Type;
 
+/** Where a provider CLI reads an MCP server from: its own user config, or the project folder. */
+export const ProviderMcpServerScope = Schema.Literals(["user", "project"]);
+
+/**
+ * One MCP server a provider's own config declares. Names and shape only: the command, URL and
+ * environment can carry credentials, so they never leave the host.
+ */
+export const ProviderMcpServer = Schema.Struct({
+  driver: ProviderDriverKind,
+  name: TrimmedNonEmptyString,
+  transport: Schema.Literals(["stdio", "http", "unknown"]),
+  scope: ProviderMcpServerScope,
+  enabled: Schema.Boolean,
+});
+export type ProviderMcpServer = typeof ProviderMcpServer.Type;
+
+export const ProviderMcpServersInput = Schema.Struct({
+  /** The workspace whose project-level config (`.mcp.json`) is also read. */
+  cwd: Schema.optional(TrimmedNonEmptyString),
+});
+export const ProviderMcpServersResult = Schema.Struct({
+  servers: ForwardCompatibleArray(ProviderMcpServer),
+});
+export type ProviderMcpServersResult = typeof ProviderMcpServersResult.Type;
+
 /** Unavailable snapshots must set installed and enabled false. */
 export const ServerProviderAvailability = Schema.Literals(["available", "unavailable"]);
 export type ServerProviderAvailability = typeof ServerProviderAvailability.Type;
