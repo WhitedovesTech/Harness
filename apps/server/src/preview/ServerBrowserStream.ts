@@ -32,7 +32,8 @@ import { requestUrl } from "../requestUrl.ts";
 const PREVIEW_STREAM_ROUTE_PREFIX = "/api/preview-stream";
 const TAB_GONE_CODE = 4404;
 
-const DEFAULT_QUALITY = 85;
+// 92 keeps colored text edges crisp; 85 smears them at the 2x render scale for ~27% fewer bytes.
+const DEFAULT_QUALITY = 92;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
 const textDecoder = new TextDecoder();
 
