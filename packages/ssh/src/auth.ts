@@ -220,11 +220,29 @@ export const buildSshChildEnvironment = Effect.fn("ssh/auth.buildSshChildEnviron
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
   const baseEnv = { ...input.baseEnv };
+  const platform = yield* HostProcess.Platform;
+  const socket = input.baseEnv
+    ? baseEnv.SSH_AUTH_SOCK
+    : yield* Config.String("SSH_AUTH_SOCK").pipe(
+        Config.option,
+        Effect.orElseSucceed(() => Option.none<string>()),
+        Effect.map(Option.getOrUndefined),
+      );
+  let nativeWindowsSsh: boolean | undefined;
+  if (platform === "win32" && socket) {
+    nativeWindowsSsh = yield* isWin32OpenSsh();
+    if (nativeWindowsSsh) {
+      baseEnv.SSH_AUTH_SOCK = /^\\\\\.\\pipe\\/iu.test(socket)
+        ? socket
+        : /^\/\/\.\/pipe\//iu.test(socket)
+          ? socket.replaceAll("/", "\\")
+          : "";
+    }
+  }
   if (!input.interactiveAuth) {
     return baseEnv;
   }
 
-  const platform = yield* HostProcess.Platform;
   const hostDisplay = input.baseEnv
     ? input.baseEnv.DISPLAY
     : yield* Config.String("DISPLAY").pipe(
@@ -241,7 +259,7 @@ export const buildSshChildEnvironment = Effect.fn("ssh/auth.buildSshChildEnviron
     input.authSecret === undefined ? {} : { T3_SSH_AUTH_SECRET: input.authSecret ?? "" };
 
   if (platform === "win32") {
-    if (!(yield* isWin32OpenSsh())) {
+    if (!(nativeWindowsSsh ?? (yield* isWin32OpenSsh()))) {
       return {
         ...baseEnv,
         SSH_ASKPASS: helperPath.replace(/\.cjs$/u, ".sh"),
