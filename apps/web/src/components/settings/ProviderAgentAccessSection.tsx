@@ -26,7 +26,7 @@ export function ProviderAgentAccessSection(props: {
         title={gt("Permission modes")}
         description={gt("How much an agent on this provider may do without asking.")}
       >
-        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 pt-2">
           {modes.map((mode) => {
             const { icon: Icon, label } = runtimeModeConfig[mode];
             return (
@@ -45,7 +45,7 @@ export function ProviderAgentAccessSection(props: {
         title={gt("MCP servers")}
         description={gt("Tools Ocean gives every agent here, including its sub-agents.")}
       >
-        <McpServerList servers={servers} className="text-xs" />
+        <McpServerList servers={servers} className="pt-2 text-xs" />
       </SettingsRow>
     </SettingsSection>
   );
