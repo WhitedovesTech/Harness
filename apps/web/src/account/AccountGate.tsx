@@ -256,11 +256,11 @@ function SignInForm({ address }: { address: string }) {
             {notice}
           </p>
         )}
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {titles[mode]}
         </Button>
       </form>
-      <div className="flex flex-wrap gap-2">
+      <div className="-mx-2 flex flex-wrap gap-1">
         {mode === "login" ? (
           <>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => changeMode("signup")}>
