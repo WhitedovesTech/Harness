@@ -201,7 +201,7 @@ const layerService = (input: {
     Layer.provideMerge(AntigravityUsage.layer),
     Layer.provideMerge(MuseUsageHome.layer),
     Layer.provideMerge(ProviderHostLive.layer),
-    Layer.provideMerge(CodexUsageHistory.layer.pipe(Layer.provideMerge(Sqlite.layerMemory))),
+    Layer.provideMerge(CodexUsageHistory.layer.pipe(Layer.provide(Sqlite.layerMemory))),
     Layer.provideMerge(Layer.mock(BackgroundPolicy.BackgroundPolicy)({})),
     Layer.provideMerge(
       Layer.mock(ServerSecretStore.ServerSecretStore)({
@@ -424,6 +424,66 @@ const seedCodexHistory = (input: {
     }
   });
 
+const seedLocalTurn = (input: {
+  readonly id: string;
+  readonly provider: "deepseek" | "kiro" | "acpRegistry";
+  readonly model?: string;
+  readonly inputTokens?: number;
+  readonly cachedInputTokens?: number;
+  readonly cacheCreationTokens?: number;
+  readonly outputTokens?: number;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const model = input.model ?? `${input.provider}-model`;
+    yield* sql`INSERT INTO orchestration_v2_projection_run_attempts ${sql.insert({
+      attempt_id: `attempt-${input.id}`,
+      thread_id: `thread-${input.id}`,
+      run_id: `run-${input.id}`,
+      attempt_ordinal: 1,
+      root_node_id: `node-${input.id}`,
+      provider: input.provider,
+      provider_thread_id: `provider-thread-${input.id}`,
+      provider_turn_id: `turn-${input.id}`,
+      status: "completed",
+      payload_json: "{}",
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_runs ${sql.insert({
+      run_id: `run-${input.id}`,
+      thread_id: `thread-${input.id}`,
+      ordinal: 1,
+      provider: input.provider,
+      provider_thread_id: `provider-thread-${input.id}`,
+      status: "completed",
+      requested_at: "2026-08-01T10:00:00Z",
+      payload_json: encodeUnknownJsonString({ modelSelection: { model } }),
+    })}`;
+    yield* sql`INSERT INTO orchestration_v2_projection_provider_turns ${sql.insert({
+      provider_turn_id: `turn-${input.id}`,
+      thread_id: `thread-${input.id}`,
+      provider_thread_id: `provider-thread-${input.id}`,
+      node_id: `node-${input.id}`,
+      run_attempt_id: `attempt-${input.id}`,
+      ordinal: 1,
+      status: "completed",
+      started_at: "2026-08-01T10:00:00Z",
+      completed_at: "2026-08-01T10:01:00Z",
+      payload_json: encodeUnknownJsonString({
+        turnTokenUsage: {
+          usageScope: "main_agent",
+          usageStatus: "complete",
+          hasSubagents: false,
+          inputTokens: input.inputTokens ?? 100,
+          cachedInputTokens: input.cachedInputTokens ?? 20,
+          cacheCreationTokens: input.cacheCreationTokens ?? 10,
+          outputTokens: input.outputTokens ?? 30,
+          reasoningTokens: 5,
+          ...(input.provider === "acpRegistry" ? { models: [model] } : {}),
+        },
+      }),
+    })}`;
+  });
+
 describe("Codex usage history", () => {
   const historyLayer = CodexUsageHistory.layer.pipe(Layer.provideMerge(Sqlite.layerMemory));
   const request = (nativeTurnId: string) => ({
@@ -526,6 +586,57 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.effect("tracks DeepSeek, Kiro, and ACP Registry turns from Ocean state", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const context = yield* Layer.build(layerService({ prefix: "local-turns", home, settings }));
+      const database = yield* Layer.build(Sqlite.layerMemory);
+      const sql = Context.get(database, SqlClient.SqlClient);
+      yield* seedLocalTurn({ id: "deepseek", provider: "deepseek" }).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+      );
+      yield* seedLocalTurn({
+        id: "kiro",
+        provider: "kiro",
+        model: "claude-sonnet-4.5",
+        inputTokens: 50,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 0,
+        outputTokens: 10,
+      }).pipe(Effect.provideService(SqlClient.SqlClient, sql));
+      yield* seedLocalTurn({ id: "acp", provider: "acpRegistry", model: "gemini-3-pro" }).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+      );
+      const service = yield* UsageService.make.pipe(
+        Effect.provideContext(Context.add(context, SqlClient.SqlClient, sql)),
+      );
+      const summary = yield* service.readSummary(WINDOW);
+      const byProvider = new Map(summary.buckets.map((bucket) => [bucket.provider, bucket]));
+      assert.deepStrictEqual([...byProvider.keys()].sort(), ["acp", "deepseek", "kiro"]);
+      assert.deepStrictEqual(byProvider.get("deepseek")?.totals, {
+        uncachedInputTokens: 70,
+        cachedInputTokens: 20,
+        cacheCreationTokens: 10,
+        outputTokens: 30,
+        reasoningTokens: 5,
+      });
+      assert.strictEqual(byProvider.get("deepseek")?.model, "deepseek-model");
+      assert.strictEqual(byProvider.get("kiro")?.totals.uncachedInputTokens, 50);
+      assert.strictEqual(byProvider.get("acp")?.model, "gemini-3-pro");
+      assert.deepStrictEqual(
+        summary.sources
+          .filter((source) => ["deepseek", "kiro", "acp"].includes(source.fingerprint.provider))
+          .map((source) => source.fingerprint.resolvedHomePath)
+          .sort(),
+        [
+          "ocean://orchestration/acp",
+          "ocean://orchestration/deepseek",
+          "ocean://orchestration/kiro",
+        ],
+      );
+    }),
+  );
+
   it.effect("keeps pricing metadata paired with the rates used during a concurrent refresh", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;
@@ -939,7 +1050,10 @@ describe("UsageService", () => {
                   output_cost_per_token_ultrafast: 6,
                 },
               },
-            }),
+            }).pipe(
+              Layer.provideMerge(CodexUsageHistory.layer),
+              Layer.provideMerge(Sqlite.layerMemory),
+            ),
           ),
         );
       }),
@@ -1035,7 +1149,10 @@ describe("UsageService", () => {
                   output_cost_per_token_ultrafast: 6,
                 },
               },
-            }),
+            }).pipe(
+              Layer.provideMerge(CodexUsageHistory.layer),
+              Layer.provideMerge(Sqlite.layerMemory),
+            ),
           ),
         );
       }),
