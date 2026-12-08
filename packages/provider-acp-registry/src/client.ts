@@ -6,6 +6,7 @@ import { AcpRegistrySettings } from "./settings.ts";
 export const acpRegistryClient = defineProviderClient({
   driverKind: ProviderDriverKind.make("acpRegistry"),
   label: "ACP Registry",
+  addable: false,
   settingsSchema: AcpRegistrySettings,
   hasDefaultInstance: false,
   icon: {

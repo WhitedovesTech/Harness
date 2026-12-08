@@ -13,6 +13,7 @@ export const fxClient = defineProviderClient({
   driverKind: ProviderDriverKind.make("fx"),
   label: "fx",
   featured: false,
+  addable: false,
   settingsSchema: FxSettings,
   icon: {
     viewBox: "166.241 0 155.861 156",

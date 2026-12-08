@@ -1,3 +1,4 @@
+import type { ProviderClientDefinition } from "@ocean/provider-core/client";
 import { msg } from "gt-react";
 
 export type WizardNavigation =
@@ -5,22 +6,24 @@ export type WizardNavigation =
   | { readonly kind: "blocked"; readonly step: number; readonly error: string };
 
 const IDENTITY_STEP = 1;
-const ACP_REGISTRY_IDENTITY_STEP = 1;
 
 const PROVIDER_STEP = msg("Provider", { $context: "wizard step" });
 const IDENTITY_STEP_LABEL = msg("Identity", { $context: "wizard step" });
+const CONFIG_STEP_LABEL = msg("Config", { $context: "wizard step" });
+const SIGN_IN_STEP_LABEL = msg("Sign in", { $context: "wizard step" });
 
 export const ADD_PROVIDER_WIZARD_STEPS = [
   PROVIDER_STEP,
   IDENTITY_STEP_LABEL,
-  msg("Config", { $context: "wizard step" }),
+  CONFIG_STEP_LABEL,
 ] as const;
-export const ACP_REGISTRY_WIZARD_STEPS = [
+
+export const ADD_PROVIDER_SIGN_IN_WIZARD_STEPS = [
   PROVIDER_STEP,
   IDENTITY_STEP_LABEL,
-  msg("Sign in", { $context: "wizard step" }),
+  CONFIG_STEP_LABEL,
+  SIGN_IN_STEP_LABEL,
 ] as const;
-export const LOCAL_ACP_WIZARD_STEPS = [PROVIDER_STEP, IDENTITY_STEP_LABEL] as const;
 
 export interface ProviderIdentityDraft {
   readonly label: string;
@@ -28,45 +31,15 @@ export interface ProviderIdentityDraft {
   readonly instanceIdOverride: string | null;
 }
 
-const EMPTY_PROVIDER_IDENTITY_DRAFT: ProviderIdentityDraft = {
-  label: "",
-  accentColor: "",
-  instanceIdOverride: null,
-};
-
-export function getProviderIdentityDraft(
-  drafts: Readonly<Record<string, ProviderIdentityDraft>>,
-  driver: string,
-): ProviderIdentityDraft {
-  return drafts[driver] ?? EMPTY_PROVIDER_IDENTITY_DRAFT;
-}
-
-export function updateProviderIdentityDraft(
-  drafts: Readonly<Record<string, ProviderIdentityDraft>>,
-  driver: string,
-  update: Partial<ProviderIdentityDraft>,
-): Record<string, ProviderIdentityDraft> {
+export function partitionAddableProviders(definitions: ReadonlyArray<ProviderClientDefinition>): {
+  readonly featured: ReadonlyArray<ProviderClientDefinition>;
+  readonly otherAiSubs: ReadonlyArray<ProviderClientDefinition>;
+} {
+  const addable = definitions.filter((option) => option.addable !== false);
   return {
-    ...drafts,
-    [driver]: { ...getProviderIdentityDraft(drafts, driver), ...update },
+    featured: addable.filter((option) => option.featured !== false),
+    otherAiSubs: addable.filter((option) => option.featured === false),
   };
-}
-
-export function isConfiguredAcpRegistryAgent(
-  instances: Readonly<Record<string, { readonly driver: string; readonly config?: unknown }>>,
-  agentId: string,
-): boolean {
-  return Object.values(instances).some((instance) => {
-    if (
-      instance.driver !== "acpRegistry" ||
-      !instance.config ||
-      typeof instance.config !== "object"
-    ) {
-      return false;
-    }
-    const config = instance.config as Record<string, unknown>;
-    return config.source !== "local" && config.agentId === agentId;
-  });
 }
 
 export function resolveWizardNavigation(
@@ -106,19 +79,4 @@ export function resolveWizardNavigation(
   }
 
   return { kind: "navigate", step: targetStep };
-}
-
-export function resolveAcpRegistryWizardNavigation(
-  currentStep: number,
-  requestedStep: number,
-  validation: {
-    readonly instanceIdError: string | null;
-    readonly selectionError: string | null;
-  },
-): WizardNavigation {
-  return resolveWizardNavigation(currentStep, requestedStep, ACP_REGISTRY_WIZARD_STEPS.length, {
-    instanceIdError: validation.instanceIdError,
-    identityStep: ACP_REGISTRY_IDENTITY_STEP,
-    prerequisite: { step: 0, error: validation.selectionError },
-  });
 }

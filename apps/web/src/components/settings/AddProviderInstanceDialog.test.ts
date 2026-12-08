@@ -1,10 +1,9 @@
+import { providerClients } from "@ocean/client-runtime/provider-clients";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  getProviderIdentityDraft,
-  resolveAcpRegistryWizardNavigation,
+  partitionAddableProviders,
   resolveWizardNavigation,
-  updateProviderIdentityDraft,
 } from "./AddProviderInstanceDialog.logic";
 
 describe("resolveWizardNavigation", () => {
@@ -28,46 +27,20 @@ describe("resolveWizardNavigation", () => {
   });
 });
 
-describe("ACP Registry wizard", () => {
-  it("requires a prepared result or valid manual configuration before Identity", () => {
-    expect(
-      resolveAcpRegistryWizardNavigation(0, 1, {
-        instanceIdError: null,
-        selectionError: "Select an ACP or configure one manually.",
-      }),
-    ).toEqual({
-      kind: "blocked",
-      step: 0,
-      error: "Select an ACP or configure one manually.",
-    });
+describe("partitionAddableProviders", () => {
+  it("lists only Kiro and DeepSeek under Other AI subs and hides fx, cursor, and acpRegistry", () => {
+    const { featured, otherAiSubs } = partitionAddableProviders(providerClients.definitions);
+    const featuredDrivers = featured.map((definition) => definition.driverKind);
+    const otherDrivers = otherAiSubs.map((definition) => definition.driverKind);
+    const allAddableDrivers = [...featuredDrivers, ...otherDrivers];
 
-    expect(
-      resolveAcpRegistryWizardNavigation(0, 1, {
-        instanceIdError: null,
-        selectionError: null,
-      }),
-    ).toEqual({ kind: "navigate", step: 1 });
-  });
-
-  it("keeps registry-prefilled identity separate from other drivers", () => {
-    const registryDrafts = updateProviderIdentityDraft({}, "acpRegistry", {
-      label: "Gemini CLI",
-      instanceIdOverride: "acpRegistry_gemini_cli",
-    });
-
-    expect(getProviderIdentityDraft(registryDrafts, "codex")).toEqual({
-      label: "",
-      accentColor: "",
-      instanceIdOverride: null,
-    });
-
-    const drafts = updateProviderIdentityDraft(registryDrafts, "codex", {
-      label: "Work",
-      instanceIdOverride: "codex_work",
-    });
-    expect(getProviderIdentityDraft(drafts, "acpRegistry")).toMatchObject({
-      label: "Gemini CLI",
-      instanceIdOverride: "acpRegistry_gemini_cli",
-    });
+    expect(otherDrivers).toEqual(["kiro", "deepseek"]);
+    expect(allAddableDrivers).not.toContain("fx");
+    expect(allAddableDrivers).not.toContain("cursor");
+    expect(allAddableDrivers).not.toContain("acpRegistry");
+    expect(featuredDrivers).toContain("grok");
+    expect(featuredDrivers).toContain("codex");
+    expect(featuredDrivers).toContain("claudeAgent");
+    expect(featuredDrivers).toContain("antigravity");
   });
 });
