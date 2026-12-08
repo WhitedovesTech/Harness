@@ -105,6 +105,7 @@ import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { ProviderCliSignInSection } from "./ProviderCliSignInSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import { providerClients } from "./providerDriverMeta";
@@ -1339,6 +1340,7 @@ interface ProviderInstanceRowActions {
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
+const CLI_SIGN_IN_DRIVERS = new Set<string>(["claudeAgent", "codex", "grok", "kiro", "deepseek"]);
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
 function ProviderInstanceRow({
@@ -1529,6 +1531,22 @@ function ProviderInstanceRow({
             environmentId={environmentId}
             environmentLabel={environmentLabel}
             instanceId={instanceId}
+            provider={liveProvider}
+            readOnly={readOnly}
+          />
+        ) : mode === "editor" &&
+          !readOnly &&
+          liveProvider &&
+          ((liveProvider.driver === "acpRegistry" && !liveProvider.installed) ||
+            (CLI_SIGN_IN_DRIVERS.has(driver) &&
+              (!liveProvider.installed ||
+                liveProvider.auth.status === "unauthenticated" ||
+                (liveProvider.status !== "ready" &&
+                  liveProvider.auth.status !== "authenticated")))) ? (
+          <ProviderCliSignInSection
+            key={`${environmentId}:${instanceId}`}
+            environmentId={environmentId}
+            environmentLabel={environmentLabel}
             provider={liveProvider}
             readOnly={readOnly}
           />

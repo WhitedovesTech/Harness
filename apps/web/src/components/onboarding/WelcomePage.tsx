@@ -61,10 +61,7 @@ import {
   type OnboardingProjectGroup,
   splitOnboardingProjectPath,
 } from "../../onboarding/projectImport.logic";
-import {
-  resolveOnboardingProviderInstallCommand,
-  resolveOnboardingProviderLoginCommand,
-} from "../../onboarding/providerReadiness.logic";
+import { resolveProviderCliSetup } from "../../onboarding/providerReadiness.logic";
 import {
   cliTerminalStep,
   codexCardProvider,
@@ -101,6 +98,9 @@ import { providerClients } from "../settings/providerDriverMeta";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { CodexSetupSection } from "../settings/CodexSetupSection";
 import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
+import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
+import { ProviderSetupSection, readAntigravityAuthMethod } from "../settings/ProviderSetupSection";
+import { SettingsGroup } from "../settings/SettingsGroup";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { Button } from "../ui/button";
@@ -405,14 +405,9 @@ function RowIcon({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const INSTALLABLE_DRIVERS = ["codex", "claudeAgent"] as const;
-type OnboardingAgentDriver = (typeof INSTALLABLE_DRIVERS)[number];
-const isInstallableDriver = (driver: string): driver is OnboardingAgentDriver =>
-  (INSTALLABLE_DRIVERS as ReadonlyArray<string>).includes(driver);
-
 interface AgentTerminalSession {
   readonly environmentId: EnvironmentId;
-  readonly driver: OnboardingAgentDriver;
+  readonly driver: ServerProvider["driver"];
   readonly providerInstanceId: ServerProvider["instanceId"];
   readonly cwd: string;
   readonly command: string;
@@ -469,6 +464,7 @@ function AgentsSection({
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   const [codexSetupId, setCodexSetupId] = useState<ProviderInstanceId | null>(null);
+  const [authSetupId, setAuthSetupId] = useState<ProviderInstanceId | null>(null);
   const [cliTerminalFor, setCliTerminalFor] = useState<ProviderInstanceId | null>(null);
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- asks the environment to scan and refresh its provider list when the environment changes
@@ -484,14 +480,35 @@ function AgentsSection({
   if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
   const showMore = moreOpen ?? false;
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
+  const platformOs = serverConfig?.environment.platform.os ?? "unknown";
+  const cliSetupFor = (provider: ServerProvider) =>
+    resolveProviderCliSetup(provider, serverConfig?.settings, platformOs);
+  const usesInlineAuthCard = (provider: ServerProvider) => {
+    const state = stateOf(provider);
+    if (provider.driver === "antigravity") {
+      return state === "install" || state === "signIn";
+    }
+    return provider.installed && provider.setup?.canAuthenticate === true && state === "signIn";
+  };
   const needsInstallOrSignIn = (provider: ServerProvider) => {
     const state = stateOf(provider);
     return (
-      isInstallableDriver(provider.driver) &&
+      !usesInlineAuthCard(provider) &&
+      cliSetupFor(provider) !== null &&
       !isBrokenVersion(provider) &&
       (state === "install" || state === "signIn")
     );
   };
+  const authSetupProvider =
+    authSetupId === null
+      ? null
+      : (providers?.find((provider) => provider.instanceId === authSetupId) ?? null);
+  if (
+    authSetupProvider !== null &&
+    (stateOf(authSetupProvider) === "ready" || !usesInlineAuthCard(authSetupProvider))
+  ) {
+    setAuthSetupId(null);
+  }
   // Codex's card also offers ChatGPT sign-in, which still works when the CLI check failed.
   // Codex setup stays mounted by instance while its status changes, so a sign-in that starts
   // after an install is not lost when the agent moves between groups or briefly leaves the list.
@@ -511,8 +528,9 @@ function AgentsSection({
   if (listedCodex !== undefined && codexSetupProvider === null) setCodexSetupId(null);
 
   const openTerminal = (provider: ServerProvider) => {
+    const cliSetup = cliSetupFor(provider);
     if (
-      !isInstallableDriver(provider.driver) ||
+      cliSetup === null ||
       serverConfig === null ||
       !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
     )
@@ -522,16 +540,7 @@ function AgentsSection({
       driver: provider.driver,
       providerInstanceId: provider.instanceId,
       cwd: serverConfig.cwd,
-      command: provider.installed
-        ? resolveOnboardingProviderLoginCommand(
-            provider,
-            serverConfig.settings,
-            serverConfig.environment.platform.os,
-          )
-        : resolveOnboardingProviderInstallCommand(
-            provider.driver,
-            serverConfig.environment.platform.os,
-          ),
+      command: provider.installed ? cliSetup.loginCommand : cliSetup.installCommand,
       keybindings: serverConfig.keybindings,
     });
   };
@@ -622,6 +631,22 @@ function AgentsSection({
         </Button>
       );
     }
+    if (serverConfig !== null && usesInlineAuthCard(provider)) {
+      const open = authSetupId === provider.instanceId;
+      const actionLabel = state === "signIn" ? gt("Sign in") : gt("Set up");
+      return (
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label={gt("{action}: {agent}", { action: actionLabel, agent: name })}
+          aria-expanded={open}
+          disabled={!canManageProviders}
+          onClick={() => setAuthSetupId(open ? null : provider.instanceId)}
+        >
+          {actionLabel}
+        </Button>
+      );
+    }
     if (needsInstallOrSignIn(provider)) {
       return (
         <TerminalAction
@@ -665,6 +690,7 @@ function AgentsSection({
           key={provider.instanceId}
           provider={provider}
           state={stateOf(provider)}
+          hasCliInstall={cliSetupFor(provider) !== null}
           action={actionFor(provider)}
         />
       ))}
@@ -703,6 +729,7 @@ function AgentsSection({
                 key={provider.instanceId}
                 provider={provider}
                 state={stateOf(provider)}
+                hasCliInstall={cliSetupFor(provider) !== null}
                 compact
                 action={actionFor(provider)}
               />
@@ -720,6 +747,34 @@ function AgentsSection({
               setCliTerminalFor(useCli ? codexSetupProvider.instanceId : null)
             }
           />
+        </div>
+      ) : null}
+      {authSetupProvider !== null && serverConfig !== null ? (
+        <div key={authSetupProvider.instanceId} ref={revealOnMount} className="mt-2">
+          <SettingsGroup>
+            {authSetupProvider.driver === "antigravity" ? (
+              <ProviderSetupSection
+                environmentId={environmentId}
+                environmentLabel={label}
+                instanceId={authSetupProvider.instanceId}
+                provider={authSetupProvider}
+                authMethod={readAntigravityAuthMethod(
+                  serverConfig.settings.providerInstances[authSetupProvider.instanceId]?.config,
+                )}
+                enabled={authSetupProvider.enabled}
+                readOnly={!canManageProviders}
+                onEnable={() => void turnOn(authSetupProvider)}
+              />
+            ) : (
+              <ProviderAuthenticationSection
+                environmentId={environmentId}
+                environmentLabel={label}
+                instanceId={authSetupProvider.instanceId}
+                provider={authSetupProvider}
+                readOnly={!canManageProviders}
+              />
+            )}
+          </SettingsGroup>
         </div>
       ) : null}
       {isPrimary ? <CliPathSetup /> : null}
@@ -1185,11 +1240,13 @@ function TerminalAction({
 function AgentRow({
   provider,
   state,
+  hasCliInstall,
   action,
   compact = false,
 }: {
   readonly provider: ServerProvider;
   readonly state: ReturnType<typeof welcomeAgentState>;
+  readonly hasCliInstall: boolean;
   readonly action?: ReactNode;
   // A row in the "Add more agents" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
@@ -1197,13 +1254,13 @@ function AgentRow({
   const name = agentName(provider);
   const gt = useGT();
   const messages = useMessages();
-  // Claude Code and Codex tiles show Install or Set up; other agents that are on say why not.
+  // Agents with inline install commands show Install or Set up; other agents that are on say why not.
   const brokenMessage = isBrokenVersion(provider)
     ? (provider.compatibilityAdvisory?.message ?? null)
     : null;
   const detail =
     state === "install"
-      ? isInstallableDriver(provider.driver)
+      ? hasCliInstall
         ? null
         : gt("Not installed")
       : compact || state === "ready" || state === "checking"

@@ -69,7 +69,14 @@ const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const { featured: FEATURED_DRIVER_OPTIONS, otherAiSubs: OTHER_AI_SUB_OPTIONS } =
   partitionAddableProviders(providerClients.definitions);
 const EMPTY_CONFIG_DRAFT: Record<string, unknown> = {};
-const WIZARD_SIGN_IN_DRIVERS = new Set<string>(["antigravity"]);
+const WIZARD_SIGN_IN_DRIVERS = new Set<string>([
+  "antigravity",
+  "claudeAgent",
+  "codex",
+  "grok",
+  "kiro",
+  "deepseek",
+]);
 
 function validateInstanceId(
   id: string,
