@@ -1,7 +1,12 @@
 import type { EnvironmentId, ServerProvider } from "@ocean/contracts";
 import { useGT, useMessages } from "gt-react";
 
-import { McpServerList, useAgentMcpServers } from "../chat/AgentAccess";
+import {
+  McpServerList,
+  ProviderMcpServerList,
+  useAgentMcpServers,
+  useProviderMcpServers,
+} from "../chat/AgentAccess";
 import { resolveCompatibleRuntimeMode, runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -16,6 +21,7 @@ export function ProviderAgentAccessSection(props: {
   const gt = useGT();
   const m = useMessages();
   const servers = useAgentMcpServers(props.environmentId, null);
+  const ownServers = useProviderMcpServers(props.environmentId, props.provider.driver);
   const { modes } = resolveCompatibleRuntimeMode(
     "full-access",
     props.provider.supportedRuntimeModes,
@@ -46,6 +52,12 @@ export function ProviderAgentAccessSection(props: {
         description={gt("Tools Ocean gives every agent here, including its sub-agents.")}
       >
         <McpServerList servers={servers} className="pt-2 text-xs" />
+      </SettingsRow>
+      <SettingsRow
+        title={gt("Configured MCP servers")}
+        description={gt("Servers in this provider's own configuration, which it loads on its own.")}
+      >
+        <ProviderMcpServerList servers={ownServers} className="pt-2 text-xs" />
       </SettingsRow>
     </SettingsSection>
   );

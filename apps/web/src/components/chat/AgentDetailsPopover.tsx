@@ -6,7 +6,13 @@ import type { ReactNode } from "react";
 
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { McpServerList, RuntimeModeSummary, useAgentMcpServers } from "./AgentAccess";
+import {
+  McpServerList,
+  ProviderMcpServerList,
+  RuntimeModeSummary,
+  useAgentMcpServers,
+  useProviderMcpServers,
+} from "./AgentAccess";
 
 /** The last two folders of a path: enough to tell worktrees apart without a long line. */
 function shortPath(path: string) {
@@ -63,6 +69,11 @@ export function AgentDetailsPopover(props: {
   const { node } = props;
   const servers = useAgentMcpServers(props.environmentId, node.access?.projectId ?? null);
   const { location, access, remote } = node;
+  const ownServers = useProviderMcpServers(
+    props.environmentId,
+    node.driver,
+    location?.worktreePath,
+  );
   return (
     <Popover>
       <PopoverTrigger
@@ -120,6 +131,9 @@ export function AgentDetailsPopover(props: {
           ) : null}
           <Field label={<T>MCP servers</T>}>
             <McpServerList servers={servers} subagent={access?.subagent === true} />
+            {ownServers.length > 0 ? (
+              <ProviderMcpServerList servers={ownServers} className="pt-1.5" />
+            ) : null}
           </Field>
         </dl>
       </PopoverPopup>

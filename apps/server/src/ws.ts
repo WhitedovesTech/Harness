@@ -219,6 +219,7 @@ import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PanelControl from "./mcp/PanelControl.ts";
+import { readProviderMcpServers } from "./mcp/ProviderMcpServers.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
 import {
   attachmentRelativePath,
@@ -2743,6 +2744,17 @@ export const layerWsRpc = (
               instanceId: input.instanceId,
               scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
             }),
+          };
+        }),
+        [WS_METHODS.serverGetProviderMcpServers]: Effect.fnUntraced(function* (input) {
+          const homeDir = yield* HostProcess.HomeDirectory;
+          const env = yield* HostProcess.Environment;
+          const cwd =
+            input.cwd === undefined
+              ? undefined
+              : yield* projectService.workspaceScanDirectory(input.cwd);
+          return {
+            servers: yield* Effect.promise(() => readProviderMcpServers({ homeDir, cwd, env })),
           };
         }),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
