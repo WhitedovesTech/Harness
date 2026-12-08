@@ -77,11 +77,11 @@ const MODE_ARGS = {
     "run",
     "--filter=@ocean/contracts",
     "--filter=@ocean/web",
-    "--filter=t3",
+    "--filter=ocean",
     "--parallel",
     "dev",
   ],
-  "dev:server": ["run", "--filter=t3", "dev"],
+  "dev:server": ["run", "--filter=ocean", "dev"],
   "dev:web": ["run", "--filter=@ocean/web", "dev"],
   "dev:desktop": ["run", "--filter=@ocean/desktop", "--filter=@ocean/web", "dev"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
@@ -91,7 +91,7 @@ const MODE_ARGS = {
 const BUILT_DEV_ARGS = [
   "run",
   "--filter=@ocean/web",
-  "--filter=t3",
+  "--filter=ocean",
   "--parallel",
   "dev:built",
 ] as const;
@@ -887,10 +887,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
         // The app is reached from the tailnet origin. Vite already allows
         // *.ts.net hosts; the backend needs the origin for credentialed
         // requests that bypass the proxy (desktop renderer, direct calls).
-        env.OCEAN_DEV_ALLOWED_ORIGINS = [
-          env.OCEAN_DEV_ALLOWED_ORIGINS,
-          new URL(shared.url).origin,
-        ]
+        env.OCEAN_DEV_ALLOWED_ORIGINS = [env.OCEAN_DEV_ALLOWED_ORIGINS, new URL(shared.url).origin]
           .filter((entry) => entry && entry.length > 0)
           .join(",");
         if (input.devUrl === undefined) {
