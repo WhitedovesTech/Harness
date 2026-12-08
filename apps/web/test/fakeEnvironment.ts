@@ -649,6 +649,21 @@ export function installFakeEnvironment(
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
     }
+    // The app shell sits behind the account gate; every scenario runs signed in.
+    if (url.pathname === "/api/account") {
+      return json({
+        _tag: "status",
+        profile: {
+          id: "00000000-0000-4000-8000-000000000001",
+          email: "tester@example.test",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        address: "http://127.0.0.1:4100",
+        appVersion: "0.0.0-test",
+        canManage: false,
+        geminiLiveAvailable: false,
+      });
+    }
     // Snapshot endpoints fall back to the socket, which serves the same fixtures.
     if (/^\/(api|oauth|\.well-known)\//.test(url.pathname)) return json({}, 404);
     return realFetch(input, init);
