@@ -420,7 +420,7 @@ export const ChatHeader = memo(function ChatHeader({
             <Button
               size="icon-sm"
               variant="ghost-muted"
-              aria-label={gt("Vault")}
+              aria-label={gt(".env")}
               onClick={() =>
                 openVaultDialog({
                   environmentId: activeThreadEnvironmentId,
@@ -430,7 +430,7 @@ export const ChatHeader = memo(function ChatHeader({
               }
             />
           }
-          label={gt("Vault")}
+          label={gt(".env")}
         >
           <LockKeyholeIcon aria-hidden />
         </SharedTooltipTrigger>

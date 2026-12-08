@@ -1,0 +1,318 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { T, useGT } from "gt-react";
+import { type AccountAction, AccountError } from "@ocean/contracts/account";
+import * as Schema from "effect/Schema";
+import type { EnvironmentId } from "@ocean/contracts";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { APP_DISPLAY_NAME } from "../branding";
+import { canCheckForTauriUpdates, checkForTauriUpdates } from "../localApi";
+import {
+  accountAction,
+  refreshAccount,
+  selectAccountHost,
+  useAccountStatusFor,
+} from "./accountSession";
+
+type Mode = "login" | "signup" | "verify" | "forgotPassword" | "resetPassword";
+const isAccountError = Schema.is(AccountError);
+
+export function useAccountError() {
+  const gt = useGT();
+  return (error: unknown) => {
+    switch (isAccountError(error) ? error.code : "unavailable") {
+      case "unauthorized":
+        return gt("Check your email, password, or verification code and try again.");
+      case "rate_limited":
+        return gt("Too many attempts. Wait a moment and try again.");
+      case "conflict":
+        return gt("The account state changed. Refresh and try again.");
+      case "vault_conflict":
+        return gt("The Vault changed on another device. Reload the entries and try again.");
+      case "vault_locked":
+        return gt("The Vault could not be unlocked. Sign in again with your current password.");
+      case "invalid_address":
+        return gt(
+          "Enter an HTTPS server address, or an HTTP loopback address for local development.",
+        );
+      case "too_large":
+        return gt("The Vault is full. Remove an entry and try again.");
+      default:
+        return gt("Ocean Control could not complete this request. Try again.");
+    }
+  };
+}
+
+export function AccountGate({
+  children,
+  environmentId,
+}: {
+  children: ReactNode;
+  environmentId?: EnvironmentId;
+}) {
+  const status = useAccountStatusFor(environmentId);
+  const [failed, setFailed] = useState(false);
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- observes the host account, including changes from another paired client
+  useEffect(() => {
+    selectAccountHost(environmentId);
+    const refresh = () =>
+      void refreshAccount().then(
+        () => setFailed(false),
+        () => setFailed(true),
+      );
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [environmentId]);
+  const signedIn = Boolean(status?.profile);
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- the updater can reach Control once the host account is signed in
+  useEffect(() => {
+    if (signedIn && canCheckForTauriUpdates()) void checkForTauriUpdates(false);
+  }, [signedIn]);
+  if (status?.profile) return children;
+  return (
+    <main className="grid min-h-dvh place-items-center bg-background px-5 py-10">
+      <section className="w-full max-w-md space-y-6 rounded-xl border bg-card p-7 shadow-sm">
+        <header className="space-y-1">
+          <p className="text-sm font-medium text-muted-foreground">{APP_DISPLAY_NAME}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            <T>Ocean account</T>
+          </h1>
+        </header>
+        {status === null ? (
+          <p role="status" className="text-muted-foreground">
+            {failed ? (
+              <T>Could not reach the account service. Retrying…</T>
+            ) : (
+              <T>Checking your account…</T>
+            )}
+          </p>
+        ) : status.canManage ? (
+          <SignInForm address={status.address} />
+        ) : (
+          <p>
+            <T>Ask the host administrator to sign in to Ocean.</T>
+          </p>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function SignInForm({ address }: { address: string }) {
+  const gt = useGT();
+  const describeError = useAccountError();
+  const [mode, setMode] = useState<Mode>("login");
+  const [challenge, setChallenge] = useState<{ id: string; email: string; password?: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const verify = mode === "verify" || mode === "resetPassword";
+  const needsPassword = mode === "login" || mode === "signup" || mode === "resetPassword";
+  const titles = {
+    login: gt("Sign in"),
+    signup: gt("Create an account"),
+    verify: gt("Verify your email"),
+    forgotPassword: gt("Send reset code"),
+    resetPassword: gt("Reset password"),
+  };
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    setChallenge(undefined);
+    setError(undefined);
+    setNotice(undefined);
+  };
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const email = challenge?.email ?? String(fields.get("email") ?? "").trim();
+    const password = String(fields.get("password") ?? "");
+    const code = String(fields.get("code") ?? "");
+    let action: AccountAction;
+    switch (mode) {
+      case "login":
+      case "signup":
+        action = { _tag: mode, email, password };
+        break;
+      case "forgotPassword":
+        action = { _tag: mode, email };
+        break;
+      case "verify":
+        action = {
+          _tag: mode,
+          email,
+          code,
+          challengeId: challenge?.id ?? "",
+          password: challenge?.password ?? "",
+        };
+        break;
+      case "resetPassword":
+        action = {
+          _tag: mode,
+          email,
+          code,
+          challengeId: challenge?.id ?? "",
+          newPassword: password,
+        };
+        break;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await accountAction(action);
+      if (result._tag === "challenge") {
+        setChallenge({ id: result.challengeId, email, ...(mode === "signup" ? { password } : {}) });
+        setMode(mode === "signup" ? "verify" : "resetPassword");
+      } else if (mode === "resetPassword") {
+        changeMode("login");
+        setNotice(gt("Password reset. Sign in with your new password."));
+      } else {
+        setChallenge(undefined);
+        await refreshAccount();
+      }
+    } catch (cause) {
+      setError(describeError(cause));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-5">
+      <form key={mode} onSubmit={submit} className="space-y-4">
+        {verify ? (
+          <p className="text-sm text-muted-foreground">
+            <T>Enter the six-digit code sent to your email.</T>
+            <br />
+            {challenge?.email}
+          </p>
+        ) : (
+          <label className="block space-y-1 text-sm">
+            <span>
+              <T>Email</T>
+            </span>
+            <Input name="email" type="email" autoComplete="email" required />
+          </label>
+        )}
+        {verify && (
+          <label className="block space-y-1 text-sm">
+            <span>
+              <T>Verification code</T>
+            </span>
+            <Input
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+            />
+          </label>
+        )}
+        {needsPassword && (
+          <label className="block space-y-1 text-sm">
+            <span>
+              <T>Password</T>
+            </span>
+            <Input
+              name="password"
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              minLength={12}
+              maxLength={256}
+              required
+            />
+          </label>
+        )}
+        {mode === "resetPassword" && (
+          <p className="text-sm text-muted-foreground">
+            <T>Resetting your password erases the synced Vault.</T>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="text-sm">
+            {notice}
+          </p>
+        )}
+        <Button type="submit" disabled={busy}>
+          {titles[mode]}
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-2">
+        {mode === "login" ? (
+          <>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => changeMode("signup")}>
+              <T>Create an account</T>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => changeMode("forgotPassword")}
+            >
+              <T>Forgot password?</T>
+            </Button>
+          </>
+        ) : (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => changeMode("login")}>
+            <T>Back to sign in</T>
+          </Button>
+        )}
+      </div>
+      <ControlAddress address={address} />
+    </div>
+  );
+}
+
+export function ControlAddress({
+  address,
+  signedIn = false,
+}: {
+  address: string;
+  signedIn?: boolean;
+}) {
+  const describeError = useAccountError();
+  const [error, setError] = useState<string>();
+  return (
+    <details className="border-t pt-3 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">
+        <T>Advanced</T>
+      </summary>
+      <form
+        className="mt-3 space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = String(new FormData(event.currentTarget).get("address") ?? "");
+          setError(undefined);
+          void accountAction({ _tag: "setAddress", address: value })
+            .then(refreshAccount)
+            .catch((cause) => setError(describeError(cause)));
+        }}
+      >
+        <label className="block space-y-1">
+          <span>
+            <T>Server address</T>
+          </span>
+          <Input name="address" type="url" defaultValue={address} required />
+        </label>
+        <Button type="submit" variant="outline" size="sm">
+          {signedIn ? <T>Save and log out</T> : <T>Save</T>}
+        </Button>
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}

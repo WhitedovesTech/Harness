@@ -16,19 +16,17 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import { Account } from "../account/Account.ts";
 
 const KEY_NAME = "vault-key";
 const FILE_PREFIX = "vault-";
-const FILE_PATTERN = /^(vault-[0-9a-f]{32})\.bin$/;
 const NONCE_BYTES = 12;
 
 const StoredEntries = Schema.fromJsonString(
@@ -61,6 +59,7 @@ export class Vault extends Context.Service<
     /** Names and timestamps, by name. */
     readonly list: (input: {
       readonly projectId: ProjectId;
+      readonly includeAccount?: boolean;
     }) => Effect.Effect<ReadonlyArray<VaultEntry>, VaultError>;
     /** Creates the secret or replaces its value. */
     readonly set: (input: {
@@ -94,7 +93,7 @@ export class Vault extends Context.Service<
 
 const make = Effect.gen(function* () {
   const store = yield* ServerSecretStore.ServerSecretStore;
-  const fileSystem = yield* FileSystem.FileSystem;
+  const account = yield* Effect.serviceOption(Account);
   const projects = yield* ProjectStore.ProjectStoreV2;
   const aead = yield* Aead.Aead;
   const digest = yield* Digest.Digest;
@@ -155,12 +154,29 @@ const make = Effect.gen(function* () {
     );
   const now = Effect.map(DateTime.now, DateTime.formatIso);
 
-  const list: Vault["Service"]["list"] = Effect.fn("Vault.list")(function* ({ projectId }) {
+  const accountEntries: Effect.Effect<ReadonlyArray<readonly [string, StoredEntry]>> =
+    Option.isSome(account)
+      ? account.value.vaultEntries.pipe(
+          Effect.map(Object.entries),
+          Effect.orElseSucceed(() => []),
+        )
+      : Effect.succeed([]);
+  const withAccountEntries = (entries: Entries) =>
+    accountEntries.pipe(
+      Effect.map((shared) => new Map<string, StoredEntry>([...shared, ...entries])),
+    );
+
+  const list: Vault["Service"]["list"] = Effect.fn("Vault.list")(function* ({
+    projectId,
+    includeAccount,
+  }) {
     return yield* inProject(projectId, (entries) =>
-      Effect.succeed(
-        [...entries]
-          .map(([name, stored]) => toEntry(name, stored))
-          .toSorted((left, right) => left.name.localeCompare(right.name)),
+      (includeAccount ? withAccountEntries(entries) : Effect.succeed(entries)).pipe(
+        Effect.map((all) =>
+          [...all]
+            .map(([name, stored]) => toEntry(name, stored))
+            .toSorted((left, right) => left.name.localeCompare(right.name)),
+        ),
       ),
     );
   });
@@ -220,48 +236,23 @@ const make = Effect.gen(function* () {
 
   const read: Vault["Service"]["read"] = Effect.fn("Vault.read")(function* ({ projectId, names }) {
     return yield* inProject(projectId, (entries) =>
-      Effect.succeed({
-        values: new Map(
-          names.flatMap((name) => {
-            const stored = entries.get(name);
-            return stored === undefined ? [] : [[name, stored.value] as const];
-          }),
-        ),
-        missing: names.filter((name) => !entries.has(name)),
-        available: [...entries.keys()].toSorted((left, right) => left.localeCompare(right)),
-      }),
+      (names.some((name) => !entries.has(name))
+        ? withAccountEntries(entries)
+        : Effect.succeed(entries)
+      ).pipe(
+        Effect.map((all) => ({
+          values: new Map(
+            names.flatMap((name) => {
+              const stored = all.get(name);
+              return stored === undefined ? [] : [[name, stored.value] as const];
+            }),
+          ),
+          missing: names.filter((name) => !all.has(name)),
+          available: [...all.keys()].toSorted((left, right) => left.localeCompare(right)),
+        })),
+      ),
     );
   });
-
-  // A project is deleted without telling this service, so its file is removed here instead; until
-  // then no call reaches it, because every call first checks the project is still there. Only a
-  // project known to be deleted loses its file: one that is merely missing from a read is kept.
-  const sweep = Effect.gen(function* () {
-    if (store.directory === undefined) return;
-    const deleted = new Set<string>();
-    for (const project of yield* projects.list({ includeDeleted: true })) {
-      if (project.deletedAt !== null) deleted.add(yield* fileNameFor(project.projectId));
-    }
-    let removed = 0;
-    for (const file of yield* fileSystem.readDirectory(store.directory)) {
-      const name = FILE_PATTERN.exec(file)?.[1];
-      if (name === undefined || !deleted.has(name)) continue;
-      yield* store.remove(name).pipe(lock.withPermits(1));
-      removed += 1;
-    }
-    yield* Effect.annotateCurrentSpan({ "vault.orphans_removed": removed });
-  }).pipe(
-    Effect.catchCause((cause) =>
-      Effect.logWarning("Could not sweep deleted projects' vaults", cause),
-    ),
-    Effect.withSpan("Vault.sweep"),
-  );
-  yield* sweep;
-  yield* sweep.pipe(
-    Effect.delay("1 hour"),
-    Effect.repeat(Schedule.spaced("1 hour")),
-    Effect.forkScoped,
-  );
 
   return Vault.of({ list, set, rename, remove, read });
 });

@@ -150,7 +150,7 @@ const handlers = {
     Effect.gen(function* () {
       const vault = yield* Vault.Vault;
       const entries = yield* vault
-        .list({ projectId })
+        .list({ projectId, includeAccount: true })
         .pipe(
           Effect.mapError(
             (error) =>

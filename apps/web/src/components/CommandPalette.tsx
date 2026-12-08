@@ -1607,7 +1607,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:open-vault",
       searchTerms: ["vault", "secret", "secrets", "key", "token", "credential", "password"],
-      title: gt("Open vault"),
+      title: gt("Open .env"),
       icon: <LockKeyholeIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         openVaultDialog(target);

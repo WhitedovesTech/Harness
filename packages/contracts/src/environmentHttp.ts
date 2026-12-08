@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import { ACCOUNT_PATH, AccountAction, AccountError, AccountResult } from "./account.ts";
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -1100,7 +1101,16 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint))
   .annotate(HttpApi.RedactedNames, { params: ["token"] }) {}
 
+class EnvironmentAccountHttpApi extends HttpApiGroup.make("account").add(
+  HttpApiEndpoint.post("perform", ACCOUNT_PATH, {
+    headers: OptionalBearerHeaders,
+    payload: AccountAction,
+    success: Schema.Union([AccountResult, AccountError]),
+  }).middleware(EnvironmentAuthenticatedAuth),
+) {}
+
 export class EnvironmentHttpApi extends HttpApi.make("environment")
+  .add(EnvironmentAccountHttpApi)
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
   .add(EnvironmentMcpOAuthHttpApi)

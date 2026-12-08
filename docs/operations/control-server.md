@@ -61,6 +61,7 @@ The [shared Schema contracts](../../packages/contracts/src/control.ts) define th
 | `POST /v1/auth/forgot-password`              | Public | 202 with `challengeId` and `expiresAt`. Submit email. Keep the returned ID for the email-code flow.                                                        |
 | `POST /v1/auth/reset-password`               | Public | 204. Submit email, reset challenge ID, code, and the derived new auth password. This erases the synced Vault and revokes all sessions.                     |
 | `POST /v1/devices/heartbeat`                 | Bearer | 204. Submit `deviceId`, `os`, `platform`, and `appVersion`.                                                                                                |
+| `GET /v1/devices`                            | Bearer | 200 with the account's registered devices and their last heartbeat timestamps.                                                                             |
 | `GET /v1/vault`                              | Bearer | 200 with `{version, record}`. A missing record is `null`.                                                                                                  |
 | `PUT /v1/vault`                              | Bearer | 200 with the next `{version, record}`. Submit the encrypted record with its expected current `version`.                                                    |
 | `GET /v1/config`                             | Bearer | 200 with `{geminiLiveKey}`. The value is `null` until configured.                                                                                          |
@@ -80,3 +81,9 @@ Generate a random 32-byte Vault key on the client. Use a separate random salt of
 - `salt` and `kdf` describe the wrapping derivation. `version` is the account's revision. Start from the revision returned by `GET /v1/vault`, including after a reset. On HTTP 409, fetch the current state before retrying.
 
 Password change updates the wrapping fields and revokes other sessions in the same transaction. Existing encrypted payload bytes are preserved. A forgotten-password reset increments the revision and deletes the encrypted record. The previous Vault cannot be recovered using the new password.
+
+## Configure an Ocean host
+
+Set `OCEAN_CONTROL_URL` when building the Ocean server. Source development runs also read it from the process environment. The default is `http://127.0.0.1:4100`. Use an HTTPS origin for a non-loopback server. The signed-out account screen also accepts an override under **Advanced**.
+
+The Ocean host holds the Control session and performs Vault encryption locally. Paired clients share the host's account state. On Windows, Ocean protects the stored session and the local copy of the unlocked Vault key with user-scoped DPAPI. Other platforms currently use the host's owner-restricted secret store. Log out before transferring an environment or its data directory to another user.

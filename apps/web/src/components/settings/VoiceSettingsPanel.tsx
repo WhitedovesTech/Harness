@@ -13,6 +13,7 @@ import {
 } from "@ocean/client-runtime/voice-input";
 import type { PreparedConnection } from "@ocean/client-runtime/connection";
 import { geminiIcon, openRouterIcon } from "@ocean/client-runtime/provider-clients";
+import { useAccountStatus } from "../../account/accountSession";
 import {
   AuthFilesystemReadScope,
   AuthSettingsWriteScope,
@@ -1351,6 +1352,7 @@ export function VoiceSettingsPanel() {
   const settings = useClientSettings();
   const settingsScope = useOptionalSettingsScope();
   const destination = useVoiceTranscriptionDestination();
+  const accountStatus = useAccountStatus();
   const appleSpeechLocales = useAppleSpeechLocales();
   const appleSpeechLanguages =
     !appleSpeechLocales.includes(settings.speechLanguage) &&
@@ -1417,6 +1419,10 @@ export function VoiceSettingsPanel() {
       })),
     }));
   const cloudChoices = cloudGroups.flatMap((group) => group.choices);
+  const defaultCloud =
+    destination.offerFirstRunSetup && accountStatus?.geminiLiveAvailable
+      ? cloudChoices.find((choice) => choice.provider === "gemini")
+      : undefined;
   const destinationValue = destination.device
     ? DEVICE
     : destination.cloudProvider
@@ -1529,6 +1535,26 @@ export function VoiceSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="voice-transcription" title={gt("Transcription")}>
+        {defaultCloud && (
+          <SettingsRow
+            title={gt("Gemini Live")}
+            description={gt("Default transcription for your Ocean account.")}
+            control={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setPendingCloud({
+                    environmentId: defaultCloud.environment.environmentId,
+                    provider: defaultCloud.provider,
+                  })
+                }
+              >
+                <T>Use Gemini Live</T>
+              </Button>
+            }
+          />
+        )}
         <SettingsRow
           {...setting("voice-transcription-destination")}
           title={gt("Transcribe with")}

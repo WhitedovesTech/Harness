@@ -19,7 +19,7 @@ Credential fields in Settings (provider env vars, source control tokens, usage k
 - Ocean reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.
 - Removing a secret provider clears fields referencing it in Ocean without touching 1Password.
 
-For credentials you keep and reuse per project, use the [Vault](./vault.md).
+For credentials you keep and reuse per project, use the [project .env](./vault.md).
 
 ## When an agent asks for a secret
 

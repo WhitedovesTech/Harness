@@ -31,11 +31,11 @@ export function canCheckForTauriUpdates(): boolean {
 }
 
 /** The Tauri shell shows its own dialogs: up to date, or "Restart to update" / "Later". */
-export async function checkForTauriUpdates(): Promise<boolean> {
+export async function checkForTauriUpdates(interactive = true): Promise<boolean> {
   const invoke = (window as TauriWindow).__TAURI_INTERNALS__?.invoke;
   if (!invoke) return false;
   try {
-    await invoke("check_for_updates");
+    await invoke("check_for_updates", { interactive });
     return true;
   } catch {
     return false;

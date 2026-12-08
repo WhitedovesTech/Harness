@@ -470,6 +470,29 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     );
   });
 
+  const devices = Effect.fn("Auth.devices")((token: string) =>
+    attempt(() =>
+      db
+        .all<{
+          device_id: string;
+          os: string;
+          platform: Device["platform"];
+          app_version: string;
+          last_seen: number;
+        }>(
+          "SELECT device_id, os, platform, app_version, last_seen FROM devices WHERE user_id = ? ORDER BY last_seen DESC",
+          user(token).id,
+        )
+        .map((device) => ({
+          deviceId: device.device_id,
+          os: device.os,
+          platform: device.platform,
+          appVersion: device.app_version,
+          lastSeen: iso(device.last_seen),
+        })),
+    ),
+  );
+
   const users = Effect.fn("Auth.users")(function* (page: number) {
     return yield* attempt(() => {
       const accounts = db.all<{
@@ -552,6 +575,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     getVault,
     putVault,
     heartbeat,
+    devices,
     requireUser,
     adminLogin,
     adminSession,

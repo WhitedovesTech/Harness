@@ -2477,6 +2477,8 @@ dependencies = [
 name = "ocean-tauri"
 version = "0.1.2"
 dependencies = [
+ "getrandom 0.4.3",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",

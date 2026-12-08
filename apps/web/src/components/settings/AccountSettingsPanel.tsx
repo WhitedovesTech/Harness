@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
 
+import { AccountSettings } from "../../account/AccountSettings";
 import { useAccountProfile } from "../../account/accountSession";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -32,6 +33,7 @@ export function AccountSettingsPanel() {
           </>
         )}
       </SettingsSection>
+      <AccountSettings />
     </SettingsPageContainer>
   );
 }

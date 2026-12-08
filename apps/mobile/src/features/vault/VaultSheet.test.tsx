@@ -198,7 +198,10 @@ it("asks for confirmation before deleting a secret", async () => {
     await act(async () => buttonNamed(container, "Delete").click());
 
     expect(Dialog.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Delete "kaggle" from the vault?', destructive: true }),
+      expect.objectContaining({
+        title: 'Delete "kaggle" from the project .env?',
+        destructive: true,
+      }),
     );
     expect(mocks.commands.delete).not.toHaveBeenCalled();
 

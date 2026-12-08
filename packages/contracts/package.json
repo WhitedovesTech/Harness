@@ -15,6 +15,10 @@
       "types": "./src/control.ts",
       "import": "./src/control.ts"
     },
+    "./account": {
+      "types": "./src/account.ts",
+      "import": "./src/account.ts"
+    },
     "./settings": {
       "types": "./src/settings.ts",
       "import": "./src/settings.ts"

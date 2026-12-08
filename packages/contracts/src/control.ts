@@ -112,6 +112,7 @@ const Device = Schema.Struct({
   platform: Schema.Literals(["web", "desktop", "ios", "android"]),
   appVersion: ControlVersion,
 });
+const SeenDevice = Schema.Struct({ ...Device.fields, lastSeen: Timestamp });
 
 export const ControlErrorCode = Schema.Literals([
   "bad_request",
@@ -193,6 +194,7 @@ export const ControlApi = {
     Schema.Void,
   ),
   heartbeat: route("POST", "/v1/devices/heartbeat", "bearer", 204, Device, Schema.Void),
+  devices: route("GET", "/v1/devices", "bearer", 200, Schema.Void, Schema.Array(SeenDevice)),
   getVault: route("GET", "/v1/vault", "bearer", 200, Schema.Void, VaultState),
   putVault: route("PUT", "/v1/vault", "bearer", 200, ControlVaultRecord, VaultState),
   getConfig: route(
