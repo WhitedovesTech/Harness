@@ -1,4 +1,6 @@
 mod server;
+#[cfg(windows)]
+mod webview;
 
 use serde::Serialize;
 use server::{is_local_app_url, stop_child, ManagedServer};
@@ -19,6 +21,7 @@ struct AppState {
     child: Arc<Mutex<Option<Child>>>,
     startup_lock: Mutex<()>,
     exiting: AtomicBool,
+    window_ready: AtomicBool,
     update_check_in_progress: AtomicBool,
     port: Mutex<Option<u16>>,
     url: Mutex<Option<String>>,
@@ -373,11 +376,31 @@ async fn pick_folder(
 }
 
 fn focus_main_window(app: &AppHandle) {
+    if !app
+        .state::<Arc<AppState>>()
+        .window_ready
+        .load(Ordering::SeqCst)
+    {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+#[tauri::command]
+fn show_main_window(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    authorize_window(&window, &state, true)?;
+    if !state.window_ready.swap(true, Ordering::SeqCst) {
+        focus_main_window(&app);
+    }
+    Ok(())
 }
 
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
@@ -464,12 +487,25 @@ pub fn run() {
     let state_for_exit = Arc::clone(&state);
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            focus_main_window(app)
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_startup_state,
+            show_main_window,
             retry_start_server,
             open_external_url,
             pick_folder,
@@ -490,7 +526,8 @@ pub fn run() {
             let nav_app = app_handle.clone();
             let new_win_state = Arc::clone(&state_for_setup);
             let new_win_app = app_handle.clone();
-            WebviewWindowBuilder::from_config(&app_handle, &window_config)?
+            let window = WebviewWindowBuilder::from_config(&app_handle, &window_config)?
+                .browser_accelerator_keys(false)
                 .initialization_script("window.__OCEAN_TAURI__ = true;")
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
@@ -511,6 +548,10 @@ pub fn run() {
                     tauri::webview::NewWindowResponse::Deny
                 })
                 .build()?;
+            #[cfg(windows)]
+            webview::disable_default_context_menu(&window)?;
+            #[cfg(not(windows))]
+            drop(window);
 
             build_tray(&app_handle, Arc::clone(&state_for_setup))?;
             check_for_updates_async(app_handle, state_for_setup, false);

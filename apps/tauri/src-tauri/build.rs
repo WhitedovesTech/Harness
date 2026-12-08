@@ -8,6 +8,7 @@ fn main() {
             "pick_folder",
             "open_external_url",
             "get_startup_state",
+            "show_main_window",
             "retry_start_server",
             "check_for_updates",
         ]),
