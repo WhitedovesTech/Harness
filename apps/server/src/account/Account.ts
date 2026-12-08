@@ -281,6 +281,7 @@ const make = Effect.gen(function* () {
         canManage,
         geminiLiveAvailable: Boolean(activeSession() && geminiKey),
         sessionPersistenceAvailable: sessionStorage.isAvailable(),
+        deviceId,
       };
     if (input._tag === "heartbeat") {
       yield* authenticated("heartbeat", input.device);

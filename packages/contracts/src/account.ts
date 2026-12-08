@@ -56,6 +56,8 @@ export const AccountResult = Schema.Union([
     canManage: Schema.Boolean,
     geminiLiveAvailable: Schema.Boolean,
     sessionPersistenceAvailable: Schema.optionalKey(Schema.Boolean),
+    /** This host's entry in the account's device list, so the list can mark it. */
+    deviceId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
   }),
   Schema.TaggedStruct("challenge", ControlApi.signup.output.fields),
   Schema.TaggedStruct("devices", { devices: ControlApi.devices.output }),
