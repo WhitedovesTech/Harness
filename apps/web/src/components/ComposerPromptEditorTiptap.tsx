@@ -1867,7 +1867,8 @@ function ComposerPromptEditorTiptapInner(
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- keeps the mounted editor's visible text anchored while its DOM width changes
   useLayoutEffect(() => {
-    if (editor) return preserveReadingPosition(editor.view.dom);
+    // A composer that reappears before Tiptap has mounted its view has no DOM to anchor yet.
+    if (editor?.isInitialized) return preserveReadingPosition(editor.view.dom);
   }, [editor]);
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- restores ProseMirror focus and caret scroll when the keyed editor remounts, capturing focus on teardown
