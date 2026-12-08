@@ -205,6 +205,7 @@ pub struct ManagedServer {
     child: Arc<Mutex<Option<Child>>>,
     pub port: u16,
     pub app_url: String,
+    pub update_secret: String,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -217,6 +218,10 @@ impl ManagedServer {
         let entry = resolve_server_entry(resource_dir)?;
         let port = pick_free_port()?;
         let node_bin = resolve_node_bin(resource_dir);
+        let mut entropy = [0_u8; 32];
+        getrandom::fill(&mut entropy)
+            .map_err(|err| format!("Could not generate update credential: {err}"))?;
+        let update_secret: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
 
         let mut cmd = Command::new(&node_bin);
         cmd.arg(&entry)
@@ -257,6 +262,8 @@ impl ManagedServer {
         }
 
         cmd.env_remove("OCEAN_LAN")
+            .env("OCEAN_TAURI_UPDATE_SECRET", &update_secret)
+            .env("OCEAN_TAURI_VERSION", env!("CARGO_PKG_VERSION"))
             .env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -368,6 +375,7 @@ impl ManagedServer {
         };
 
         Ok(Self {
+            update_secret,
             child: slot,
             port,
             app_url,

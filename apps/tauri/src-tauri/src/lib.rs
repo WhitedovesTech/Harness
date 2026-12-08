@@ -1,6 +1,6 @@
 mod server;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use server::{is_local_app_url, stop_child, ManagedServer};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,6 +50,77 @@ fn show_message_dialog_async(
     });
 }
 
+#[derive(Deserialize, PartialEq, Eq)]
+struct UpdateAccess {
+    address: url::Url,
+    token: String,
+}
+
+async fn update_access(state: &AppState) -> Option<UpdateAccess> {
+    let (port, secret) = {
+        let server = state.server.lock().ok()?;
+        let server = server.as_ref()?;
+        (server.port, server.update_secret.clone())
+    };
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?
+        .post(format!("http://127.0.0.1:{port}/api/desktop/update-access"))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()
+}
+
+fn update_request(access: &UpdateAccess, version: &str) -> Option<(url::Url, String)> {
+    let loopback = matches!(
+        access.address.host_str(),
+        Some("127.0.0.1" | "localhost" | "[::1]")
+    );
+    if access.address.scheme() != "https" && !(access.address.scheme() == "http" && loopback) {
+        return None;
+    }
+    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => "windows-x86_64",
+        ("macos", "aarch64") => "darwin-aarch64",
+        ("macos", "x86_64") => "darwin-x86_64",
+        ("linux", "x86_64") => "linux-x86_64",
+        _ => return None,
+    };
+    let endpoint = access
+        .address
+        .join(&format!("/v1/updates/{target}/{version}"))
+        .ok()?;
+    Some((endpoint, format!("Bearer {}", access.token)))
+}
+
+#[cfg(test)]
+mod control_update_tests {
+    use super::*;
+
+    #[test]
+    fn control_update_request_has_the_session_header() {
+        let access = UpdateAccess {
+            address: "https://control.example.test".parse().unwrap(),
+            token: "test-session".into(),
+        };
+        if let Some((endpoint, bearer)) = update_request(&access, "1.2.3") {
+            assert_eq!(endpoint.origin(), access.address.origin());
+            assert!(endpoint.path().starts_with("/v1/updates/"));
+            assert!(endpoint.path().ends_with("/1.2.3"));
+            assert_eq!(bearer, "Bearer test-session");
+        }
+    }
+}
+
 fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
     if state
         .update_check_in_progress
@@ -61,7 +132,29 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
 
     tauri::async_runtime::spawn(async move {
         let _guard = AtomicFlagGuard(&state.update_check_in_progress);
-        let updater = match app.updater() {
+        let Some(access) = update_access(&state).await else {
+            if interactive {
+                show_message_dialog_async(
+                    app,
+                    "Ocean Update".into(),
+                    "Sign in to Ocean to check for updates.".into(),
+                    MessageDialogKind::Info,
+                );
+            }
+            return;
+        };
+        let Some((endpoint, bearer)) =
+            update_request(&access, &app.package_info().version.to_string())
+        else {
+            return;
+        };
+        let updater = match app
+            .updater_builder()
+            .configure_client(|client| client.redirect(reqwest::redirect::Policy::none()))
+            .endpoints(vec![endpoint])
+            .and_then(|builder| builder.header(reqwest::header::AUTHORIZATION, bearer))
+            .and_then(|builder| builder.build())
+        {
             Ok(updater) => updater,
             Err(err) => {
                 if interactive {
@@ -78,6 +171,11 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
 
         match updater.check().await {
             Ok(Some(update)) => {
+                if update.download_url.origin() != access.address.origin()
+                    || !update.download_url.path().starts_with("/v1/downloads/")
+                {
+                    return;
+                }
                 let mut msg = format!("Update to v{} available.", update.version);
                 if let Some(body) = update
                     .body
@@ -106,7 +204,7 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
                 .await
                 .unwrap_or(false);
 
-                if !confirmed {
+                if !confirmed || update_access(&state).await.as_ref() != Some(&access) {
                     return;
                 }
 
@@ -351,9 +449,10 @@ fn check_for_updates(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<AppState>>,
+    interactive: Option<bool>,
 ) -> Result<(), String> {
     authorize_window(&window, &state, false)?;
-    check_for_updates_async(app, Arc::clone(&state), true);
+    check_for_updates_async(app, Arc::clone(&state), interactive.unwrap_or(true));
     Ok(())
 }
 
@@ -513,7 +612,6 @@ pub fn run() {
                 .build()?;
 
             build_tray(&app_handle, Arc::clone(&state_for_setup))?;
-            check_for_updates_async(app_handle, state_for_setup, false);
             Ok(())
         })
         .build(tauri::generate_context!())
