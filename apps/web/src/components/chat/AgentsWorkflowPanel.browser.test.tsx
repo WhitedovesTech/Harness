@@ -1,6 +1,11 @@
 import type { AgentTree, AgentTreeNode } from "@ocean/client-runtime/state/thread-agent-tree";
 import { countAgentTree } from "@ocean/client-runtime/state/thread-agent-tree";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@ocean/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  ProviderInstanceId,
+  ThreadId,
+} from "@ocean/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
@@ -9,6 +14,9 @@ const state = vi.hoisted(() => ({ tree: null as unknown, openSideThread: vi.fn()
 
 vi.mock("../../state/entities", () => ({ useAgentTree: () => state.tree }));
 vi.mock("../../state/environments", () => ({ useEnvironmentProviders: () => new Map() }));
+vi.mock("../../hooks/useSettings", () => ({
+  useEnvironmentSettings: () => DEFAULT_SERVER_SETTINGS,
+}));
 vi.mock("../../state/linkedThreadView", () => ({ useLinkedThreadOpener: () => null }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -34,6 +42,16 @@ function node(overrides: Partial<AgentTreeNode> & { readonly key: string }): Age
     timing: null,
     activity: null,
     remote: null,
+    startedBy: { kind: "agent", name: "Ship the release" },
+    access: {
+      projectId: null,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      subagent: true,
+      inherited: false,
+    },
+    location: { branch: null, worktreePath: null },
+    waitingOn: null,
     ...overrides,
   };
 }
@@ -85,4 +103,51 @@ it("shows an empty state and pages long rosters", async () => {
   expect(screen.getByRole("button", { name: /^Open agent-/ }).elements()).toHaveLength(40);
   await screen.getByRole("button", { name: "Show 5 more" }).click();
   expect(screen.getByRole("button", { name: /^Open agent-/ }).elements()).toHaveLength(45);
+});
+
+it("says who started each agent, where it runs, and why a waiting one is stuck", async () => {
+  setTree([
+    node({
+      key: "build",
+      title: "Build",
+      startedBy: { kind: "agent", name: "Ship the release" },
+      location: { branch: "agent/build", worktreePath: "/work/build" },
+    }),
+    node({
+      key: "ask",
+      title: "Ask",
+      status: "waiting",
+      waitingOn: "approval",
+      startedBy: { kind: "user", name: null },
+    }),
+  ]);
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await expect.element(screen.getByText("by Ship the release")).toBeVisible();
+  await expect.element(screen.getByText("agent/build")).toBeVisible();
+  await expect.element(screen.getByText("Waiting for approval")).toBeVisible();
+  await expect.element(screen.getByText("by you")).toBeVisible();
+});
+
+it("shows an agent's permissions and MCP servers in its details", async () => {
+  setTree([
+    node({
+      key: "review",
+      title: "Review",
+      access: {
+        projectId: null,
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+        subagent: true,
+        inherited: false,
+      },
+    }),
+  ]);
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await screen.getByRole("button", { name: "Details for Review" }).click();
+  const details = screen.getByTestId("agent-details");
+  await expect.element(details.getByText("Supervised")).toBeVisible();
+  await expect.element(details.getByText(/Plan mode/)).toBeVisible();
+  await expect.element(details.getByText("Ocean")).toBeVisible();
+  await expect.element(details.getByText("Pull requests")).toBeVisible();
+  await expect.element(details.getByText(/Scoped to its task/)).toBeVisible();
 });
