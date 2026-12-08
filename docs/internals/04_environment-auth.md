@@ -144,6 +144,8 @@ credential never falls back to the reusable dev credential.
 
 ## The environment is the filesystem boundary
 
+Control sign-in is required in addition to environment pairing. The host applies the account gate before opening workspace WebSockets or handling workspace HTTP and MCP requests. Paired clients can reach the account bootstrap endpoint while signed out. Changing the host's account requires an environment session with `access:write`. Workspace transports close when the host session ends, while the pairing credential remains available for signing back in.
+
 Projects are organizational boundaries, not filesystem sandboxes. `filesystem:read` permits reading
 any file the server's OS user can read (for example, artifacts an agent writes in a temp directory);
 relative paths and writes remain constrained by
