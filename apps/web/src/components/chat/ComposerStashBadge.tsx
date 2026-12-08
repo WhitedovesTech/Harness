@@ -34,7 +34,7 @@ export const ComposerStashBadge = memo(function ComposerStashBadge(props: {
       density="comfortable"
       width="content"
       data-composer-shoulder-tab
-      className="ml-auto"
+      className="ml-auto shrink-0"
     >
       <ComposerBanner.Row
         render={<button type="button" />}

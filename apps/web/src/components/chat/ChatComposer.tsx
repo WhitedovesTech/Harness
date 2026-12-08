@@ -3738,6 +3738,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       {...threadContextDropTargetProps()}
     >
       <ComposerBanner.Dock>
+        <ComposerBanner.Tabs>
+          {props.showAgentsTab ? <AgentsComposerTab threadRef={routeThreadRef} /> : null}
+          <ComposerStashBadge
+            count={stashQueue.length}
+            menuOpen={isStashMenuOpen}
+            pulseKey={stashPulseKey}
+            onToggleMenu={toggleStashMenuStable}
+          />
+        </ComposerBanner.Tabs>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           {showComposerTopDrawer ? (
@@ -3766,13 +3775,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             </ComposerBanner.Attachment>
           ) : null}
         </ComposerBanner.Column>
-        {props.showAgentsTab ? <AgentsComposerTab threadRef={routeThreadRef} /> : null}
-        <ComposerStashBadge
-          count={stashQueue.length}
-          menuOpen={isStashMenuOpen}
-          pulseKey={stashPulseKey}
-          onToggleMenu={toggleStashMenuStable}
-        />
       </ComposerBanner.Dock>
       {showComposerAttachAction ? (
         <ComposerAttachInput
