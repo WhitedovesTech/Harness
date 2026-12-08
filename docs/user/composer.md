@@ -128,7 +128,7 @@ If you stop the agent or the server restarts, queued messages pause in order. Cl
 
 Type `/` for commands or `$` for skills from the selected environment and provider.
 
-Ocean comes with `agent-desktop`, `caveman`, `ponytail`, `grill-me`, `goal`, `deep-research`, and `ocean-workflows`. To remove a bundled skill, delete its folder under `~/.ocean/skills` on the server (or `skills` in the server’s custom data folder). Ocean remembers the removal and cleans up copies it mirrored into agent skill folders when those copies are untouched.
+Ocean comes with `agent-desktop`, `caveman`, `ponytail`, `grill-me`, `goal`, `deep-research`, `ocean-workflows`, and `plan`. To remove a bundled skill, delete its folder under `~/.ocean/skills` on the server (or `skills` in the server’s custom data folder). Ocean remembers the removal and cleans up copies it mirrored into agent skill folders when those copies are untouched.
 
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message; Ocean commands (like `/model`) and `$` skills work on any line.
