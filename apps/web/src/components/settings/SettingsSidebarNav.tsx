@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import {
   lazy,
   Suspense,
@@ -10,7 +11,6 @@ import {
 import {
   ArchiveIcon,
   FlaskConicalIcon,
-  BotIcon,
   createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
@@ -104,7 +104,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/projects": PanelsTopLeftIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/snap-shot": SnapShotIcon,
-  "/settings/providers": BotIcon,
+  "/settings/providers": AgentIcon,
   "/settings/threads": MessagesSquareIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,

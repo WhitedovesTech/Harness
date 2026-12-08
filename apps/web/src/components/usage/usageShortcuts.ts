@@ -3,12 +3,18 @@ import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@ocean/contra
 import type { UsageChartMetric } from "./UsageProviderChart";
 import { resolveShortcutCommand, type ShortcutEventLike } from "../../keybindings";
 
-export type UsageMetric = UsageChartMetric | "limits";
+export type UsageMetric = UsageChartMetric | "limits" | "system";
 export const METRIC_OPTIONS = [
+  { value: "limits", label: msg("Limits"), command: "usage.limits" },
   { value: "cost", label: msg("Cost"), command: "usage.cost" },
   { value: "tokens", label: msg("Tokens"), command: "usage.tokens" },
-  { value: "limits", label: msg("Limits"), command: "usage.limits" },
 ] as const satisfies readonly { value: UsageMetric; label: string; command: KeybindingCommand }[];
+
+/** The page tabs: every metric plus the live System view, which has no keyboard shortcut. */
+export const USAGE_TABS = [
+  ...METRIC_OPTIONS,
+  { value: "system", label: msg("System"), command: undefined },
+] as const;
 
 export const WINDOW_OPTIONS = [
   { days: 1, label: msg("Past 24h"), command: "usage.period.day" },

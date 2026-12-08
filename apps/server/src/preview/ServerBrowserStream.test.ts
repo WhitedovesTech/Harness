@@ -159,7 +159,7 @@ it.effect.each([
         tabId: "tab",
         maxWidth: 1280,
         maxHeight: 800,
-        quality: 85,
+        quality: 92,
         canOperate,
         framesEnabled: true,
       },

@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -8,7 +9,6 @@ import {
 } from "@ocean/contracts";
 
 import { cn } from "../../lib/utils";
-import { BotIcon } from "lucide-react";
 
 const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
 const MAX_ICON_BYTES = 512 * 1_024;
@@ -138,7 +138,7 @@ export function AcpRegistryAgentIcon({
         </defs>
       </svg>
       {status !== "loaded" ? (
-        <BotIcon
+        <AgentIcon
           aria-hidden
           className={cn("size-4", fallbackClassName)}
           data-slot="acp-icon-fallback"

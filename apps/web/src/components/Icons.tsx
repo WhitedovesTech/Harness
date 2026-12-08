@@ -1,3 +1,4 @@
+import { createLucideIcon } from "lucide-react";
 import React, { type SVGProps, useId } from "react";
 import { cn } from "~/lib/utils";
 export type Icon = React.FC<SVGProps<SVGSVGElement>>;
@@ -531,3 +532,11 @@ export const OnePasswordIcon: Icon = (props) => (
     />
   </svg>
 );
+
+/** One agent glyph for every place the app marks an agent, subagent, or provider fallback. */
+export const AgentIcon = createLucideIcon("agent", [
+  ["rect", { x: "4", y: "8", width: "16", height: "12", rx: "4", key: "head" }],
+  ["path", { d: "M12 8V4", key: "antenna" }],
+  ["path", { d: "M2 13v3M22 13v3", key: "ears" }],
+  ["path", { d: "M9 13v2M15 13v2", key: "eyes" }],
+]);

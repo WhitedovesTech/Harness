@@ -1,7 +1,7 @@
 import type { VoiceInputState } from "@ocean/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@ocean/shared/speech";
 import { msg, useGT, useMessages } from "gt-react";
-import { CheckIcon, MicIcon, XIcon } from "lucide-react";
+import { MicIcon, SquareIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type PointerEvent, type ReactElement } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
@@ -82,7 +82,7 @@ function RecordingStatus(props: {
     const startedAt = recordingStartedAt ?? Date.now();
     const timer = window.setInterval(
       () => setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1_000)),
-      250,
+      1_000,
     );
     return () => window.clearInterval(timer);
   }, [preparing, recordingStartedAt]);
@@ -265,14 +265,15 @@ export function ComposerSpeechRecordingPill(props: {
         <ShortcutTooltip label={gt("Finish voice input")} shortcut={props.finishShortcutLabel}>
           <Button
             type="button"
-            size={compact ? "icon-xs" : "icon-sm-pill"}
+            size={compact ? "xs" : "sm-pill"}
             aria-label={gt("Finish voice input")}
             disabled={starting}
             onPointerDown={keepFocus}
             onClick={props.onStop}
             className="shrink-0"
           >
-            {starting ? <Spinner aria-hidden /> : <CheckIcon />}
+            {starting ? <Spinner aria-hidden /> : <SquareIcon aria-hidden />}
+            {gt("Stop")}
           </Button>
         </ShortcutTooltip>
       ) : null}

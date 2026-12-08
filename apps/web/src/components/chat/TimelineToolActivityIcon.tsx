@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { type ToolActivityIcon } from "@ocean/contracts";
 import { toolActivityFaviconUrl } from "@ocean/shared/favicon";
@@ -5,7 +6,6 @@ import { getProjectFaviconCacheKey } from "@ocean/shared/projectFavicon";
 import { use, useState } from "react";
 import { OceanWordmark } from "../OceanWordmark";
 import {
-  BotIcon,
   BrainIcon,
   CheckIcon,
   CircleAlertIcon,
@@ -234,7 +234,7 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
     case "pull-request":
       return <PullRequestGlyph.pullRequest className={className} aria-hidden />;
     case "bot":
-      return <BotIcon className={className} aria-hidden />;
+      return <AgentIcon className={className} aria-hidden />;
     case "brain":
       return <BrainIcon className={className} aria-hidden />;
     case "browser":
