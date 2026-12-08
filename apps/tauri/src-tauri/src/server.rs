@@ -525,8 +525,14 @@ mod tests {
             redact_log_line("GET /x?token=abc&other=1 Authorization: Bearer s3cr3t-value done"),
             "GET /x?token=[redacted]&other=1 Authorization: Bearer [redacted] done"
         );
-        assert_eq!(redact_log_line("Server ready on port 14321"), "Server ready on port 14321");
-        assert_eq!(redact_log_line("trailing token="), "trailing token=[redacted]");
+        assert_eq!(
+            redact_log_line("Server ready on port 14321"),
+            "Server ready on port 14321"
+        );
+        assert_eq!(
+            redact_log_line("trailing token="),
+            "trailing token=[redacted]"
+        );
     }
 
     #[test]
