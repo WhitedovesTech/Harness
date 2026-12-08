@@ -427,7 +427,9 @@ describe("Tauri desktop filtering", () => {
       });
       const navPaths = settingsNavGroups(false).flatMap((group) => group.paths);
       expect(navPaths).not.toContain("/settings/snap-shot");
-      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain("/settings/snap-shot");
+      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain(
+        "/settings/snap-shot",
+      );
       expect(searchSettings("browser profiles").map((item) => item.id)).not.toContain(
         "browser-profiles",
       );

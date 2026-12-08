@@ -977,12 +977,11 @@ export const DeepSeekSettings = makeProviderSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed(false)),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
-    binaryPath: TrimmedString.pipe(
-      Schema.withDecodingDefault(Effect.succeed("dsh")),
+    binaryPath: makeBinaryPathSetting("dsh").pipe(
       Schema.annotateKey({
         title: "Binary path",
         description: "Path to the DeepSeek Harness (dsh) CLI binary.",
-        providerSettingsForm: { placeholder: "dsh", clearWhenEmpty: "default" },
+        providerSettingsForm: { placeholder: "dsh", clearWhenEmpty: "omit" },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(

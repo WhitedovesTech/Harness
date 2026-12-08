@@ -24,6 +24,7 @@ import {
   CommandId,
   AuthOrchestrationOperateScope,
   isManagedDriverAllowed,
+  ProviderDriverKind,
   ThreadId,
 } from "@ocean/contracts";
 import { Link, useBlocker } from "@tanstack/react-router";

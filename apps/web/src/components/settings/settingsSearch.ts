@@ -1730,7 +1730,8 @@ export function settingsForThisPlatform(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
       (!tauri ||
-        (item.to !== "/settings/snap-shot" && !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id))) &&
+        (item.to !== "/settings/snap-shot" &&
+          !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id))) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
