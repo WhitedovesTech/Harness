@@ -9,6 +9,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -19,25 +20,19 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { authCredential, open, seal, unwrapKey, wrapKey } from "./crypto.ts";
-import { protectSession } from "./sessionStorage.ts";
+import { makeSessionStorage, sessionStoreBackend } from "./sessionStorage.ts";
 
 declare const __OCEAN_BUILD_CONTROL_URL__: string | undefined;
 const defaultAddress =
   (typeof __OCEAN_BUILD_CONTROL_URL__ === "undefined"
     ? process.env.OCEAN_CONTROL_URL
     : __OCEAN_BUILD_CONTROL_URL__) || "http://127.0.0.1:4100";
-const sessionFile = "control-session";
 const addressFile = "control-address";
 const tauriVersion = process.env.OCEAN_TAURI_VERSION;
+const secureStoreExecutable = process.env.OCEAN_ACCOUNT_SECURE_STORE;
+delete process.env.OCEAN_ACCOUNT_SECURE_STORE;
 const text = new TextEncoder();
 const decoder = new TextDecoder();
-const StoredSession = Schema.fromJsonString(
-  Schema.Struct({
-    address: Schema.String,
-    session: ControlApi.login.output,
-    vaultKey: Schema.String,
-  }),
-);
 const Entries = Schema.fromJsonString(
   Schema.Record(
     Schema.String,
@@ -57,8 +52,6 @@ const controlDecoders = new Map(
   Object.entries(ControlApi).map(([name, route]) => [name, Schema.decodeUnknownSync(route.output)]),
 );
 const isAccountError = Schema.is(AccountError);
-const decodeStoredSession = Schema.decodeEffect(StoredSession);
-const encodeStoredSession = Schema.encodeEffect(StoredSession);
 const decodeEntries = Schema.decodeEffect(Entries);
 const encodeEntries = Schema.encodeEffect(Entries);
 
@@ -121,6 +114,7 @@ const crypto = <A>(run: () => Promise<A>, code: AccountError["code"] = "unavaila
 const make = Effect.gen(function* () {
   const store = yield* ServerSecretStore.ServerSecretStore;
   const config = yield* ServerConfig.ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
   const platform = yield* HostProcess.Platform;
   const clock = yield* Clock.Clock;
   const appVersion = tauriVersion || packageJson.version;
@@ -128,6 +122,15 @@ const make = Effect.gen(function* () {
   const deviceId = yield* store
     .getOrCreateRandom("control-device-id", 16)
     .pipe(Effect.map((bytes) => Buffer.from(bytes).toString("hex")));
+  const secretsPath = store.directory ? yield* fs.realPath(store.directory) : config.secretsDir;
+  const secureStoreSlot = NodeCrypto.createHash("sha256")
+    .update(deviceId + "\0" + secretsPath)
+    .digest("hex");
+  const sessionStorage = makeSessionStorage(
+    store,
+    sessionStoreBackend(secureStoreExecutable, secureStoreSlot),
+    platform,
+  );
   const savedAddress = yield* store.get(addressFile);
   let address = controlOrigin(
     Option.match(savedAddress, {
@@ -140,37 +143,39 @@ const make = Effect.gen(function* () {
   let geminiKey: string | null = null;
   let signOut = yield* Deferred.make<void>();
 
-  const savedSession = yield* store.get(sessionFile);
-  if (Option.isSome(savedSession)) {
-    const saved = yield* protectSession(platform, savedSession.value, "Unprotect").pipe(
-      Effect.flatMap((bytes) => decodeStoredSession(decoder.decode(bytes))),
-      Effect.option,
-    );
-    if (
-      Option.isSome(saved) &&
-      saved.value.address === address &&
-      Date.parse(saved.value.session.expiresAt) > clock.currentTimeMillisUnsafe()
-    ) {
-      session = saved.value.session;
-      key = Buffer.from(saved.value.vaultKey, "base64url");
-    } else {
-      yield* store.remove(sessionFile);
-    }
+  const saved = yield* sessionStorage.load(address, clock.currentTimeMillisUnsafe());
+  if (Option.isSome(saved)) {
+    session = saved.value.session;
+    key = Buffer.from(saved.value.vaultKey, "base64url");
   }
 
   const activeSession = () =>
     session && Date.parse(session.expiresAt) > clock.currentTimeMillisUnsafe()
       ? session
       : undefined;
-  const clear = Effect.gen(function* () {
-    yield* store.remove(sessionFile).pipe(Effect.mapError(unavailable));
-    session = undefined;
-    key?.fill(0);
-    key = undefined;
-    geminiKey = null;
-    yield* Deferred.succeed(signOut, undefined);
-    signOut = yield* Deferred.make<void>();
-  }).pipe(Effect.uninterruptible);
+  const clear = sessionStorage.clear.pipe(
+    Effect.ensuring(
+      Effect.gen(function* () {
+        session = undefined;
+        key?.fill(0);
+        key = undefined;
+        geminiKey = null;
+        yield* Deferred.succeed(signOut, undefined);
+        signOut = yield* Deferred.make<void>();
+      }),
+    ),
+    Effect.uninterruptible,
+  );
+  const logout = () => {
+    const current = session;
+    return clear.pipe(
+      Effect.ensuring(
+        current
+          ? request(address, "logout", undefined, current.token).pipe(Effect.ignore)
+          : Effect.void,
+      ),
+    );
+  };
   const authenticated = Effect.fn("Account.authenticated")(function* <K extends Route>(
     name: K,
     input: Input<K>,
@@ -241,18 +246,21 @@ const make = Effect.gen(function* () {
     });
     yield* Effect.gen(function* () {
       const vaultKey = yield* unlock;
-      const json = yield* encodeStoredSession({
-        address,
-        session: next,
-        vaultKey: vaultKey.toString("base64url"),
-      }).pipe(Effect.mapError(unavailable));
-      const bytes = text.encode(json);
-      yield* protectSession(platform, bytes, "Protect").pipe(
-        Effect.flatMap((protectedBytes) => store.set(sessionFile, protectedBytes)),
-        Effect.mapError(unavailable),
-        Effect.ensuring(Effect.sync(() => bytes.fill(0))),
-      );
+      yield* sessionStorage
+        .save({
+          address,
+          session: next,
+          vaultKey: vaultKey.toString("base64url"),
+        })
+        .pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (exit._tag === "Failure") vaultKey.fill(0);
+            }),
+          ),
+        );
       session = next;
+      key?.fill(0);
       key = vaultKey;
       yield* heartbeat().pipe(Effect.ignore);
     }).pipe(
@@ -272,6 +280,7 @@ const make = Effect.gen(function* () {
         appVersion,
         canManage,
         geminiLiveAvailable: Boolean(activeSession() && geminiKey),
+        sessionPersistenceAvailable: sessionStorage.isAvailable(),
       };
     if (input._tag === "heartbeat") {
       yield* authenticated("heartbeat", input.device);
@@ -285,13 +294,9 @@ const make = Effect.gen(function* () {
           catch: () => new AccountError({ code: "invalid_address" }),
         });
         if (origin === address) break;
-        const current = session;
-        const previousAddress = address;
-        yield* clear;
+        yield* logout();
         yield* store.set(addressFile, text.encode(origin)).pipe(Effect.mapError(unavailable));
         address = origin;
-        if (current)
-          yield* request(previousAddress, "logout", undefined, current.token).pipe(Effect.ignore);
         break;
       }
       case "signup": {
@@ -351,13 +356,9 @@ const make = Effect.gen(function* () {
         });
         break;
       }
-      case "logout": {
-        const current = session;
-        yield* clear;
-        if (current)
-          yield* request(address, "logout", undefined, current.token).pipe(Effect.ignore);
+      case "logout":
+        yield* logout();
         break;
-      }
       case "changePassword": {
         const current = activeSession();
         if (!current || !key) return yield* new AccountError({ code: "unauthorized" });

@@ -2159,6 +2159,7 @@
   "cd2712686f3ca879": "Server address",
   "7b1e07ff5099f2f9": "Save and log out",
   "68bd26505d26e1b3": "Ocean account",
+  "5c708ade30e2fa0c": "이 호스트에서는 보안 계정 저장소를 사용할 수 없습니다. 호스트가 다시 시작되면 다시 로그인하세요.",
   "dd43030f331c679e": "Enter the six-digit code sent to your email.",
   "e21f41a09be64c14": "Resetting your password erases the synced Vault.",
   "9e0770eef266c7c3": "Ask the host administrator to sign in to Ocean.",

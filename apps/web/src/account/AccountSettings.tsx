@@ -3,7 +3,7 @@ import type { AccountAction, AccountResult } from "@ocean/contracts/account";
 import { T, useGT } from "gt-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { ControlAddress, useAccountError } from "./AccountGate";
+import { AccountPersistenceNotice, ControlAddress, useAccountError } from "./AccountGate";
 import { accountAction, signOut, useAccountStatus } from "./accountSession";
 
 export function AccountSettings() {
@@ -64,6 +64,7 @@ export function AccountSettings() {
       <p className="text-sm text-muted-foreground">
         {gt("App version {version}", { version: status.appVersion })}
       </p>
+      <AccountPersistenceNotice available={status.sessionPersistenceAvailable} />
       {status.canManage && (
         <>
           <section className="space-y-3 border-t pt-4">

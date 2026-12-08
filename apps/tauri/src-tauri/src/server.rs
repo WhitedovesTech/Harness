@@ -269,6 +269,10 @@ impl ManagedServer {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
+        if let Ok(executable) = std::env::current_exe() {
+            cmd.env("OCEAN_ACCOUNT_SECURE_STORE", executable);
+        }
+
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

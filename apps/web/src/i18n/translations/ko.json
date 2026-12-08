@@ -1553,6 +1553,7 @@
   "c29f2f5afd3e62b1": "Could not reach the account service. Retrying…",
   "7ba79c817727cae3": "Checking your account…",
   "9e0770eef266c7c3": "Ask the host administrator to sign in to Ocean.",
+  "5c708ade30e2fa0c": "이 호스트에서는 보안 계정 저장소를 사용할 수 없습니다. 호스트가 다시 시작되면 다시 로그인하세요.",
   "dd43030f331c679e": "Enter the six-digit code sent to your email.",
   "effdcd633af15789": "Email",
   "1ef79e9093b542d6": "Verification code",

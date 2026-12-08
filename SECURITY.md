@@ -128,6 +128,8 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 
 The [host account gate](apps/server/src/account/http.ts) requires a signed-in Control session for workspace traffic. Callers authenticate with an environment credential that determines their local permissions. The [account service](apps/server/src/account/Account.ts) uses the user's passphrase on the host to unwrap the Vault key and sends encrypted records to Control.
 
+The desktop host stores the Control token and unlocked Vault key in its OS credential store. Hosts without working credential storage keep those secrets in memory and ask for sign-in again after restart.
+
 - Session issuance, pairing, token exchange: [`auth/http.ts`](apps/server/src/auth/http.ts), [`auth/EnvironmentAuth.ts`](apps/server/src/auth/EnvironmentAuth.ts), [`auth/dpop.ts`](apps/server/src/auth/dpop.ts)
 - Per-RPC scopes: [`auth/RpcAuthorization.ts`](apps/server/src/auth/RpcAuthorization.ts). [`clientRpcPermissions.ts`](packages/contracts/src/clientRpcPermissions.ts) only drives client UI and is never the boundary.
 - MCP: [`auth/McpOAuth.ts`](apps/server/src/auth/McpOAuth.ts), [`mcp/McpToolAccess.ts`](apps/server/src/mcp/McpToolAccess.ts), [`mcp/threadAccess.ts`](apps/server/src/mcp/threadAccess.ts), [`mcp/linkOrigin.ts`](apps/server/src/mcp/linkOrigin.ts)

@@ -2158,6 +2158,7 @@
   "cd2712686f3ca879": "Server address",
   "7b1e07ff5099f2f9": "Save and log out",
   "68bd26505d26e1b3": "Ocean account",
+  "5c708ade30e2fa0c": "このホストではアカウントの安全な保存を利用できません。ホストの再起動後にもう一度サインインしてください。",
   "dd43030f331c679e": "Enter the six-digit code sent to your email.",
   "e21f41a09be64c14": "Resetting your password erases the synced Vault.",
   "9e0770eef266c7c3": "Ask the host administrator to sign in to Ocean.",

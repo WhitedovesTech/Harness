@@ -1553,6 +1553,7 @@
   "c29f2f5afd3e62b1": "Could not reach the account service. Retrying…",
   "7ba79c817727cae3": "Checking your account…",
   "9e0770eef266c7c3": "Ask the host administrator to sign in to Ocean.",
+  "5c708ade30e2fa0c": "O armazenamento seguro da conta não está disponível neste host. Faça login novamente após a reinicialização do host.",
   "dd43030f331c679e": "Enter the six-digit code sent to your email.",
   "effdcd633af15789": "Email",
   "1ef79e9093b542d6": "Verification code",
