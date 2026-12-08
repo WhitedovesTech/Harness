@@ -8,8 +8,9 @@ export const installSystemPowerWakeups = Effect.fn("desktop.ipc.installSystemPow
   function* () {
     const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
     const windows = yield* ElectronWindow.ElectronWindow;
+    const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const broadcastResume = () => {
-      Effect.runFork(windows.sendAll(SYSTEM_RESUME_CHANNEL));
+      runFork(windows.sendAll(SYSTEM_RESUME_CHANNEL));
     };
     yield* powerMonitor.onSimpleEvent("resume", broadcastResume);
   },

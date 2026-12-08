@@ -485,7 +485,8 @@ describe("web and desktop wakeups", () => {
     "emits application-active-long on desktop resume, page resume/pageshow, and visible sleep jumps, plus network-changed on online while already online",
     () =>
       Effect.gen(function* () {
-        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+        const baseTimeMs = 1_767_225_600_000;
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: baseTimeMs });
         const winTarget = createFakeEventTarget();
         const docTarget = createFakeEventTarget();
         let online = true;
@@ -562,7 +563,7 @@ describe("web and desktop wakeups", () => {
         winTarget.dispatch("online");
 
         // Advance wall clock by 25s in one jump to simulate OS sleep while tab stayed visible.
-        vi.setSystemTime(Date.now() + 25_000);
+        vi.setSystemTime(baseTimeMs + 25_000);
         vi.advanceTimersByTime(5_000);
         docTarget.dispatch("visibilitychange");
 

@@ -151,6 +151,20 @@ const networkPathChanges = Stream.callback<"network-changed">((queue) =>
   ).pipe(Effect.asVoid),
 );
 
+// Visible tabs skip visibilitychange across OS sleep, so detect wall-clock jumps with a host timer.
+function subscribeSleepJump(onWake: () => void): () => void {
+  let lastTickAt = Date.now();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    const elapsed = now - lastTickAt;
+    lastTickAt = now;
+    if (elapsed >= SLEEP_CHECK_INTERVAL_MS + SLEEP_JUMP_THRESHOLD_MS) {
+      onWake();
+    }
+  }, SLEEP_CHECK_INTERVAL_MS);
+  return () => clearInterval(timer);
+}
+
 const systemResumeWakeups = Stream.callback<"application-active-long">((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -180,17 +194,11 @@ const systemResumeWakeups = Stream.callback<"application-active-long">((queue) =
         window.addEventListener("pageshow", onPageShow);
         cleanups.push(() => window.removeEventListener("pageshow", onPageShow));
       }
-      // Visible tabs skip visibilitychange across OS sleep, so detect wall-clock jumps.
-      let lastTickAt = Date.now();
-      const timer = setInterval(() => {
-        const now = Date.now();
-        const elapsed = now - lastTickAt;
-        lastTickAt = now;
-        if (elapsed >= SLEEP_CHECK_INTERVAL_MS + SLEEP_JUMP_THRESHOLD_MS) {
+      cleanups.push(
+        subscribeSleepJump(() => {
           Queue.offerUnsafe(queue, "application-active-long");
-        }
-      }, SLEEP_CHECK_INTERVAL_MS);
-      cleanups.push(() => clearInterval(timer));
+        }),
+      );
       return cleanups;
     }),
     (cleanups) =>

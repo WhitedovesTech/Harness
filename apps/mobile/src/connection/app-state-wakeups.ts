@@ -8,7 +8,7 @@ export type MobileApplicationActiveWakeup = Extract<
 >;
 
 export function nextMobileBackgroundedAtMs(
-  appState: string,
+  appState: string | null | undefined,
   previousBackgroundedAtMs: number | null,
   nowMs: number,
 ): number | null {
