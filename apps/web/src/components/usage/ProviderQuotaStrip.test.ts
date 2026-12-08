@@ -101,6 +101,17 @@ describe("ProviderQuotaStrip helpers", () => {
         }),
       ),
     ).toBe(false);
+    const local = summarizeProviderQuota(
+      makeProvider({
+        instanceId: ProviderInstanceId.make("deepseek"),
+        driver: ProviderDriverKind.make("deepseek"),
+        auth: { status: "authenticated", type: "apikey" },
+      }),
+      Date.parse("2026-12-03T10:00:00Z"),
+    );
+    expect(local.windows).toEqual([]);
+    expect(local.lowestRemainingPercent).toBeNull();
+    expect(local.isSubscription).toBe(false);
     expect(
       isSubscriptionProviderSnapshot(
         makeProvider({

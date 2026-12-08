@@ -159,7 +159,22 @@ vi.mock(import("~/state/usage"), async (original) => {
       summary: {
         contractVersion: USAGE_CONTRACT_VERSION,
         sources: [],
-        buckets: [],
+        timeZone: "UTC",
+        buckets: [
+          {
+            day: "2026-12-03",
+            provider: "codex",
+            model: "gpt-5.3-codex",
+            totals: {
+              uncachedInputTokens: 100,
+              cachedInputTokens: 20,
+              cacheCreationTokens: 0,
+              outputTokens: 30,
+              reasoningTokens: 0,
+            },
+            costUsd: 0.25,
+          },
+        ],
       },
     },
   ];
@@ -227,6 +242,8 @@ describe("UsagePage", () => {
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText("5-hour limit")).toBeVisible();
     await expect.element(dialog.getByText("82%").first()).toBeVisible();
+    await expect.element(dialog.getByText("Models · 30 days")).toBeVisible();
+    await expect.element(dialog.getByText("gpt-5.3-codex")).toBeVisible();
 
     // Switch to Cost view: summary + model breakdown, no Live quotas & headroom block.
     await dialog.getByRole("button", { name: "Cost" }).click();

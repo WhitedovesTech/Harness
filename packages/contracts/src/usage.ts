@@ -14,10 +14,31 @@ export const UsageProviderKind = Schema.Literals([
   "cursor",
   "opencode",
   "antigravity",
+  "deepseek",
+  "kiro",
+  "acp",
   "pi",
   "muse",
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
+
+export const UsageBudgetPeriod = Schema.Literals(["5h", "daily", "weekly", "monthly"]);
+export type UsageBudgetPeriod = typeof UsageBudgetPeriod.Type;
+
+export const UsageBudgetMetric = Schema.Literals(["tokens", "costUsd"]);
+export type UsageBudgetMetric = typeof UsageBudgetMetric.Type;
+
+export const UsageBudgetTargetId = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+export type UsageBudgetTargetId = typeof UsageBudgetTargetId.Type;
+
+export const UsageBudget = Schema.Struct({
+  period: UsageBudgetPeriod,
+  metric: UsageBudgetMetric,
+  limit: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThan(0)),
+  label: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  enabled: Schema.Boolean,
+});
+export type UsageBudget = typeof UsageBudget.Type;
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 

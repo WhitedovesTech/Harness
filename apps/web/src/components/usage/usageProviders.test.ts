@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { rankProvidersByMetric } from "./usageProviders";
+import { PROVIDER_PRESENTATION, rankProvidersByMetric } from "./usageProviders";
 
 describe("rankProvidersByMetric", () => {
+  it("maps newly tracked providers to their drivers", () => {
+    expect(PROVIDER_PRESENTATION.deepseek.driverKind).toBe("deepseek");
+    expect(PROVIDER_PRESENTATION.kiro.driverKind).toBe("kiro");
+    expect(PROVIDER_PRESENTATION.acp.driverKind).toBe("acpRegistry");
+  });
   it("ranks by the selected metric, highest first", () => {
     const totals = [
       { provider: "codex" as const, totalTokens: 100, costUsd: 20 },

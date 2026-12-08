@@ -1,4 +1,5 @@
 import type { UsageProviderKind } from "@ocean/contracts";
+import { usageProviderKindForDriver } from "@ocean/shared/usageBudgets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
@@ -9,13 +10,15 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "cursor",
   "opencode",
   "antigravity",
+  "deepseek",
+  "kiro",
+  "acp",
   "pi",
   "muse",
 ];
 
 export function usageProviderKind(driver: string): UsageProviderKind | null {
-  if (driver === "claudeAgent") return "claude";
-  return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;
+  return usageProviderKindForDriver(driver);
 }
 
 export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
@@ -25,6 +28,9 @@ export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   cursor: "Cursor",
   opencode: "OpenCode",
   antigravity: "Antigravity",
+  deepseek: "DeepSeek",
+  kiro: "Kiro",
+  acp: "ACP",
   pi: "Pi",
   muse: "Muse Code",
 };
