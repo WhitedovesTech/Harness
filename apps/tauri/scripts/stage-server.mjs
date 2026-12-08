@@ -399,6 +399,19 @@ export async function stageServer(options = {}) {
     throw new Error(`Expected built server entry at ${NodePath.join(serverDistDir, "bin.mjs")}`);
   }
 
+  // The server resolves dist/resource-monitor/<platform>-<arch>/; without it Usage > System stays empty.
+  // This bundle targets win-x64 only, like the Node runtime above.
+  const monitorName = "t3-resource-monitor.exe";
+  const monitorCrate = NodePath.join(repoRoot, "native/resource-monitor");
+  console.log("[stage-server] Building the native resource monitor...");
+  runSyncChecked("cargo", ["build", "--release", "--locked"], { cwd: monitorCrate });
+  const monitorDest = NodePath.join(serverDistDir, "resource-monitor", "win32-x64");
+  await NodeFSP.mkdir(monitorDest, { recursive: true });
+  await NodeFSP.copyFile(
+    NodePath.join(monitorCrate, "target/release", monitorName),
+    NodePath.join(monitorDest, monitorName),
+  );
+
   if (!NodeFS.existsSync(skillsDestDir)) {
     console.log(`[stage-server] Copying skills/ into ${skillsDestDir}...`);
     await NodeFSP.cp(NodePath.join(repoRoot, "skills"), skillsDestDir, {
