@@ -3378,6 +3378,76 @@
   "984c25ffcae69300": "バックエンドを追加",
   "08570ee0982df89d": "ペアリングしています...",
   "3bbae7c96b6cbfc3": "アプリを開く",
+  "32a11ac3af6f3340": "Agents and threads",
+  "4889f7885396c26b": "ワークツリー",
+  "13087312bc6a0b45": "プルリクエスト",
+  "ffdb91f33881fca0": "Issues",
+  "6994444f4fec4070": "Browser preview",
+  "9cc48e5c9ee46026": "デバイス",
+  "c9fac4ea247fb343": "Plan mode: it proposes changes instead of making them.",
+  "78de69a63ef0980a": "Same as the agent that started it.",
+  "f027c46a3496f47b": "Scoped to its task. It cannot message the agent that started it.",
+  "f389254cdfc8c0e7": "Details for {title}",
+  "e2f5a3551c85ac34": "You",
+  "ad6e9bc0d0adb317": "A workflow step",
+  "221d38cb944fc592": [
+    "Workflow",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
+  "db59271ff8349457": "Another agent",
+  "75263baa3158ff6e": [
+    "Agent",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
+  "8257030da7a4ad4e": "モデル",
+  "8af68a233214eadb": "Started by",
+  "1c073837192ba96e": "Runs on",
+  "e7a76bcfd73aeb84": [
+    "Environment",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
+  "8d521300ca950da7": [
+    "Project folder on",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
+  "bfd26c6102d0b50b": "Project folder",
+  "d11beda88dc3fc1a": "MCP servers",
   "49cc06e79f21f85a": "{seconds}秒",
   "8603d41c52392f1d": "{minutes}分{seconds}秒",
   "f2a955905704b91d": "{hours}時間{minutes}分",
@@ -3385,6 +3455,10 @@
   "9251bb742f60720d": "{hours}時間",
   "112cdbb01b00d6dc": "{summary}。エージェントを開く。",
   "e2555840cd6b2d65": "オーケストレーター",
+  "b13690124311d502": "by you",
+  "d0f7126b803d151b": "by {name}",
+  "cff84ea88171b008": "Waiting for your answer",
+  "83c8f4969054251e": "Waiting on another agent",
   "90ec7fe00a44ea52": "{title} のチャットを開く",
   "0bc72950072ee1aa": [
     {
@@ -3619,7 +3693,6 @@
   "249192edde7f4932": "言語を検索",
   "71d8b593668d2106": "一致する言語はありません。",
   "326bc17df66a7f05": "ファイルとフォルダー",
-  "13087312bc6a0b45": "プルリクエスト",
   "0e83c3bf28f8958e": "コマンド",
   "75d18dac06f4f037": "スキル",
   "05340d7dfcc34edf": "アプリ",
@@ -4435,6 +4508,8 @@
   "7c1d4c58aeb9e1b3": "コンテキスト: {used}% 使用",
   "4214d97447ddd9e9": "コンテキスト: {usedTokens} トークン使用",
   "66be4fb43249bbd2": "{used} / {max} トークン",
+  "8542f82082773e9c": "Compacting the conversation to free up context.",
+  "d2ff6c3defb73586": "Compacted from {before} tokens.",
   "8b3c70a89473f43e": "残り {left} トークン",
   "79944fa26df6c601": "圧縮まで {tokens}",
   "063910e964406cfd": "キャッシュヒット: {percent}%",
@@ -5455,7 +5530,6 @@
   "e6f93efffccbd441": "ホストの接続とネットワークアクセスを確認してから、再試行してください。デバイスの設定は保存されています。",
   "0a1dea71f4d7c9eb": "ステップ 1/2: デバイスを開く",
   "bd30496796485937": "ステップ 2/2: 映像を接続",
-  "9cc48e5c9ee46026": "デバイス",
   "76f0f86c2ee82b35": "デバイスを開いています…",
   "198940c87e5bc64c": "デバイスを起動しています…",
   "e282103523f77fa7": "デバイスのサポートをインストールしています…",
@@ -8050,7 +8124,6 @@
     "の音声入力を使えるようにしてください。"
   ],
   "d7acad5dde4c1d1b": "API キーを確認しています…",
-  "8257030da7a4ad4e": "モデル",
   "418d9b293a8983a9": [
     {
       "i": 1,
@@ -9392,6 +9465,10 @@
   "b6475c221b0fa725": "アクセントカラーを変更",
   "68f5659ea150ca22": "色をクリア",
   "09455633d6d8eb3a": "アクセントカラー",
+  "5390b3a8be3ace3b": "Permission modes",
+  "bcd0472894b5383a": "How much an agent on this provider may do without asking.",
+  "724baefb1716842b": "MCP servers",
+  "32aa8e263f811c9d": "Tools Ocean gives every agent here, including its sub-agents.",
   "63c6168de0f91708": "プロバイダーのサインインリンクをコピーする際にクリップボード API を利用できませんでした。",
   "9fa1629bdda6155a": "プロバイダーのサインインリンクをクリップボードにコピーできませんでした。",
   "ef3ca166a4943626": "サインインを開始しています…",
@@ -10649,7 +10726,6 @@
   "1a6679bbe62703b2": "SnapShots",
   "2ab325baee3ec9a3": "スケジュールタスク",
   "0a59e086514a62a9": "ソース管理と Issue",
-  "4889f7885396c26b": "ワークツリー",
   "1de0df2b8a4fb96e": "共有とアクセス",
   "4c70e3e7b3e6c493": "シークレット",
   "79b768229c9ef672": "メンテナンス",

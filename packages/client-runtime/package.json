@@ -467,6 +467,10 @@
       "types": "./src/state/contextWindow.ts",
       "default": "./src/state/contextWindow.ts"
     },
+    "./state/agent-access": {
+      "types": "./src/state/agentAccess.ts",
+      "default": "./src/state/agentAccess.ts"
+    },
     "./state/thread-agent-tree": {
       "types": "./src/state/threadAgentTree.ts",
       "default": "./src/state/threadAgentTree.ts"

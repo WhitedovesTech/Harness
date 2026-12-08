@@ -3,6 +3,7 @@ import type { SideThreadOpenIntent } from "@ocean/client-runtime/side-thread";
 import { resolveSubagentMetadata } from "@ocean/client-runtime/state/subagent-display";
 import {
   agentTreeBreakdown,
+  type AgentTree,
   type AgentTreeNode,
   type AgentTreeStatus,
 } from "@ocean/client-runtime/state/thread-agent-tree";
@@ -20,6 +21,7 @@ import { useAgentTree } from "../../state/entities";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
+import { AgentDetailsPopover } from "./AgentDetailsPopover";
 import { AgentElapsed } from "./AgentElapsed";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 
@@ -54,20 +56,51 @@ function IndentGuides({ depth }: { readonly depth: number }) {
   ));
 }
 
-function AgentRowBody(props: {
-  readonly node: AgentTreeNode;
-  readonly providers: ReadonlyArray<ServerProvider> | undefined;
-  readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
-  readonly orchestrator?: boolean;
-}) {
-  const { node, providers } = props;
+function useAgentModelLabel(
+  node: AgentTreeNode,
+  providers: ReadonlyArray<ServerProvider> | undefined,
+) {
   const m = useMessages();
   const provider = providers?.find((entry) => entry.instanceId === node.providerInstanceId);
   const { modelLabel } = resolveSubagentMetadata(
     { model: node.model, modelSelection: node.modelSelection, provider },
     m,
   );
+  return { provider, modelLabel };
+}
+
+function startedByLabel(node: AgentTreeNode, m: ReturnType<typeof useMessages>) {
+  const { startedBy } = node;
+  if (startedBy === null) return null;
+  if (startedBy.kind === "user") return m(msg("by you"));
+  return startedBy.name === null ? null : m(msg("by {name}", { name: startedBy.name }));
+}
+
+function waitingLabel(node: AgentTreeNode, m: ReturnType<typeof useMessages>) {
+  switch (node.waitingOn) {
+    case "approval":
+      return m(msg("Waiting for approval"));
+    case "input":
+      return m(msg("Waiting for your answer"));
+    case "thread":
+      return m(msg("Waiting on another agent"));
+    default:
+      return null;
+  }
+}
+
+function AgentRowBody(props: {
+  readonly node: AgentTreeNode;
+  readonly providers: ReadonlyArray<ServerProvider> | undefined;
+  readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly orchestrator?: boolean;
+}) {
+  const { node } = props;
+  const m = useMessages();
+  const { provider, modelLabel } = useAgentModelLabel(node, props.providers);
   const status = RAW_STATUS[node.status];
+  const startedBy = props.orchestrator ? null : startedByLabel(node, m);
+  const where = node.location?.worktreePath ? node.location.branch : null;
   return (
     <>
       <IndentGuides depth={node.depth} />
@@ -89,7 +122,7 @@ function AgentRowBody(props: {
           ) : (
             <>
               <span className={cn("shrink-0 text-2xs", statusTextClass(node.status))}>
-                {threadRelationshipStatusLabel(status, m)}
+                {waitingLabel(node, m) ?? threadRelationshipStatusLabel(status, m)}
               </span>
               {node.timing ? (
                 <span className="shrink-0 text-2xs tabular-nums text-muted-foreground empty:hidden">
@@ -101,6 +134,7 @@ function AgentRowBody(props: {
         </span>
         <span className="flex min-w-0 items-baseline gap-1.5 text-2xs text-muted-foreground">
           <span className="shrink-0">{modelLabel}</span>
+          {startedBy ? <span className="min-w-0 truncate">{startedBy}</span> : null}
           {node.remote ? (
             <span className="shrink-0">
               <T>
@@ -108,21 +142,23 @@ function AgentRowBody(props: {
               </T>
             </span>
           ) : null}
-          {node.activity ? (
-            <span className="min-w-0 flex-1 truncate text-muted-foreground/70">
-              {node.activity}
-            </span>
-          ) : null}
+          {where ? <span className="min-w-0 truncate">{where}</span> : null}
         </span>
+        {node.activity ? (
+          <span className="min-w-0 truncate text-2xs text-muted-foreground/70">
+            {node.activity}
+          </span>
+        ) : null}
       </span>
     </>
   );
 }
 
 const ROW_CLASS =
-  "flex w-full min-w-0 items-center gap-2 rounded-lg py-1.5 pe-2.5 ps-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pe-1.5 ps-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 function AgentRow(props: {
+  readonly environmentId: ScopedThreadRef["environmentId"];
   readonly node: AgentTreeNode;
   readonly providers: ReadonlyArray<ServerProvider> | undefined;
   readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
@@ -133,6 +169,7 @@ function AgentRow(props: {
   const gt = useGT();
   const trigger = useSideThreadTrigger();
   const { onOpen } = props;
+  const { modelLabel } = useAgentModelLabel(props.node, props.providers);
   const body = (
     <AgentRowBody
       node={props.node}
@@ -141,7 +178,7 @@ function AgentRow(props: {
     />
   );
   return (
-    <li data-agent-status={props.node.status}>
+    <li data-agent-status={props.node.status} className="flex min-w-0 items-center pe-1">
       {onOpen === null ? (
         <div className={cn(ROW_CLASS, "opacity-80")}>{body}</div>
       ) : (
@@ -154,12 +191,18 @@ function AgentRow(props: {
           {body}
         </button>
       )}
+      <AgentDetailsPopover
+        node={props.node}
+        environmentId={props.environmentId}
+        modelLabel={modelLabel}
+      />
     </li>
   );
 }
 
 /** A task run on a linked environment opens there, so its opener is a hook of its own. */
 function RemoteAgentRow(props: {
+  readonly environmentId: ScopedThreadRef["environmentId"];
   readonly node: AgentTreeNode;
   readonly panelRef: ScopedThreadRef;
   readonly providers: ReadonlyArray<ServerProvider> | undefined;
@@ -172,12 +215,47 @@ function RemoteAgentRow(props: {
   );
   return (
     <AgentRow
+      environmentId={props.environmentId}
       node={props.node}
       providers={props.providers}
       providerEntries={props.providerEntries}
       onOpen={opener?.open ?? null}
       panel={opener?.mode === "linked"}
     />
+  );
+}
+
+function OrchestratorHeader(props: {
+  readonly root: AgentTreeNode;
+  readonly counts: AgentTree["counts"];
+  readonly environmentId: ScopedThreadRef["environmentId"];
+  readonly providers: ReadonlyArray<ServerProvider> | undefined;
+  readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
+}) {
+  const m = useMessages();
+  const { modelLabel } = useAgentModelLabel(props.root, props.providers);
+  return (
+    <div className="shrink-0 border-b border-border px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2 ps-1">
+        <AgentRowBody
+          node={props.root}
+          providers={props.providers}
+          providerEntries={props.providerEntries}
+          orchestrator
+        />
+        <AgentDetailsPopover
+          node={props.root}
+          environmentId={props.environmentId}
+          modelLabel={modelLabel}
+          orchestrator
+        />
+      </div>
+      {props.counts.total > 0 ? (
+        <p className="mt-1 ps-6 text-2xs text-muted-foreground" role="status">
+          {agentTreeBreakdown(props.counts, m)}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -188,7 +266,6 @@ function RemoteAgentRow(props: {
 export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef }) {
   const { threadRef } = props;
   const gt = useGT();
-  const m = useMessages();
   const navigate = useNavigate();
   const tree = useAgentTree(threadRef);
   const providers = useEnvironmentProviders().get(threadRef.environmentId);
@@ -214,21 +291,13 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
       data-testid="agents-workflow-panel"
       className="flex h-full min-h-0 flex-col"
     >
-      <div className="shrink-0 border-b border-border px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2 ps-1">
-          <AgentRowBody
-            node={root}
-            providers={providers}
-            providerEntries={providerEntries}
-            orchestrator
-          />
-        </div>
-        {counts.total > 0 ? (
-          <p className="mt-1 ps-6 text-2xs text-muted-foreground" role="status">
-            {agentTreeBreakdown(counts, m)}
-          </p>
-        ) : null}
-      </div>
+      <OrchestratorHeader
+        root={root}
+        counts={counts}
+        environmentId={threadRef.environmentId}
+        providers={providers}
+        providerEntries={providerEntries}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {agents.length === 0 ? (
           <p className="px-2.5 py-1.5 text-2xs text-muted-foreground/70">
@@ -240,6 +309,7 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
               node.remote ? (
                 <RemoteAgentRow
                   key={node.key}
+                  environmentId={threadRef.environmentId}
                   node={node}
                   panelRef={threadRef}
                   providers={providers}
@@ -248,6 +318,7 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
               ) : (
                 <AgentRow
                   key={node.key}
+                  environmentId={threadRef.environmentId}
                   node={node}
                   providers={providers}
                   providerEntries={providerEntries}

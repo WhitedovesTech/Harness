@@ -4,8 +4,11 @@ import type {
   OrchestrationV2RemoteTaskChild,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadShell,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderInteractionMode,
+  RuntimeMode,
   ThreadId,
 } from "@ocean/contracts";
 import { isOrchestrationV2WorkActive } from "@ocean/contracts";
@@ -22,6 +25,32 @@ import {
 
 /** What a user needs to know about an agent: is it busy, blocked on someone, or finished, and how. */
 export type AgentTreeStatus = "working" | "waiting" | "done" | "failed" | "stopped";
+
+/** Who started an agent: the user, another agent (named by its title), or a workflow step. */
+export interface AgentTreeStarter {
+  readonly kind: "user" | "agent" | "workflow";
+  readonly name: string | null;
+}
+
+/** What the agent may do without asking, as set on its thread. */
+export interface AgentTreeAccess {
+  readonly projectId: ProjectId | null;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+  /** True for a delegated agent, whose Ocean tools are scoped to the work it was given. */
+  readonly subagent: boolean;
+  /** A provider-native task has no thread of its own and runs under the access of the thread that started it. */
+  readonly inherited: boolean;
+}
+
+/** Where an agent works on disk; null fields when it shares the project folder. */
+export interface AgentTreeLocation {
+  readonly branch: string | null;
+  readonly worktreePath: string | null;
+}
+
+/** Why a waiting agent is stuck, so the user knows whether the next move is theirs. */
+export type AgentTreeWaitReason = "approval" | "input" | "thread";
 
 export interface AgentTreeNode {
   /** Unique within the tree; a task with no thread has no thread id to key on. */
@@ -45,6 +74,11 @@ export interface AgentTreeNode {
   readonly activity: string | null;
   /** Set when the task runs on a linked environment, which holds its thread. */
   readonly remote: OrchestrationV2RemoteTaskChild | null;
+  readonly startedBy: AgentTreeStarter | null;
+  readonly access: AgentTreeAccess | null;
+  readonly location: AgentTreeLocation | null;
+  /** Set while `status` is waiting. */
+  readonly waitingOn: AgentTreeWaitReason | null;
 }
 
 export interface AgentTreeCounts {
@@ -70,8 +104,16 @@ export type AgentTreeShell = Pick<
   OrchestrationV2ThreadShell,
   | "id"
   | "title"
+  | "projectId"
   | "providerInstanceId"
   | "modelSelection"
+  | "runtimeMode"
+  | "interactionMode"
+  | "branch"
+  | "worktreePath"
+  | "createdBy"
+  | "workflowRun"
+  | "delegatedFrom"
   | "lineage"
   | "status"
   | "createdAt"
@@ -187,6 +229,36 @@ function shellActivity(shell: AgentTreeShell, status: AgentTreeStatus): string |
   });
 }
 
+function waitReason(shell: AgentTreeShell, status: AgentTreeStatus): AgentTreeWaitReason | null {
+  if (status !== "waiting") return null;
+  const request = shell.pendingRuntimeRequest;
+  if (request !== null && request !== undefined) {
+    return request.kind === "user_input" ? "input" : "approval";
+  }
+  return shell.blockedOnThreadWait === true ? "thread" : null;
+}
+
+function shellAccess(shell: AgentTreeShell, inherited: boolean): AgentTreeAccess {
+  return {
+    projectId: shell.projectId ?? null,
+    runtimeMode: shell.runtimeMode,
+    interactionMode: shell.interactionMode,
+    subagent: shell.lineage.relationshipToParent === "subagent",
+    inherited,
+  };
+}
+
+function shellLocation(shell: AgentTreeShell): AgentTreeLocation {
+  return { branch: shell.branch ?? null, worktreePath: shell.worktreePath ?? null };
+}
+
+function shellStarter(shell: AgentTreeShell, parentTitle: string | null): AgentTreeStarter {
+  if (shell.workflowRun !== undefined)
+    return { kind: "workflow", name: shell.workflowRun.workflow };
+  if (shell.createdBy === "user") return { kind: "user", name: null };
+  return { kind: "agent", name: shell.delegatedFrom?.title ?? parentTitle };
+}
+
 function runtimeNode(input: {
   readonly key: string;
   readonly depth: number;
@@ -196,6 +268,9 @@ function runtimeNode(input: {
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly modelSelection: ModelSelection | undefined;
   readonly remote: OrchestrationV2RemoteTaskChild | null;
+  /** The thread the task runs under, whose access and folder a task with no thread of its own shares. */
+  readonly owner: AgentTreeShell;
+  readonly parentTitle: string | null;
 }): AgentTreeNode {
   const { agent, shell } = input;
   const status = subagentStatus(agent.status, shell);
@@ -222,12 +297,20 @@ function runtimeNode(input: {
         result: agent.error ?? agent.result,
       }) ?? (shell === undefined ? null : shellActivity(shell, status)),
     remote: input.remote,
+    startedBy:
+      shell === undefined
+        ? { kind: "agent", name: input.parentTitle }
+        : shellStarter(shell, input.parentTitle),
+    access: shellAccess(shell ?? input.owner, shell === undefined),
+    location: shellLocation(shell ?? input.owner),
+    waitingOn: shell === undefined ? null : waitReason(shell, status),
   };
 }
 
 function shellNode(input: {
   readonly depth: number;
   readonly shell: AgentTreeShell;
+  readonly parentTitle: string | null;
 }): AgentTreeNode {
   const { shell } = input;
   const status = shellStatus(shell);
@@ -244,6 +327,13 @@ function shellNode(input: {
     timing: shellTiming(shell, status),
     activity: shellActivity(shell, status),
     remote: null,
+    startedBy:
+      input.parentTitle === null && shell.lineage.parentThreadId === null
+        ? null
+        : shellStarter(shell, input.parentTitle),
+    access: shellAccess(shell, false),
+    location: shellLocation(shell),
+    waitingOn: waitReason(shell, status),
   };
 }
 
@@ -305,6 +395,11 @@ export function deriveAgentTree(input: {
   const placed = new Set<string>([input.root.id]);
   const agents: AgentTreeNode[] = [];
 
+  const titleOf = (threadId: ThreadId) => {
+    const shell = threadId === input.root.id ? input.root : shellsById.get(threadId);
+    return shell === undefined ? null : formatSubagentDisplayTitle(shell.title);
+  };
+
   const placeShellChildren = (parentThreadId: ThreadId, depth: number, ownerKey: string | null) => {
     const children = copySorted(
       (childrenByParent.get(parentThreadId) ?? []).filter((shell) => {
@@ -316,12 +411,12 @@ export function deriveAgentTree(input: {
     for (const shell of children) {
       if (placed.has(shell.id)) continue;
       placed.add(shell.id);
-      agents.push(shellNode({ depth, shell }));
+      agents.push(shellNode({ depth, shell, parentTitle: titleOf(parentThreadId) }));
       placeShellChildren(shell.id, depth + 1, null);
     }
   };
 
-  const placeRows = (parentRowId: string | null, depth: number) => {
+  const placeRows = (parentRowId: string | null, depth: number, parentTitle: string | null) => {
     const children = copySorted(
       rowsByParent.get(parentRowId) ?? [],
       (left, right) =>
@@ -339,28 +434,29 @@ export function deriveAgentTree(input: {
           ? subagentById.get(agent.parentAgentId ?? "")
           : subagentById.get(agent.id);
       const shell = threadId === null ? undefined : shellsById.get(threadId);
-      agents.push(
-        runtimeNode({
-          key: threadId ?? agent.id,
-          depth,
-          agent,
-          shell,
-          driver: subagent?.driver ?? null,
-          providerInstanceId: subagent?.providerInstanceId ?? null,
-          modelSelection: agent.kind === "workflow_agent" ? undefined : subagent?.modelSelection,
-          remote: agent.kind === "workflow_agent" ? null : (subagent?.remoteChild ?? null),
-        }),
-      );
-      placeRows(agent.id, depth + 1);
+      const node = runtimeNode({
+        key: threadId ?? agent.id,
+        depth,
+        agent,
+        shell,
+        driver: subagent?.driver ?? null,
+        providerInstanceId: subagent?.providerInstanceId ?? null,
+        modelSelection: agent.kind === "workflow_agent" ? undefined : subagent?.modelSelection,
+        remote: agent.kind === "workflow_agent" ? null : (subagent?.remoteChild ?? null),
+        owner: input.root,
+        parentTitle,
+      });
+      agents.push(node);
+      placeRows(agent.id, depth + 1, node.title);
       if (threadId !== null) placeShellChildren(threadId, depth + 1, agent.id);
     }
   };
 
   // Rows first, so a thread that is both a row and a shell child shows what the row knows of it.
-  placeRows(null, 1);
+  placeRows(null, 1, titleOf(input.root.id));
   placeShellChildren(input.root.id, 1, null);
 
-  const root = shellNode({ depth: 0, shell: input.root });
+  const root = shellNode({ depth: 0, shell: input.root, parentTitle: null });
   return { root, agents, counts: countAgentTree(agents) };
 }
 

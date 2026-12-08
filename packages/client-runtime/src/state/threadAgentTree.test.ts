@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   NodeId,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
@@ -31,8 +32,14 @@ function shell(
   return {
     id: ThreadId.make(id),
     title: id,
+    projectId: ProjectId.make("project"),
     providerInstanceId: instance,
     modelSelection: { instanceId: instance, model: "gpt-5.4" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    createdBy: parent === null ? "user" : "agent",
     lineage: {
       parentThreadId: parent === null ? null : ThreadId.make(parent),
       relationshipToParent: relationship,
@@ -167,6 +174,47 @@ describe("deriveAgentTree", () => {
     expect(tree.agents).toHaveLength(1);
   });
 
+  it("tells where each agent runs, with what access, and who started it", () => {
+    const tree = deriveAgentTree({
+      root: shell("root", { title: "Ship it", branch: "main" }),
+      shells: [
+        shell("root", { title: "Ship it", branch: "main" }),
+        shell("child", {
+          parent: "root",
+          branch: "agent/feature",
+          worktreePath: "/work/feature",
+          runtimeMode: "approval-required",
+          interactionMode: "plan",
+        }),
+        shell("step", {
+          parent: "root",
+          createdAt: at("2026-06-20T00:00:01.000Z"),
+          workflowRun: {
+            environmentId: "env",
+            runId: "run",
+            workflow: "release",
+            step: "build",
+          } as AgentTreeShell["workflowRun"],
+        }),
+      ],
+      subagents: [subagent("native", { startedAt: at("2026-06-20T00:00:09.000Z") })],
+    });
+    const byTitle = Object.fromEntries(tree.agents.map((node) => [node.title, node]));
+    expect(byTitle.child).toMatchObject({
+      startedBy: { kind: "agent", name: "Ship it" },
+      location: { branch: "agent/feature", worktreePath: "/work/feature" },
+      access: { runtimeMode: "approval-required", interactionMode: "plan", subagent: true },
+    });
+    expect(byTitle.step?.startedBy).toEqual({ kind: "workflow", name: "release" });
+    // A provider-native task has no thread, so it runs where and as the thread that started it.
+    expect(byTitle.native).toMatchObject({
+      startedBy: { kind: "agent", name: "Ship it" },
+      location: { branch: "main" },
+      access: { runtimeMode: "full-access", inherited: true },
+    });
+    expect(tree.root).toMatchObject({ startedBy: null, access: { subagent: false } });
+  });
+
   it("marks a child that is stuck on a question or on another thread as waiting", () => {
     const tree = deriveAgentTree({
       root,
@@ -187,6 +235,7 @@ describe("deriveAgentTree", () => {
       subagents: [],
     });
     expect(tree.agents.map((node) => node.status)).toEqual(["waiting", "waiting"]);
+    expect(tree.agents.map((node) => node.waitingOn)).toEqual(["approval", "thread"]);
     expect(tree.counts).toMatchObject({ waiting: 2, live: 2, total: 2 });
   });
 

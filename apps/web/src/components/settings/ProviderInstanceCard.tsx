@@ -62,6 +62,7 @@ import {
   reconcileRowsDraft,
   seedRowsDraft,
 } from "./ProviderSettingsForm";
+import { ProviderAgentAccessSection } from "./ProviderAgentAccessSection";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderQuotaStrip } from "../usage/ProviderQuotaStrip";
@@ -1474,6 +1475,10 @@ export function ProviderInstanceCard({
           projects={acpProjects}
           readOnly={readOnly}
         />
+      ) : null}
+
+      {environmentId !== undefined && liveProvider !== undefined ? (
+        <ProviderAgentAccessSection environmentId={environmentId} provider={liveProvider} />
       ) : null}
 
       {driverOption !== undefined ? (

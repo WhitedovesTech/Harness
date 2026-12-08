@@ -45,6 +45,8 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  /** A compaction is running: the reading shown is the context it is about to replace. */
+  readonly compacting?: boolean;
 }
 
 type UsageTone = "error" | "warning" | null;
@@ -61,7 +63,7 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow" | "compacting">) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -126,7 +128,13 @@ function formatContextPercentage(pct: number): string {
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  compacting = false,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly compacting?: boolean;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const rawUsedPct =
     maxTokens !== null
@@ -178,9 +186,11 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           tick={tick}
           muted
           value={
-            maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}`
-              : usedTokens
+            compacting
+              ? gt("Compacting…")
+              : maxTokens !== null
+                ? `${usedTokens} / ${formatContextWindowTokens(maxTokens)}`
+                : usedTokens
           }
           ariaValue={
             usedLabel !== null
@@ -199,6 +209,17 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
                   {gt("{used} of {max} tokens", {
                     used: usage.usedTokens.toLocaleString(locale),
                     max: maxTokens.toLocaleString(locale),
+                  })}
+                </span>
+              ) : null}
+              {compacting ? (
+                <span className="text-muted-foreground">
+                  {gt("Compacting the conversation to free up context.")}
+                </span>
+              ) : usage.compactedFromTokens !== null ? (
+                <span className="text-muted-foreground">
+                  {gt("Compacted from {before} tokens.", {
+                    before: formatContextWindowTokens(usage.compactedFromTokens),
                   })}
                 </span>
               ) : null}
