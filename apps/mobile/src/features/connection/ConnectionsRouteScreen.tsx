@@ -13,6 +13,7 @@ import { LocalEnvironmentList } from "./LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
+import { OceanAccount } from "./OceanAccount";
 
 export function ConnectionsRouteScreen() {
   const gt = useGT();
@@ -63,6 +64,7 @@ export function ConnectionsRouteScreen() {
           onSetEnabled={onSetEnvironmentEnabled}
           onUpdate={onUpdateEnvironment}
         />
+        {expandedId && <OceanAccount key={expandedId} environmentId={expandedId} />}
         {connectedEnvironments
           .filter((environment) => environment.connectionState === "connected")
           .map((environment) => (

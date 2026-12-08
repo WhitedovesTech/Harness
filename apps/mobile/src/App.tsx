@@ -23,6 +23,7 @@ import { pipe } from "effect/Function";
 import { DEFAULT_HOSTED_APP_URL } from "@ocean/shared/connectAuth";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { OceanAccountGate } from "./features/connection/OceanAccount";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
@@ -329,6 +330,7 @@ function AppContent() {
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />
+            <OceanAccountGate />
           </SafeAreaProvider>
         </KeyboardProvider>
       </GestureHandlerRootView>
