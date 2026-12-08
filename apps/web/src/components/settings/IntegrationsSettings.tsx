@@ -62,7 +62,7 @@ import {
   DeviceHubSetupStatus,
   deviceHubReadiness,
 } from "~/components/device/DeviceSetup";
-import { isElectron } from "../../env";
+import { isElectron, isTauri } from "../../env";
 
 import { Badge } from "../ui/badge";
 import {
@@ -1768,6 +1768,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
 export function BrowserSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
+  const tauri = isTauri();
   const desktopOnly = !isElectron;
   const desktopOnlyMessage = desktopOnly ? gt("Only available in the desktop app.") : undefined;
 
@@ -1778,33 +1779,39 @@ export function BrowserSettingsPanel() {
         <ObscuraBrowserPathSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt("Browsing")}>
-        <SettingsUnavailableGroup message={desktopOnlyMessage}>
-          <BrowserProfilesSetting disabled={desktopOnly} />
-          <BrowserLinkTargetSetting disabled={desktopOnly} />
-          <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
-        </SettingsUnavailableGroup>
+        {tauri ? null : (
+          <SettingsUnavailableGroup message={desktopOnlyMessage}>
+            <BrowserProfilesSetting disabled={desktopOnly} />
+            <BrowserLinkTargetSetting disabled={desktopOnly} />
+            <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
+          </SettingsUnavailableGroup>
+        )}
         {/* Not desktop-only: web clients search from server-run browser tabs too. */}
         <BrowserSearchEngineSetting />
-        <AdvancedSettings
-          targetIds={[
-            searchableSetting("browser-default-viewport").id,
-            searchableSetting("browser-default-zoom").id,
-            searchableSetting("browser-default-appearance").id,
-          ]}
-        >
+        {tauri ? null : (
+          <AdvancedSettings
+            targetIds={[
+              searchableSetting("browser-default-viewport").id,
+              searchableSetting("browser-default-zoom").id,
+              searchableSetting("browser-default-appearance").id,
+            ]}
+          >
+            <SettingsUnavailableGroup message={desktopOnlyMessage}>
+              <BrowserViewportSetting disabled={desktopOnly} />
+              <BrowserZoomSetting disabled={desktopOnly} />
+              <BrowserAppearanceSetting disabled={desktopOnly} />
+            </SettingsUnavailableGroup>
+          </AdvancedSettings>
+        )}
+      </SettingsSection>
+      {tauri ? null : (
+        <SettingsSection id="browser-recordings" title={gt("Recordings")}>
           <SettingsUnavailableGroup message={desktopOnlyMessage}>
-            <BrowserViewportSetting disabled={desktopOnly} />
-            <BrowserZoomSetting disabled={desktopOnly} />
-            <BrowserAppearanceSetting disabled={desktopOnly} />
+            <BrowserRecordingFrameRateSetting disabled={desktopOnly} />
+            <BrowserRecordingInputSettings disabled={desktopOnly} />
           </SettingsUnavailableGroup>
-        </AdvancedSettings>
-      </SettingsSection>
-      <SettingsSection id="browser-recordings" title={gt("Recordings")}>
-        <SettingsUnavailableGroup message={desktopOnlyMessage}>
-          <BrowserRecordingFrameRateSetting disabled={desktopOnly} />
-          <BrowserRecordingInputSettings disabled={desktopOnly} />
-        </SettingsUnavailableGroup>
-      </SettingsSection>
+        </SettingsSection>
+      )}
     </SettingsPageContainer>
   );
 }

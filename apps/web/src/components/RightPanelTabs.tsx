@@ -68,7 +68,7 @@ import {
   useState,
 } from "react";
 
-import { isElectron } from "~/env";
+import { isElectron, isTauri } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -356,15 +356,20 @@ function RightPanelEmptyState(props: {
   const messages = useMessages();
   const [highlight, setHighlight] = useState(-1);
 
+  const hideUnavailableBrowser = isTauri() && !props.browserAvailable;
   const actions = [
-    {
-      label: msg("Browser"),
-      icon: GlobeIcon,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
-      onClick: props.onAddBrowser,
-    },
+    ...(hideUnavailableBrowser
+      ? []
+      : [
+          {
+            label: msg("Browser"),
+            icon: GlobeIcon,
+            shortcut: "B",
+            available: props.browserAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
+            onClick: props.onAddBrowser,
+          },
+        ]),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,
@@ -1161,15 +1166,20 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     });
   };
 
+  const hideUnavailableBrowser = isTauri() && !props.browserAvailable;
   const addSurfaceActions = [
-    {
-      label: msg("Browser"),
-      icon: GlobeIcon,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
-      onClick: props.onAddBrowser,
-    },
+    ...(hideUnavailableBrowser
+      ? []
+      : [
+          {
+            label: msg("Browser"),
+            icon: GlobeIcon,
+            shortcut: "B",
+            available: props.browserAvailable,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
+            onClick: props.onAddBrowser,
+          },
+        ]),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,

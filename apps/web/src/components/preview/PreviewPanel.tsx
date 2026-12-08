@@ -6,6 +6,7 @@ import {
 } from "@ocean/contracts";
 
 import type { ComposerImageAttachment } from "~/composerDraftStore";
+import { isTauri } from "~/env";
 import { usePreviewAvailable } from "~/browser/previewRuntime";
 import { useEnvironmentScope } from "~/state/session";
 
@@ -41,7 +42,9 @@ export function PreviewPanel({
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
           <p className="max-w-sm text-sm text-muted-foreground">
             {canOperatePreview
-              ? gt("Preview is only available in the Ocean desktop app.")
+              ? isTauri()
+                ? gt("Browser preview is not available in this desktop build.")
+                : gt("Preview is only available in the Ocean desktop app.")
               : gt("Pair this client again with preview access to control browser previews.")}
           </p>
         </div>

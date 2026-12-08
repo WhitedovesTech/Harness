@@ -1,3 +1,4 @@
+import { isTauri } from "~/env";
 import { msg } from "gt-react";
 import {
   ClientCapabilities,
@@ -423,7 +424,9 @@ const layerCapabilities = Layer.effectContext(
           if (bridge === undefined) {
             return yield* new ConnectionBlockedError({
               reason: "unsupported",
-              detail: m(msg("SSH environments are only available in the desktop app.")),
+              detail: isTauri()
+                ? m(msg("SSH environments are not available in this desktop build yet."))
+                : m(msg("SSH environments are only available in the desktop app.")),
             });
           }
           return yield* provisionDesktopSshEnvironment(bridge, target, expectedEnvironmentId);
@@ -434,7 +437,9 @@ const layerCapabilities = Layer.effectContext(
         if (bridge === undefined) {
           return yield* new ConnectionBlockedError({
             reason: "unsupported",
-            detail: m(msg("SSH environments are only available in the desktop app.")),
+            detail: isTauri()
+              ? m(msg("SSH environments are not available in this desktop build yet."))
+              : m(msg("SSH environments are only available in the desktop app.")),
           });
         }
         return yield* prepareDesktopSshEnvironment(bridge, input);
