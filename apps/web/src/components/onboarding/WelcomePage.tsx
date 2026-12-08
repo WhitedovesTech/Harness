@@ -471,10 +471,13 @@ function AgentsSection({
   const [codexSetupId, setCodexSetupId] = useState<ProviderInstanceId | null>(null);
   const [cliTerminalFor, setCliTerminalFor] = useState<ProviderInstanceId | null>(null);
 
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- asks the environment to scan and refresh its provider list when the environment changes
   useEffect(() => {
-    void refreshProviders({ environmentId, input: {} });
-  }, [environmentId, refreshProviders]);
+    void refreshProviders({
+      environmentId,
+      input: canManageProviders ? { scanInstalled: true } : {},
+    });
+  }, [canManageProviders, environmentId, refreshProviders]);
 
   // Opened once the finished checks find nothing, since adding an agent is then the task. A first
   // status can be wrong, so this waits for the checks, and a later check never closes it.

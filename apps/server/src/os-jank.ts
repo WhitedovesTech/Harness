@@ -1,5 +1,6 @@
 import * as HostProcess from "@ocean/shared/HostProcess";
 import {
+  appendKnownCliDirsToPath,
   buildEnvironmentCaptureCommand,
   extractEnvironmentValues,
   listLoginShellCandidates,
@@ -145,8 +146,12 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
   const env = yield* HostProcess.Environment;
 
   if (platform === "win32") {
-    // Desktop already populated the child env; repeating PowerShell probes costs seconds.
-    if (options?.shellEnvironmentPrepared === true) return;
+    // Desktop already populated the child env; repeating PowerShell probes costs seconds,
+    // but we still ensure known CLI install folders are reachable on PATH.
+    if (options?.shellEnvironmentPrepared === true) {
+      appendKnownCliDirsToPath(env, "win32");
+      return;
+    }
     yield* refreshWindowsPath(resolveWindowsEnvironment(env));
     return;
   }
@@ -160,8 +165,14 @@ export const fixPath = Effect.fn("fixPath")(function* (options?: {
       }),
     ),
   );
-  if (options?.shellEnvironmentPrepared === true) return;
-  yield* Effect.sync(() => hydratePosixPath(env, platform)).pipe(
+  if (options?.shellEnvironmentPrepared === true) {
+    appendKnownCliDirsToPath(env, platform);
+    return;
+  }
+  yield* Effect.sync(() => {
+    hydratePosixPath(env, platform);
+    appendKnownCliDirsToPath(env, platform);
+  }).pipe(
     Effect.catchDefect((defect) =>
       Effect.sync(() => {
         logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
@@ -230,6 +241,7 @@ export const refreshPathFromLoginShell = Effect.fn("refreshPathFromLoginShell")(
   } else {
     yield* Effect.logWarning(`Login shell ${shell} printed no PATH; PATH is unchanged.`);
   }
+  appendKnownCliDirsToPath(env, platform);
 });
 
 // Installers write PATH to the registry, which the server's launch-time PATH never sees again.
@@ -259,9 +271,15 @@ export const refreshWindowsPath = Effect.fn("refreshWindowsPath")(function* <R =
   const readEnvironment = yield* WindowsShellEnvironment;
   const { PATH: registryPath } = yield* readEnvironment(["PATH"], { loadProfile: false });
   const mergedPath = mergePathValues(currentPath, registryPath, "win32");
-  if (!mergedPath || mergedPath === currentPath) return false;
-  setWindowsPath(env, mergedPath);
-  return true;
+  let changed = false;
+  if (mergedPath && mergedPath !== currentPath) {
+    setWindowsPath(env, mergedPath);
+    changed = true;
+  }
+  if (appendKnownCliDirsToPath(env, "win32")) {
+    changed = true;
+  }
+  return changed;
 });
 
 export const expandHomePath = Effect.fn(function* (input: string) {

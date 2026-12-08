@@ -666,7 +666,7 @@ export function EnvironmentProviderSettings({
   );
   const defaultProviderHealthRefreshIntervalSeconds = durationToSeconds(providerHealthPreset);
 
-  const refreshProviders = () => {
+  const refreshProviders = (options?: { readonly scanInstalled?: boolean }) => {
     if (refreshingRef.current || !readEnvironmentScope(environmentId, AuthOrchestrationReadScope))
       return;
     refreshingRef.current = true;
@@ -674,7 +674,11 @@ export function EnvironmentProviderSettings({
     void (async () => {
       const result = await refreshServerProviders({
         environmentId,
-        input: { refreshModels: true, reloadSecrets: true },
+        input: {
+          refreshModels: true,
+          reloadSecrets: true,
+          ...(options?.scanInstalled ? { scanInstalled: true } : {}),
+        },
       });
       refreshingRef.current = false;
       setIsRefreshingProviders(false);
@@ -1088,6 +1092,16 @@ export function EnvironmentProviderSettings({
           // The ghost button's padding would inset its label, so pull the text to the card edge.
           <div className="-me-2 flex min-w-0 items-center gap-2">
             <ProviderUpdatesAction />
+            {!readOnly ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={isRefreshingProviders || !canRefreshProviders}
+                onClick={() => void refreshProviders({ scanInstalled: true })}
+              >
+                <T>Scan again</T>
+              </Button>
+            ) : null}
             <SharedTooltipTrigger
               render={
                 <Button

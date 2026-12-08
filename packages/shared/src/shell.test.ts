@@ -17,6 +17,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  appendKnownCliDirsToPath,
   applyShellEnvironment,
   pathSetup,
   pathSetupCommand,
@@ -35,6 +36,7 @@ import {
   readEnvironmentFromLoginShell,
   readEnvironmentFromWindowsShell,
   resolveCommandPath,
+  resolveKnownCliDirs,
   resolveSpawnCommand,
   resolveWindowsEnvironment,
   runsGitWithoutConsole,
@@ -227,11 +229,9 @@ describe("readEnvironmentFromLoginShell", () => {
         options: { encoding: "utf8"; timeout: number },
       ) => string
     >(() =>
-      [
-        "__OCEAN_ENV_CUSTOM_VAR_START__",
-        "  first\nsecond  ",
-        "__OCEAN_ENV_CUSTOM_VAR_END__",
-      ].join("\n"),
+      ["__OCEAN_ENV_CUSTOM_VAR_START__", "  first\nsecond  ", "__OCEAN_ENV_CUSTOM_VAR_END__"].join(
+        "\n",
+      ),
     );
 
     expect(readEnvironmentFromLoginShell("/bin/zsh", ["CUSTOM_VAR"], execFile)).toEqual({
@@ -309,7 +309,9 @@ describe("readEnvironmentFromWindowsShell", () => {
             PATH: "C:\\Windows",
             APPDATA: "C:\\Roaming",
           }).pipe(Effect.provideService(CommandAvailability, () => Effect.succeed(true)));
-          expect(patch).toEqual({ PATH: "C:\\Windows;C:\\Roaming\\npm" });
+          expect(patch).toEqual({
+            PATH: "C:\\Windows;C:\\Roaming\\npm;C:\\Roaming\\nvm",
+          });
           expect(execFile.mock.calls.slice(-2).map(([file]) => file)).toEqual([
             "pwsh.exe",
             "powershell.exe",
@@ -1616,11 +1618,18 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
           "C:\\Windows\\System32",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
           "C:\\Users\\testuser\\AppData\\Local\\Programs\\nodejs",
+          "C:\\Users\\testuser\\AppData\\Local\\Programs",
+          "C:\\Users\\testuser\\AppData\\Local\\Microsoft\\WinGet\\Links",
           "C:\\Users\\testuser\\AppData\\Local\\Volta\\bin",
           "C:\\Users\\testuser\\AppData\\Local\\pnpm",
+          "C:\\Users\\testuser\\AppData\\Roaming\\nvm",
           "C:\\Users\\testuser\\.local\\bin",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
+          "C:\\Users\\testuser\\.volta\\bin",
+          "C:\\Users\\testuser\\.gemini\\bin",
+          "C:\\Users\\testuser\\.grok\\bin",
+          "C:\\Users\\testuser\\.cargo\\bin",
         ].join(";"),
       });
       expect(readEnvironment).toHaveBeenCalledTimes(1);
@@ -1687,11 +1696,18 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
           "C:\\Shell\\Bin",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
           "C:\\Users\\testuser\\AppData\\Local\\Programs\\nodejs",
+          "C:\\Users\\testuser\\AppData\\Local\\Programs",
+          "C:\\Users\\testuser\\AppData\\Local\\Microsoft\\WinGet\\Links",
           "C:\\Users\\testuser\\AppData\\Local\\Volta\\bin",
           "C:\\Users\\testuser\\AppData\\Local\\pnpm",
+          "C:\\Users\\testuser\\AppData\\Roaming\\nvm",
           "C:\\Users\\testuser\\.local\\bin",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
+          "C:\\Users\\testuser\\.volta\\bin",
+          "C:\\Users\\testuser\\.gemini\\bin",
+          "C:\\Users\\testuser\\.grok\\bin",
+          "C:\\Users\\testuser\\.cargo\\bin",
         ].join(";"),
         FNM_DIR: "C:\\Users\\testuser\\AppData\\Roaming\\fnm",
         FNM_MULTISHELL_PATH: "C:\\Users\\testuser\\AppData\\Local\\fnm_multishells\\123",
@@ -1730,9 +1746,14 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
         PATH: [
           "C:\\Windows\\System32",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
+          "C:\\Users\\testuser\\AppData\\Roaming\\nvm",
           "C:\\Users\\testuser\\.local\\bin",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
+          "C:\\Users\\testuser\\.volta\\bin",
+          "C:\\Users\\testuser\\.gemini\\bin",
+          "C:\\Users\\testuser\\.grok\\bin",
+          "C:\\Users\\testuser\\.cargo\\bin",
         ].join(";"),
         FNM_DIR: "C:\\Users\\testuser\\AppData\\Roaming\\fnm",
       });
@@ -1835,5 +1856,89 @@ describe("pathSetupCommand", () => {
     expect(
       pathSetup({ ...setup, platform: "linux", configHome: "/home/theo/my cfg" }),
     ).toBeUndefined();
+  });
+});
+
+describe("resolveKnownCliDirs", () => {
+  it("includes Windows npm, Programs subdirs, WinGet, Scoop, Volta, nvm-windows, bun, and .local/bin", () => {
+    const subdirs = new Map<string, ReadonlyArray<string>>([
+      ["C:\\Users\\dev\\AppData\\Local\\Programs", ["OpenAI", "Claude"]],
+      ["C:\\Users\\dev\\AppData\\Local\\Programs\\OpenAI", ["Codex"]],
+      ["C:\\Users\\dev\\AppData\\Local\\Programs\\OpenAI\\Codex", ["bin"]],
+      ["C:\\Users\\dev\\AppData\\Local\\Programs\\Claude", ["bin"]],
+      ["C:\\nvm", ["v22.14.0", "elevate.cmd"]],
+    ]);
+    const dirs = resolveKnownCliDirs(
+      "win32",
+      {
+        APPDATA: "C:\\Users\\dev\\AppData\\Roaming",
+        LOCALAPPDATA: "C:\\Users\\dev\\AppData\\Local",
+        USERPROFILE: "C:\\Users\\dev",
+        SCOOP: "D:\\scoop",
+        VOLTA_HOME: "D:\\volta",
+        NVM_SYMLINK: "C:\\Program Files\\nodejs",
+        NVM_HOME: "C:\\nvm",
+      },
+      { readSubdirs: (dir) => subdirs.get(dir) ?? [] },
+    );
+
+    expect(dirs).toEqual(
+      expect.arrayContaining([
+        "C:\\Users\\dev\\AppData\\Roaming\\npm",
+        "C:\\Users\\dev\\AppData\\Local\\Programs",
+        "C:\\Users\\dev\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin",
+        "C:\\Users\\dev\\AppData\\Local\\Programs\\Claude\\bin",
+        "C:\\Users\\dev\\AppData\\Local\\Microsoft\\WinGet\\Links",
+        "C:\\Users\\dev\\AppData\\Local\\Volta\\bin",
+        "D:\\volta\\bin",
+        "D:\\scoop\\shims",
+        "C:\\Users\\dev\\scoop\\shims",
+        "C:\\Program Files\\nodejs",
+        "C:\\nvm",
+        "C:\\nvm\\v22.14.0",
+        "C:\\Users\\dev\\.local\\bin",
+        "C:\\Users\\dev\\.bun\\bin",
+        "C:\\Users\\dev\\.gemini\\bin",
+        "C:\\Users\\dev\\.grok\\bin",
+      ]),
+    );
+  });
+
+  it("includes macOS Homebrew, /usr/local/bin, ~/.local/bin, ~/.npm-global/bin, and ~/.bun/bin", () => {
+    const dirs = resolveKnownCliDirs("darwin", { HOME: "/Users/dev" });
+    expect(dirs).toEqual(
+      expect.arrayContaining([
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/Users/dev/.local/bin",
+        "/Users/dev/.npm-global/bin",
+        "/Users/dev/.bun/bin",
+      ]),
+    );
+  });
+
+  it("includes Linux /usr/local/bin, linuxbrew, ~/.local/bin, ~/.npm-global/bin, and ~/.bun/bin", () => {
+    const dirs = resolveKnownCliDirs("linux", { HOME: "/home/dev" });
+    expect(dirs).toEqual(
+      expect.arrayContaining([
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        "/home/dev/.local/bin",
+        "/home/dev/.npm-global/bin",
+        "/home/dev/.bun/bin",
+      ]),
+    );
+  });
+
+  it("appends known dirs after existing PATH so user PATH entries keep priority", () => {
+    const env: NodeJS.ProcessEnv = {
+      HOME: "/Users/dev",
+      PATH: "/custom/bin:/usr/bin",
+    };
+    expect(appendKnownCliDirsToPath(env, "darwin")).toBe(true);
+    expect(env.PATH?.startsWith("/custom/bin:/usr/bin:")).toBe(true);
+    expect(env.PATH).toContain("/opt/homebrew/bin");
+    expect(env.PATH).toContain("/Users/dev/.bun/bin");
+    expect(appendKnownCliDirsToPath(env, "darwin")).toBe(false);
   });
 });
