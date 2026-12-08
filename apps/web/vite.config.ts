@@ -15,7 +15,6 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@ocean/shared/devProxy";
 
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
-import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
@@ -60,8 +59,6 @@ const configuredHostedAppUrl = (() => {
 })();
 const sourcemapEnv = process.env.OCEAN_WEB_SOURCEMAP?.trim().toLowerCase();
 
-// `vp run dev --share --built` rebuilds on every change. The license manifest
-// is about 2 s of each build, and nothing in that mode reads it.
 const builtDev = process.env.OCEAN_BUILT_DEV === "1";
 
 const bundledDevEnv = process.env.OCEAN_BUNDLED_DEV?.trim().toLowerCase();
@@ -296,17 +293,6 @@ export default defineConfig(({ command }) => {
       bootstrapTitlePlugin(),
       devCompressionPlugin(),
       chunkCycleGuardPlugin(),
-      builtDev
-        ? undefined
-        : thirdPartyLicensesPlugin({
-            bundleName: "web",
-            configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
-            packageManifests: [
-              { bundle: "web", path: new URL("./package.json", import.meta.url) },
-              { bundle: "server", path: new URL("../server/package.json", import.meta.url) },
-              { bundle: "desktop", path: new URL("../desktop/package.json", import.meta.url) },
-            ],
-          }),
       tanstackRouter({ autoCodeSplitting: true }),
       react({ compiler: true }),
       tailwindPlugins(bundledDev),
