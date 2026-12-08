@@ -18,6 +18,7 @@ import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type SettingsPath =
+  | "/settings/account"
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
@@ -97,6 +98,7 @@ export interface SettingsSearchAvailability {
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+  "/settings/account": msg("Account"),
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -143,6 +145,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Preferences"),
     headingHidden: true,
     paths: [
+      "/settings/account",
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
@@ -1027,6 +1030,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "account-profile",
+    title: msg("Profile"),
+    to: "/settings/account",
+    searchTerms: [msg("account name email sign in log out user")],
+  },
+  {
     id: "keybindings",
     title: msg("Keybindings"),
     to: "/settings/keybindings",
@@ -1526,6 +1535,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
 
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
+  "/settings/account": null,
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
