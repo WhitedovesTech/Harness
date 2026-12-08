@@ -74,6 +74,7 @@ async function body(
   let length = 0;
   let timedOut = false;
   const chunks: Buffer[] = [];
+  // @effect-diagnostics-next-line globalTimers:off -- IncomingMessage body deadline runs outside Effect.
   const timer = setTimeout(() => {
     timedOut = true;
     request.destroy();
