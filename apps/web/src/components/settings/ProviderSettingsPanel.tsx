@@ -129,6 +129,7 @@ import {
   buildProviderInstanceOverridePatch,
   classifyProviderEnvironmentAccess,
   isProviderSettingsEnvironmentAvailable,
+  planCursorToGrokBuildSwitch,
   type ProviderEnvironmentAccess,
   type ProviderOperateAccess,
   resolveRemoteOperateAccess,
@@ -873,6 +874,39 @@ export function EnvironmentProviderSettings({
       persistInstance(instanceId, next),
   );
 
+  const switchCursorToGrokBuild = useStableCallback(
+    async (cursorInstanceId: ProviderInstanceId, cursorInstance: ProviderInstanceConfig) => {
+      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+      const plan = planCursorToGrokBuildSwitch({
+        cursorInstanceId,
+        cursorInstance,
+        providerInstances: settings.providerInstances ?? {},
+      });
+      if (!plan.reusedEnabledGrok) {
+        const enabledGrok = await persistInstance(plan.targetInstanceId, plan.targetInstance);
+        if (!enabledGrok) return;
+      }
+      const disabledCursor = await updateInstance(
+        cursorInstanceId,
+        cursorInstance,
+        plan.nextCursorInstance,
+      );
+      if (!disabledCursor) return;
+      setSelectedInstanceId(plan.targetInstanceId);
+      void refreshServerProviders({
+        environmentId,
+        input: { instanceId: plan.targetInstanceId },
+      });
+      toastManager.add({
+        type: "success",
+        title: gt("Switched to Grok Build"),
+        description: gt(
+          "Grok Build is now enabled and your legacy Cursor instance has been turned off.",
+        ),
+      });
+    },
+  );
+
   const deleteInstance = useStableCallback(
     async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
       const confirmed = await confirmProviderInstanceRemoval(
@@ -969,6 +1003,7 @@ export function EnvironmentProviderSettings({
     runProviderUpdate,
     updateInstance,
     enableInstance,
+    switchCursorToGrokBuild,
     deleteInstance,
     resetDefaultInstance,
     writeProjectOverride,
@@ -1271,6 +1306,10 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     next: ProviderInstanceConfig,
   ) => Promise<boolean>;
+  readonly switchCursorToGrokBuild: (
+    cursorInstanceId: ProviderInstanceId,
+    cursorInstance: ProviderInstanceConfig,
+  ) => Promise<void>;
   readonly deleteInstance: (
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
@@ -1431,6 +1470,41 @@ function ProviderInstanceRow({
               })
             }
           />
+        ) : mode === "editor" && driver === "cursor" ? (
+          <>
+            <SettingsRow
+              title={gt("Cursor is now Grok Build")}
+              description={gt(
+                "Cursor was renamed Grok Build and moved into the grok CLI. Switch to Grok Build to use the new CLI while keeping your past threads.",
+              )}
+              control={
+                <Button
+                  size="sm"
+                  disabled={readOnly}
+                  onClick={() => void actions.switchCursorToGrokBuild(instanceId, instance)}
+                >
+                  <T>Switch to Grok Build</T>
+                </Button>
+              }
+            />
+            {!readOnly && liveProvider?.setup?.canAuthenticate ? (
+              <ProviderAuthenticationSection
+                key={`${environmentId}:${instanceId}`}
+                environmentId={environmentId}
+                environmentLabel={environmentLabel}
+                instanceId={instanceId}
+                provider={liveProvider}
+                readOnly={readOnly}
+              />
+            ) : !readOnly && liveProvider?.setup?.canAuthenticate === false ? (
+              <SettingsRow
+                title={gt("Cursor account")}
+                description={gt(
+                  "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
+                )}
+              />
+            ) : null}
+          </>
         ) : mode === "editor" &&
           !readOnly &&
           liveProvider &&
@@ -1443,16 +1517,6 @@ function ProviderInstanceRow({
             instanceId={instanceId}
             provider={liveProvider}
             readOnly={readOnly}
-          />
-        ) : mode === "editor" &&
-          !readOnly &&
-          driver === "cursor" &&
-          liveProvider?.setup?.canAuthenticate === false ? (
-          <SettingsRow
-            title={gt("Cursor account")}
-            description={gt(
-              "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
-            )}
           />
         ) : null
       }
