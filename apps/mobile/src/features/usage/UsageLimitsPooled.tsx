@@ -35,6 +35,7 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { LocalUsageMeters } from "./LocalUsageMeters";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -495,7 +496,12 @@ export function UsageLimitsSection({
       notices.length === 0 &&
       failedLabels.length === 0 &&
       externalLinks.length === 0 &&
-      quotaSources.length === 0 ? (
+      quotaSources.length === 0 &&
+      ![...selected.values()].some((presentation) =>
+        presentation.serverConfig?.providers.some(
+          (provider) => provider.enabled && provider.installed,
+        ),
+      ) ? (
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
             ? gt("Select an environment to see limits.")
@@ -559,6 +565,7 @@ export function UsageLimitsSection({
           </Fragment>
         );
       })}
+      <LocalUsageMeters presentations={selected} now={now} />
       {externalLinks.map((link) => (
         <View key={link.url} className="gap-3 rounded-xl border border-border-subtle p-4">
           <Text className="text-base font-t3-medium text-foreground">{link.label}</Text>
