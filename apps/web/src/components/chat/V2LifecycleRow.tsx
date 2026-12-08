@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { T, Var, msg, useGT, useMessages } from "gt-react";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
@@ -42,7 +43,6 @@ import {
 } from "@ocean/contracts";
 import type { TimestampFormat } from "@ocean/contracts/settings";
 import {
-  BotIcon,
   ChevronRightIcon,
   CircleStopIcon,
   ArrowRightLeftIcon,
@@ -278,7 +278,7 @@ function SubagentAvatar({
           iconClassName="size-3.5"
         />
       ) : (
-        <BotIcon className="size-3.5 text-muted-foreground" />
+        <AgentIcon className="size-3.5 text-muted-foreground" />
       )}
       {status ? (
         <span

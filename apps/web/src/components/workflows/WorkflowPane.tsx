@@ -1,8 +1,9 @@
+import { AgentIcon } from "~/components/Icons";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { workflowReferenceLabel } from "@ocean/client-runtime/workflows";
 import { EnvironmentId, ThreadId, type WorkflowRunReference } from "@ocean/contracts";
 import { useGT } from "gt-react";
-import { BotIcon, Maximize2Icon, XIcon } from "lucide-react";
+import { Maximize2Icon, XIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
 import { useEnvironmentQuery } from "../../state/query";
@@ -110,7 +111,7 @@ export default function WorkflowPane({
               >
                 {"thread" in tab ? (
                   <>
-                    <BotIcon aria-hidden className="size-3 shrink-0" />
+                    <AgentIcon aria-hidden className="size-3 shrink-0" />
                     <span className="truncate">
                       <WorkflowThreadTabLabel threadRef={threadOf(tab)} />
                     </span>

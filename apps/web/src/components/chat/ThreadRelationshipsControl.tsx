@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@ocean/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -47,7 +48,6 @@ import * as DateTime from "effect/DateTime";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowRightIcon,
-  BotIcon,
   ChevronDownIcon,
   CornerLeftUpIcon,
   GitForkIcon,
@@ -187,7 +187,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
     <div>
       {props.label ? (
         <ThreadDetailsControl aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          <AgentIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
           <span className={cn(THREAD_DETAILS_PANEL_LABEL_CLASS, "min-w-0 flex-1 truncate")}>
             {props.label}
           </span>
@@ -339,7 +339,7 @@ function RemoteSubagentRow(props: {
             driver={props.provider?.driver}
             provider={props.provider}
             anyInstanceBadge={props.anyInstanceBadge}
-            fallbackIcon={BotIcon}
+            fallbackIcon={AgentIcon}
             status={status}
           />
           <span className="min-w-0 flex-1">
@@ -816,7 +816,7 @@ export function ThreadRelationshipsPanel(props: {
     const RelationshipIcon = isParent
       ? CornerLeftUpIcon
       : isSubagent
-        ? BotIcon
+        ? AgentIcon
         : node?.thread?.lineage.sideChat === true
           ? MessagesSquareIcon
           : GitForkIcon;

@@ -1,6 +1,7 @@
+import { AgentIcon } from "~/components/Icons";
 import type { ProviderDriverKind, ServerProvider } from "@ocean/contracts";
 import { msg } from "gt-react";
-import { BotIcon, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import {
@@ -58,7 +59,7 @@ export function ThreadRelationshipIcon({
   providerEntries = [],
   anyInstanceBadge = hasInstanceBadge(providerEntries),
   status,
-  fallbackIcon: FallbackIcon = BotIcon,
+  fallbackIcon: FallbackIcon = AgentIcon,
 }: {
   driver?: ProviderDriverKind | undefined;
   provider?: ServerProvider | undefined;

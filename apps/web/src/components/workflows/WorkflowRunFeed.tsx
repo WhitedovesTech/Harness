@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import {
@@ -20,7 +21,6 @@ import {
   ArrowUpRightIcon,
   ExternalLinkIcon,
   ChevronRightIcon,
-  BotIcon,
   CheckIcon,
   CircleAlertIcon,
   HourglassIcon,
@@ -1758,7 +1758,7 @@ function WorkflowAgentCard({
       <CardHead
         mark={
           provider === undefined ? (
-            <BotIcon
+            <AgentIcon
               aria-hidden
               className={cn("size-4", under ? "text-info-foreground" : "text-muted-foreground")}
             />
