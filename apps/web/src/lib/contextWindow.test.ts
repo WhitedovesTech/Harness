@@ -50,6 +50,16 @@ describe("V2 context window presentation", () => {
     const snapshot = deriveLatestContextWindowSnapshot([compactionEntry(null)]);
     expect(snapshot?.usedTokens).toBe(2_000);
     expect(snapshot?.totalProcessedTokens).toBe(10_000);
+    expect(snapshot?.compactedFromTokens).toBe(10_000);
+  });
+
+  it("reports no compaction for a plain provider reading", () => {
+    const usage = decodeTokenUsage({
+      usedTokens: 5_000,
+      maxTokens: 200_000,
+      updatedAt: "2026-06-20T00:00:00.000Z",
+    });
+    expect(deriveLatestContextWindowSnapshot([], usage)?.compactedFromTokens).toBeNull();
   });
 
   it("ignores a retired provider thread's compaction after a provider switch", () => {
