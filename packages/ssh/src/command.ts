@@ -225,6 +225,21 @@ function normalizeSshErrorMessage(input: {
   return cleanedStdout.length > 0 ? cleanedStdout : input.fallbackMessage;
 }
 
+// Windows ships ssh as an optional feature, so a missing client is common and the
+// spawn error ("spawn ssh.exe ENOENT") would otherwise reach the user as-is.
+function spawnFailureMessage(cause: unknown, platform: NodeJS.Platform, command: string): string {
+  const reason = (cause as { readonly reason?: { readonly _tag?: string } } | null)?.reason;
+  const missing =
+    reason?._tag === "NotFound" ||
+    (cause instanceof Error && /ENOENT|NotFound/u.test(cause.message));
+  if (!missing) {
+    return cause instanceof Error ? cause.message : `Failed to spawn ${command}.`;
+  }
+  return platform === "win32"
+    ? "SSH is not installed or not on PATH. Add the OpenSSH Client optional feature in Settings > System > Optional features, then try again."
+    : "SSH is not installed or not on PATH. Install OpenSSH, then try again.";
+}
+
 export function sshTargetLogFields(target: DesktopSshEnvironmentTarget) {
   return {
     alias: target.alias,
@@ -280,6 +295,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
   ];
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const sshCommand = yield* resolveSshCommand;
+  const platform = yield* HostProcess.Platform;
   yield* Effect.logDebug("ssh.command.start", {
     ...sshTargetLogFields(target),
     command: [sshCommand, ...args],
@@ -306,10 +322,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
             command: [sshCommand, ...args],
             exitCode: null,
             stderr: "",
-            message:
-              cause instanceof Error
-                ? cause.message
-                : `Failed to spawn SSH command for ${hostSpec}.`,
+            message: spawnFailureMessage(cause, platform, sshCommand),
             cause,
           }),
       ),
@@ -356,7 +369,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
           target,
           hostSpec,
           stderr,
-          platform: yield* HostProcess.Platform,
+          platform,
         }) ??
         normalizeSshErrorMessage({
           stdout: diagnosticStdout,

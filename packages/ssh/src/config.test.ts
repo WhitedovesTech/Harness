@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -405,6 +406,28 @@ describe("ssh config", () => {
       assert.deepEqual(
         hosts.map((host) => `${host.alias} ${host.port}`),
         ["192.0.2.10 2222", "192.0.2.10 2223", "box null", "fixture null", "prod null"],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("discovers hosts in the OS account's home directory", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const homeDir = yield* makeTempHomeDir();
+      const sshDir = path.join(homeDir, ".ssh");
+      yield* fs.makeDirectory(sshDir, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(sshDir, "config"),
+        "Host from-home\n  HostName from-home.example.com\n",
+      );
+
+      const hosts = yield* discoverSshHosts({}).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, homeDir),
+      );
+      assert.deepEqual(
+        hosts.map((host) => [host.alias, host.hostname]),
+        [["from-home", "from-home.example.com"]],
       );
     }).pipe(Effect.provide(NodeServices.layer)),
   );
