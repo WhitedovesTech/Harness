@@ -105,6 +105,7 @@ import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { ProviderCliSignInSection } from "./ProviderCliSignInSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import { providerClients } from "./providerDriverMeta";
@@ -129,6 +130,7 @@ import {
   buildProviderInstanceOverridePatch,
   classifyProviderEnvironmentAccess,
   isProviderSettingsEnvironmentAvailable,
+  planCursorToGrokBuildSwitch,
   type ProviderEnvironmentAccess,
   type ProviderOperateAccess,
   resolveRemoteOperateAccess,
@@ -665,7 +667,7 @@ export function EnvironmentProviderSettings({
   );
   const defaultProviderHealthRefreshIntervalSeconds = durationToSeconds(providerHealthPreset);
 
-  const refreshProviders = () => {
+  const refreshProviders = (options?: { readonly scanInstalled?: boolean }) => {
     if (refreshingRef.current || !readEnvironmentScope(environmentId, AuthOrchestrationReadScope))
       return;
     refreshingRef.current = true;
@@ -673,7 +675,11 @@ export function EnvironmentProviderSettings({
     void (async () => {
       const result = await refreshServerProviders({
         environmentId,
-        input: { refreshModels: true, reloadSecrets: true },
+        input: {
+          refreshModels: true,
+          reloadSecrets: true,
+          ...(options?.scanInstalled ? { scanInstalled: true } : {}),
+        },
       });
       refreshingRef.current = false;
       setIsRefreshingProviders(false);
@@ -873,6 +879,39 @@ export function EnvironmentProviderSettings({
       persistInstance(instanceId, next),
   );
 
+  const switchCursorToGrokBuild = useStableCallback(
+    async (cursorInstanceId: ProviderInstanceId, cursorInstance: ProviderInstanceConfig) => {
+      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+      const plan = planCursorToGrokBuildSwitch({
+        cursorInstanceId,
+        cursorInstance,
+        providerInstances: settings.providerInstances ?? {},
+      });
+      if (!plan.reusedEnabledGrok) {
+        const enabledGrok = await persistInstance(plan.targetInstanceId, plan.targetInstance);
+        if (!enabledGrok) return;
+      }
+      const disabledCursor = await updateInstance(
+        cursorInstanceId,
+        cursorInstance,
+        plan.nextCursorInstance,
+      );
+      if (!disabledCursor) return;
+      setSelectedInstanceId(plan.targetInstanceId);
+      void refreshServerProviders({
+        environmentId,
+        input: { instanceId: plan.targetInstanceId },
+      });
+      toastManager.add({
+        type: "success",
+        title: gt("Switched to Grok Build"),
+        description: gt(
+          "Grok Build is now enabled and your legacy Cursor instance has been turned off.",
+        ),
+      });
+    },
+  );
+
   const deleteInstance = useStableCallback(
     async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
       const confirmed = await confirmProviderInstanceRemoval(
@@ -969,6 +1008,7 @@ export function EnvironmentProviderSettings({
     runProviderUpdate,
     updateInstance,
     enableInstance,
+    switchCursorToGrokBuild,
     deleteInstance,
     resetDefaultInstance,
     writeProjectOverride,
@@ -1053,6 +1093,16 @@ export function EnvironmentProviderSettings({
           // The ghost button's padding would inset its label, so pull the text to the card edge.
           <div className="-me-2 flex min-w-0 items-center gap-2">
             <ProviderUpdatesAction />
+            {!readOnly ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={isRefreshingProviders || !canRefreshProviders}
+                onClick={() => void refreshProviders({ scanInstalled: true })}
+              >
+                <T>Scan again</T>
+              </Button>
+            ) : null}
             <SharedTooltipTrigger
               render={
                 <Button
@@ -1271,6 +1321,10 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     next: ProviderInstanceConfig,
   ) => Promise<boolean>;
+  readonly switchCursorToGrokBuild: (
+    cursorInstanceId: ProviderInstanceId,
+    cursorInstance: ProviderInstanceConfig,
+  ) => Promise<void>;
   readonly deleteInstance: (
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
@@ -1286,6 +1340,7 @@ interface ProviderInstanceRowActions {
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
+const CLI_SIGN_IN_DRIVERS = new Set<string>(["claudeAgent", "codex", "grok", "kiro", "deepseek"]);
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
 function ProviderInstanceRow({
@@ -1431,6 +1486,41 @@ function ProviderInstanceRow({
               })
             }
           />
+        ) : mode === "editor" && driver === "cursor" ? (
+          <>
+            <SettingsRow
+              title={gt("Cursor is now Grok Build")}
+              description={gt(
+                "Cursor was renamed Grok Build and moved into the grok CLI. Switch to Grok Build to use the new CLI while keeping your past threads.",
+              )}
+              control={
+                <Button
+                  size="sm"
+                  disabled={readOnly}
+                  onClick={() => void actions.switchCursorToGrokBuild(instanceId, instance)}
+                >
+                  <T>Switch to Grok Build</T>
+                </Button>
+              }
+            />
+            {!readOnly && liveProvider?.setup?.canAuthenticate ? (
+              <ProviderAuthenticationSection
+                key={`${environmentId}:${instanceId}`}
+                environmentId={environmentId}
+                environmentLabel={environmentLabel}
+                instanceId={instanceId}
+                provider={liveProvider}
+                readOnly={readOnly}
+              />
+            ) : !readOnly && liveProvider?.setup?.canAuthenticate === false ? (
+              <SettingsRow
+                title={gt("Cursor account")}
+                description={gt(
+                  "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
+                )}
+              />
+            ) : null}
+          </>
         ) : mode === "editor" &&
           !readOnly &&
           liveProvider &&
@@ -1446,13 +1536,19 @@ function ProviderInstanceRow({
           />
         ) : mode === "editor" &&
           !readOnly &&
-          driver === "cursor" &&
-          liveProvider?.setup?.canAuthenticate === false ? (
-          <SettingsRow
-            title={gt("Cursor account")}
-            description={gt(
-              "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
-            )}
+          liveProvider &&
+          ((liveProvider.driver === "acpRegistry" && !liveProvider.installed) ||
+            (CLI_SIGN_IN_DRIVERS.has(driver) &&
+              (!liveProvider.installed ||
+                liveProvider.auth.status === "unauthenticated" ||
+                (liveProvider.status !== "ready" &&
+                  liveProvider.auth.status !== "authenticated")))) ? (
+          <ProviderCliSignInSection
+            key={`${environmentId}:${instanceId}`}
+            environmentId={environmentId}
+            environmentLabel={environmentLabel}
+            provider={liveProvider}
+            readOnly={readOnly}
           />
         ) : null
       }

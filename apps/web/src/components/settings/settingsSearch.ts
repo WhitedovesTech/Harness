@@ -1,5 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
-import { isElectron } from "~/env";
+import { isElectron, isTauri } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@ocean/contracts";
 import type { EnvironmentId } from "@ocean/contracts";
@@ -185,11 +185,29 @@ const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) 
   paths: group.paths.filter((path) => path !== "/settings/secrets"),
 }));
 
+const TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS = new Set([
+  "browser-profiles",
+  "browser-default-profile",
+  "browser-default-viewport",
+  "browser-default-zoom",
+  "browser-default-appearance",
+  "browser-recording-frame-rate",
+  "browser-recording-key-presses",
+  "browser-recording-mouse-presses",
+  "browser-link-target",
+  "browser-auto-show-floating-preview",
+]);
+
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  return hasSecretProvidersEnvironment
+  const base = hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+  if (!isTauri()) return base;
+  return base.map((group) => ({
+    ...group,
+    paths: group.paths.filter((path) => path !== "/settings/snap-shot"),
+  }));
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -1706,9 +1724,13 @@ export function settingsForThisPlatform(
   items: ReadonlyArray<SettingsSearchItem>,
 ): ReadonlyArray<SettingsSearchItem> {
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
+  const tauri = isTauri();
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
+      (!tauri ||
+        (item.to !== "/settings/snap-shot" &&
+          !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id))) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),

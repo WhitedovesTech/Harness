@@ -6,6 +6,7 @@ import type {
 } from "@ocean/contracts";
 import { msg } from "gt-react";
 
+import { isDesktopApp, isTauri } from "./env";
 import { isWebUrl } from "./browser/webUrl";
 import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
@@ -22,13 +23,11 @@ type TauriWindow = Window & {
 };
 
 export function canPickLocalFolder(): boolean {
-  if (typeof window === "undefined") return false;
-  const tauriWindow = window as TauriWindow;
-  return window.desktopBridge !== undefined || tauriWindow.__OCEAN_TAURI__ === true;
+  return isDesktopApp();
 }
 
 export function canCheckForTauriUpdates(): boolean {
-  return typeof window !== "undefined" && (window as TauriWindow).__OCEAN_TAURI__ === true;
+  return isTauri();
 }
 
 /** The Tauri shell shows its own dialogs: up to date, or "Restart to update" / "Later". */

@@ -1,6 +1,7 @@
 import {
   AuthProvidersManageScope,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   type ServerSettings,
 } from "@ocean/contracts";
@@ -8,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildProviderInstanceOverridePatch,
+  planCursorToGrokBuildSwitch,
   resolveRemoteOperateAccess,
 } from "./ProviderSettingsPanel.logic";
 
@@ -110,5 +112,79 @@ describe("remote operate access", () => {
         hasError: false,
       }),
     ).toBe("denied");
+  });
+});
+
+describe("planCursorToGrokBuildSwitch", () => {
+  const cursorDriver = ProviderDriverKind.make("cursor");
+  const grokDriver = ProviderDriverKind.make("grok");
+
+  it("enables the default grok instance and disables cursor", () => {
+    const plan = planCursorToGrokBuildSwitch({
+      cursorInstanceId: ProviderInstanceId.make("cursor"),
+      cursorInstance: {
+        driver: cursorDriver,
+        enabled: true,
+        accentColor: "#2563eb",
+        config: { enabled: true },
+      },
+      providerInstances: {
+        cursor: { driver: cursorDriver, enabled: true, config: { enabled: true } },
+      },
+    });
+
+    expect(plan.targetInstanceId).toBe("grok");
+    expect(plan.reusedEnabledGrok).toBe(false);
+    expect(plan.targetInstance).toEqual({
+      driver: "grok",
+      enabled: true,
+      accentColor: "#2563eb",
+    });
+    expect(plan.nextCursorInstance).toEqual({
+      driver: "cursor",
+      enabled: false,
+      accentColor: "#2563eb",
+      config: { enabled: false },
+    });
+  });
+
+  it("reuses an already enabled default grok instance when switching the default cursor slot", () => {
+    const plan = planCursorToGrokBuildSwitch({
+      cursorInstanceId: ProviderInstanceId.make("cursor"),
+      cursorInstance: { driver: cursorDriver, enabled: true },
+      providerInstances: {
+        cursor: { driver: cursorDriver, enabled: true },
+        grok: { driver: grokDriver, enabled: true, config: { binaryPath: "/custom/grok" } },
+      },
+    });
+
+    expect(plan.targetInstanceId).toBe("grok");
+    expect(plan.reusedEnabledGrok).toBe(true);
+    expect(plan.targetInstance).toMatchObject({
+      driver: "grok",
+      enabled: true,
+      config: { binaryPath: "/custom/grok" },
+    });
+    expect(plan.nextCursorInstance.enabled).toBe(false);
+  });
+
+  it("creates a distinct grok instance for a secondary cursor account when default grok is already enabled", () => {
+    const plan = planCursorToGrokBuildSwitch({
+      cursorInstanceId: ProviderInstanceId.make("cursor_work"),
+      cursorInstance: { driver: cursorDriver, displayName: "Work", enabled: true },
+      providerInstances: {
+        grok: { driver: grokDriver, enabled: true },
+        cursor_work: { driver: cursorDriver, displayName: "Work", enabled: true },
+      },
+    });
+
+    expect(plan.targetInstanceId).toBe("grok_work");
+    expect(plan.reusedEnabledGrok).toBe(false);
+    expect(plan.targetInstance).toEqual({
+      driver: "grok",
+      enabled: true,
+      displayName: "Work",
+    });
+    expect(plan.nextCursorInstance.enabled).toBe(false);
   });
 });

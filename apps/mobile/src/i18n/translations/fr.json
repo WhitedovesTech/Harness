@@ -144,6 +144,8 @@
   "c4eb2b21c8c58a54": "Normal",
   "f42c2a36b3507308": "{label} activé",
   "77cc5f738cb7d459": "{label} désactivé",
+  "937d0516a22ab67b": "DeepSeek API key",
+  "cfe53e8fc04310c7": "Optional. Authenticates DeepSeek Harness (dsh) without interactive sign-in.",
   "aba3bb73ce212f0c": "{names} nécessite {providerName} {version} ou une version plus récente, mais le cask Homebrew claude-code ne propose que {latestVersion}. Passe au cask claude-code@latest : {command}",
   "a0854b0f9604fc7b": "{runtime, select, codex {{names} nécessite la CLI Codex {version} ou une version ultérieure, mais cette installation ne peut pas dépasser {latestVersion}. Installez la CLI Codex autrement ou attendez une nouvelle version.} other {{names} nécessite {providerName} {version} ou une version ultérieure, mais cette installation ne peut pas dépasser {latestVersion}. Installez {providerName} autrement ou attendez une nouvelle version.}}",
   "2159a4897d4a4d73": "{runtime, select, codex {Mettez à jour la CLI Codex vers la version {version} ou ultérieure pour utiliser {names}.} other {Mettez à jour {providerName} vers la version {version} ou ultérieure pour utiliser {names}.}}",

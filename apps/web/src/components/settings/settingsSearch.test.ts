@@ -415,3 +415,37 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/appearance", "theme")).toBeNull();
   });
 });
+
+describe("Tauri desktop filtering", () => {
+  it("hides Electron-only SnapShots and browser bridge settings inside Tauri", () => {
+    const originalWindow = globalThis.window;
+    try {
+      Object.defineProperty(globalThis, "window", {
+        value: { __OCEAN_TAURI__: true } as unknown as Window,
+        configurable: true,
+        writable: true,
+      });
+      const navPaths = settingsNavGroups(false).flatMap((group) => group.paths);
+      expect(navPaths).not.toContain("/settings/snap-shot");
+      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain(
+        "/settings/snap-shot",
+      );
+      expect(searchSettings("browser profiles").map((item) => item.id)).not.toContain(
+        "browser-profiles",
+      );
+      expect(searchSettings("search engine").map((item) => item.id)).toContain(
+        "browser-search-engine",
+      );
+    } finally {
+      if (originalWindow === undefined) {
+        Reflect.deleteProperty(globalThis, "window");
+      } else {
+        Object.defineProperty(globalThis, "window", {
+          value: originalWindow,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
+  });
+});

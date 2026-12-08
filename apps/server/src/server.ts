@@ -23,7 +23,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentHttpApi, type RepositoryIdentity } from "@ocean/contracts";
 import * as FeatureFlags from "@ocean/shared/FeatureFlags";
 import * as HostProcess from "@ocean/shared/HostProcess";
-import { resolveWindowsEnvironment } from "@ocean/shared/shell";
+import { appendKnownCliDirsToPath, resolveWindowsEnvironment } from "@ocean/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
@@ -75,6 +75,7 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import * as DelegatedTaskAnalytics from "./telemetry/DelegatedTaskAnalytics.ts";
 import * as ProviderUsageAnalytics from "./telemetry/ProviderUsageAnalytics.ts";
 import * as ModelManifest from "./provider/ModelManifest.ts";
+import * as ProviderAutoScan from "./provider/providerAutoScan.ts";
 import * as ResetCreditCoordinator from "./provider/resetCreditCoordinator.ts";
 import * as EventNdjsonLogger from "./provider/EventNdjsonLogger.ts";
 import * as ProviderLatestVersions from "@ocean/provider-core/server/ProviderLatestVersions";
@@ -1001,8 +1002,9 @@ const layerMakeServer = Layer.unwrap(
     // fixPath rewrites PATH, so pin the launcher the shell chose before it does.
     const invokedAs = (yield* resolveLauncherPath) ?? (yield* HostProcess.InvokedAs);
     if ((yield* HostProcess.Platform) === "win32") {
+      const environment = yield* HostProcess.Environment;
+      appendKnownCliDirsToPath(environment, "win32");
       if (config.shellEnvironmentPrepared !== true) {
-        const environment = yield* HostProcess.Environment;
         yield* ServerActivation.forkParked(
           refreshWindowsPath(resolveWindowsEnvironment(environment)),
         ).pipe(Effect.provideService(ServerActivation.ServerActivation, awaitActivation));
@@ -1431,10 +1433,28 @@ const layerMakeServer = Layer.unwrap(
       withRootRequestSpans,
       Layer.tap(() => Deferred.succeed(routesReady, undefined).pipe(Effect.orDie)),
     );
+    const layerFirstRunProviderAutoScan = Layer.effectDiscard(
+      ServerActivation.forkParked(
+        Effect.gen(function* () {
+          const autoEnabled = yield* ProviderAutoScan.scanAndAutoEnableInstalledProviders({
+            onlyIfUnconfigured: true,
+          });
+          if (autoEnabled.length > 0) {
+            const registry = yield* ProviderRegistry.ProviderRegistry;
+            yield* registry.refresh().pipe(Effect.ignore);
+          }
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("First-run provider auto-scan failed", { cause }),
+          ),
+        ),
+      ),
+    );
     const layerServerApplication = Layer.mergeAll(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerFirstRunProviderAutoScan,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

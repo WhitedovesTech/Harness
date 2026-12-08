@@ -9,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   getOnboardingProviderState,
   resolveOnboardingProviderLoginCommand,
+  resolveProviderCliSetup,
 } from "./providerReadiness.logic";
 
 const readyCodex: ServerProvider = {
@@ -69,6 +70,33 @@ describe("getOnboardingProviderState", () => {
     expect(getOnboardingProviderState({ ...readyCodex, installed: false, status: "error" })).toBe(
       "install",
     );
+  });
+
+  it("offers sign-in for installed in-app-auth providers like Antigravity before authentication completes", () => {
+    const antigravity: ServerProvider = {
+      ...readyCodex,
+      instanceId: ProviderInstanceId.make("antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      installed: true,
+      status: "warning",
+      auth: { status: "unknown" },
+      setup: { canInstall: true, canAuthenticate: true },
+    };
+    expect(getOnboardingProviderState(antigravity)).toBe("signIn");
+    expect(
+      getOnboardingProviderState({
+        ...antigravity,
+        status: "ready",
+        auth: { status: "authenticated" },
+      }),
+    ).toBe("ready");
+    expect(
+      getOnboardingProviderState({
+        ...antigravity,
+        status: "error",
+        auth: { status: "authenticated" },
+      }),
+    ).toBe("attention");
   });
 });
 
@@ -183,5 +211,63 @@ describe("resolveOnboardingProviderLoginCommand", () => {
         "unknown",
       ),
     ).toBe("codex login");
+  });
+
+  it("resolves install hints and sign-in commands for Grok Build, Kiro, DeepSeek, and curated ACP subs", () => {
+    const grok = resolveProviderCliSetup(
+      {
+        instanceId: ProviderInstanceId.make("grok"),
+        driver: ProviderDriverKind.make("grok"),
+      },
+      DEFAULT_SERVER_SETTINGS,
+      "windows",
+    );
+    expect(grok?.installCommand).toBe("npm i -g @xai-official/grok");
+    expect(grok?.loginCommand).toBe("grok login");
+
+    const kiro = resolveProviderCliSetup(
+      {
+        instanceId: ProviderInstanceId.make("kiro"),
+        driver: ProviderDriverKind.make("kiro"),
+      },
+      DEFAULT_SERVER_SETTINGS,
+      "windows",
+    );
+    expect(kiro?.installCommand).toBe("irm https://cli.kiro.dev/install.ps1 | iex");
+    expect(kiro?.loginCommand).toBe("kiro-cli login");
+
+    const deepseek = resolveProviderCliSetup(
+      {
+        instanceId: ProviderInstanceId.make("deepseek"),
+        driver: ProviderDriverKind.make("deepseek"),
+      },
+      DEFAULT_SERVER_SETTINGS,
+      "linux",
+    );
+    expect(deepseek?.installCommand).toBe("npm i -g @deepseek-ai/dsh");
+    expect(deepseek?.loginCommand).toBe("dsh web");
+    expect(deepseek?.signInHint).toContain("DEEPSEEK_API_KEY");
+
+    const devinId = ProviderInstanceId.make("acpRegistry_devin");
+    const devin = resolveProviderCliSetup(
+      {
+        instanceId: devinId,
+        driver: ProviderDriverKind.make("acpRegistry"),
+      },
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: {
+          [devinId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: { agentId: "devin", distribution: "auto" },
+          },
+        },
+      },
+      "windows",
+    );
+    expect(devin?.installCommand).toBe("irm https://cli.devin.ai/install.ps1 | iex");
+    expect(devin?.loginCommand).toBe("devin login");
+    expect(devin?.documentationUrl).toBe("https://docs.devin.ai/cli");
   });
 });

@@ -1234,19 +1234,161 @@ export const isCommandAvailable = Effect.fn("shell.isCommandAvailable")(function
   return (yield* resolveCommandPath(command, options)) !== null;
 });
 
-function resolveKnownWindowsCliDirs(env: NodeJS.ProcessEnv): ReadonlyArray<string> {
-  const appData = env.APPDATA?.trim();
-  const localAppData = env.LOCALAPPDATA?.trim();
-  const userProfile = env.USERPROFILE?.trim();
+export interface ResolveKnownCliDirsOptions {
+  readonly homeDir?: string | undefined;
+  readonly readSubdirs?: (directory: string) => ReadonlyArray<string>;
+}
 
-  return [
-    ...(appData ? [`${appData}\\npm`] : []),
-    ...(localAppData ? [`${localAppData}\\Programs\\nodejs`, `${localAppData}\\Volta\\bin`] : []),
-    ...(localAppData ? [`${localAppData}\\pnpm`] : []),
-    ...(userProfile
-      ? [`${userProfile}\\.local\\bin`, `${userProfile}\\.bun\\bin`, `${userProfile}\\scoop\\shims`]
-      : []),
-  ];
+function readSubdirectoriesSync(directory: string): ReadonlyArray<string> {
+  try {
+    return NodeFS.readdirSync(directory, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+function pushUniqueDir(
+  dirs: string[],
+  seen: Set<string>,
+  candidate: string | undefined,
+  caseInsensitive: boolean,
+): void {
+  const trimmed = candidate?.trim();
+  if (!trimmed) return;
+  const key = caseInsensitive ? trimmed.toLowerCase() : trimmed;
+  if (seen.has(key)) return;
+  seen.add(key);
+  dirs.push(trimmed);
+}
+
+/**
+ * Common CLI install directories beyond default PATH for Windows, macOS, and Linux.
+ * Appended after the user's PATH so explicit PATH entries always win.
+ */
+export function resolveKnownCliDirs(
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+  options?: ResolveKnownCliDirsOptions,
+): ReadonlyArray<string> {
+  const dirs: string[] = [];
+  const seen = new Set<string>();
+  const readSubdirs = options?.readSubdirs ?? readSubdirectoriesSync;
+
+  if (platform === "win32") {
+    const add = (dir: string | undefined) => pushUniqueDir(dirs, seen, dir, true);
+    const appData = trimNonEmpty(env.APPDATA);
+    const localAppData = trimNonEmpty(env.LOCALAPPDATA);
+    const userProfile = trimNonEmpty(options?.homeDir) ?? trimNonEmpty(env.USERPROFILE);
+    const scoop = trimNonEmpty(env.SCOOP);
+    const voltaHome = trimNonEmpty(env.VOLTA_HOME);
+    const nvmSymlink = trimNonEmpty(env.NVM_SYMLINK);
+    const nvmHome = trimNonEmpty(env.NVM_HOME);
+
+    if (appData) add(`${appData}\\npm`);
+    if (localAppData) {
+      const programsDir = `${localAppData}\\Programs`;
+      add(`${programsDir}\\nodejs`);
+      add(programsDir);
+      // Scan bounded subdirectories under %LOCALAPPDATA%\Programs (e.g. Programs\OpenAI\Codex\bin).
+      for (const child of readSubdirs(programsDir)) {
+        const childDir = `${programsDir}\\${child}`;
+        add(childDir);
+        const childSubdirs = readSubdirs(childDir);
+        if (childSubdirs.some((name) => name.toLowerCase() === "bin")) {
+          add(`${childDir}\\bin`);
+        }
+        for (const grandchild of childSubdirs) {
+          if (grandchild.toLowerCase() === "bin") continue;
+          const grandchildDir = `${childDir}\\${grandchild}`;
+          if (readSubdirs(grandchildDir).some((name) => name.toLowerCase() === "bin")) {
+            add(`${grandchildDir}\\bin`);
+          }
+        }
+      }
+      add(`${localAppData}\\Microsoft\\WinGet\\Links`);
+      add(`${localAppData}\\Volta\\bin`);
+      add(`${localAppData}\\pnpm`);
+    }
+    if (voltaHome) add(`${voltaHome}\\bin`);
+    if (scoop) add(`${scoop}\\shims`);
+    if (nvmSymlink) add(nvmSymlink);
+    if (nvmHome) {
+      add(nvmHome);
+      for (const entry of readSubdirs(nvmHome)) {
+        if (/^v\d/i.test(entry)) add(`${nvmHome}\\${entry}`);
+      }
+    }
+    if (appData) {
+      const defaultNvmDir = `${appData}\\nvm`;
+      add(defaultNvmDir);
+      for (const entry of readSubdirs(defaultNvmDir)) {
+        if (/^v\d/i.test(entry)) add(`${defaultNvmDir}\\${entry}`);
+      }
+    }
+    if (userProfile) {
+      add(`${userProfile}\\.local\\bin`);
+      add(`${userProfile}\\.bun\\bin`);
+      add(`${userProfile}\\scoop\\shims`);
+      add(`${userProfile}\\.volta\\bin`);
+      add(`${userProfile}\\.gemini\\bin`);
+      add(`${userProfile}\\.grok\\bin`);
+      add(`${userProfile}\\.cargo\\bin`);
+    }
+    return dirs;
+  }
+
+  const add = (dir: string | undefined) => pushUniqueDir(dirs, seen, dir, false);
+  const home = trimNonEmpty(options?.homeDir) ?? trimNonEmpty(env.HOME);
+  const voltaHome = trimNonEmpty(env.VOLTA_HOME);
+
+  if (platform === "darwin") {
+    add("/opt/homebrew/bin");
+    add("/opt/homebrew/sbin");
+    add("/usr/local/bin");
+  } else if (platform === "linux") {
+    add("/usr/local/bin");
+    add("/home/linuxbrew/.linuxbrew/bin");
+  }
+
+  if (voltaHome && !voltaHome.includes(":")) add(`${voltaHome}/bin`);
+  if (home && home.startsWith("/") && !home.includes(":")) {
+    add(`${home}/.local/bin`);
+    add(`${home}/.npm-global/bin`);
+    add(`${home}/.bun/bin`);
+    add(`${home}/.volta/bin`);
+    add(`${home}/.gemini/bin`);
+    add(`${home}/.grok/bin`);
+    add(`${home}/.cargo/bin`);
+    add(`${home}/.nvm/current/bin`);
+    if (platform === "darwin") {
+      add(`${home}/Library/pnpm`);
+    } else if (platform === "linux") {
+      add(`${home}/.local/share/pnpm`);
+    }
+  }
+  return dirs;
+}
+
+/** Appends known CLI install directories to `env.PATH` without shadowing existing PATH entries. */
+export function appendKnownCliDirsToPath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  options?: ResolveKnownCliDirsOptions,
+): boolean {
+  const knownDirs = resolveKnownCliDirs(platform, env, options);
+  if (knownDirs.length === 0) return false;
+  const delimiter = pathDelimiterForPlatform(platform);
+  const currentPath = platform === "win32" ? readEnvPath(env) : env.PATH;
+  const nextPath = mergePathValues(currentPath, knownDirs.join(delimiter), platform);
+  if (!nextPath || nextPath === currentPath) return false;
+  if (platform === "win32") {
+    setWindowsPath(env, nextPath);
+  } else {
+    env.PATH = nextPath;
+  }
+  return true;
 }
 
 /** Keep one PATH spelling in copied Windows environment records. */
@@ -1283,7 +1425,7 @@ export const resolveWindowsEnvironment = Effect.fn("shell.resolveWindowsEnvironm
   const inheritedPath = readEnvPath(env);
   const shellPath = (yield* readEnvironment(["PATH"], { loadProfile: false })).PATH;
   const mergedPath = mergePathValues(shellPath, inheritedPath, "win32");
-  const knownCliPath = resolveKnownWindowsCliDirs(env).join(WINDOWS_PATH_DELIMITER);
+  const knownCliPath = resolveKnownCliDirs("win32", env).join(WINDOWS_PATH_DELIMITER);
   const baselinePath = mergePathValues(mergedPath, knownCliPath, "win32");
   const baselinePatch: Partial<NodeJS.ProcessEnv> = baselinePath ? { PATH: baselinePath } : {};
   const baselineEnv = mergeWindowsEnv(env, baselinePatch);

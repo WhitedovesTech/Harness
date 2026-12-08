@@ -8,6 +8,7 @@ import {
   snapShotSetupSummary,
   snapShotSetupButtonLabel,
   snapShotSetupComplete,
+  snapShotUnavailableMessage,
 } from "./SnapShotSettings.logic";
 
 it("ignores a stale request after a newer request starts", () => {
@@ -163,4 +164,28 @@ it("hides macOS setup only while permissions and the shortcut are all in place",
       true,
     ),
   ).toBe(true);
+});
+
+it("never reports 'Only available in the desktop app.' inside Tauri", () => {
+  const originalWindow = globalThis.window;
+  try {
+    Object.defineProperty(globalThis, "window", {
+      value: { __OCEAN_TAURI__: true } as unknown as Window,
+      configurable: true,
+      writable: true,
+    });
+    const message = snapShotUnavailableMessage(false);
+    expect(message).toBeDefined();
+    expect(message).not.toContain("Only available in the desktop app.");
+  } finally {
+    if (originalWindow === undefined) {
+      Reflect.deleteProperty(globalThis, "window");
+    } else {
+      Object.defineProperty(globalThis, "window", {
+        value: originalWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
 });

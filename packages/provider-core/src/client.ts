@@ -42,8 +42,10 @@ export interface ProviderClientDefinition {
   readonly environmentFields?: ReadonlyArray<ProviderEnvironmentField>;
   readonly hasDefaultInstance?: boolean;
   readonly badgeLabel?: string;
-  /** `false` lists the provider under Add provider's "Show more" instead of up front. */
+  /** `false` lists the provider under Add provider's "Other AI subs" instead of up front. */
   readonly featured?: boolean;
+  /** `false` hides the provider from Add provider and unconfigured onboarding while keeping configured instances working. */
+  readonly addable?: boolean;
   /** ACP Registry entries for this same agent, left out of Add provider's Registry list. */
   readonly acpRegistryAgentIds?: ReadonlyArray<string>;
 }

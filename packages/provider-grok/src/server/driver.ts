@@ -142,7 +142,7 @@ export type GrokDriverEnv =
 export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv, Path.Path> = {
   driverKind: DRIVER_KIND,
   metadata: {
-    displayName: "Grok",
+    displayName: "Grok Build",
     supportsMultipleInstances: true,
   },
   configSchema: GrokSettings,

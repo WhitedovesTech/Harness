@@ -196,7 +196,9 @@ import * as AcpRegistrySupport from "@ocean/provider-acp-registry/server/AcpRegi
 import * as AcpRegistryRuntimeCoordinator from "@ocean/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
+import * as ProviderAutoScan from "./provider/providerAutoScan.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
+import * as ProviderInstanceRegistryMutator from "./provider/ProviderInstanceRegistryMutator.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as NpmRelease from "./cloud/npmRelease.ts";
 import * as RelayTracing from "./cloud/relayTracing.ts";
@@ -2624,6 +2626,26 @@ export const layerWsRpc = (
             if (input.modelCatalogOnly === true) {
               yield* providerRegistry.refreshModelCatalog;
               return { providers: [] };
+            }
+            if (
+              input.scanInstalled === true &&
+              input.instanceId === undefined &&
+              currentSession.scopes.includes(AuthProvidersManageScope)
+            ) {
+              const autoEnabled = yield* ProviderAutoScan.scanAndAutoEnableInstalledProviders();
+              if (autoEnabled.length > 0) {
+                const mutator = yield* Effect.serviceOption(
+                  ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
+                );
+                if (Option.isSome(mutator)) {
+                  const latestSettings = yield* serverSettings.getSettings.pipe(
+                    Effect.orElseSucceed(() => null),
+                  );
+                  if (latestSettings !== null) {
+                    yield* mutator.value.reconcile(latestSettings.providerInstances);
+                  }
+                }
+              }
             }
             if (input.refreshModels) {
               yield* providerRegistry.invalidateModelCaches({

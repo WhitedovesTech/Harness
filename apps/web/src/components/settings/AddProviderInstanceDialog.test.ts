@@ -1,10 +1,9 @@
+import { providerClients } from "@ocean/client-runtime/provider-clients";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  getProviderIdentityDraft,
-  resolveAcpRegistryWizardNavigation,
+  partitionAddableProviders,
   resolveWizardNavigation,
-  updateProviderIdentityDraft,
 } from "./AddProviderInstanceDialog.logic";
 
 describe("resolveWizardNavigation", () => {
@@ -28,46 +27,52 @@ describe("resolveWizardNavigation", () => {
   });
 });
 
-describe("ACP Registry wizard", () => {
-  it("requires a prepared result or valid manual configuration before Identity", () => {
-    expect(
-      resolveAcpRegistryWizardNavigation(0, 1, {
-        instanceIdError: null,
-        selectionError: "Select an ACP or configure one manually.",
-      }),
-    ).toEqual({
-      kind: "blocked",
-      step: 0,
-      error: "Select an ACP or configure one manually.",
-    });
+describe("partitionAddableProviders", () => {
+  it("lists the 14 curated vendor CLIs under Other AI subs and hides fx, cursor, and the raw ACP Registry", () => {
+    const { featured, otherAiSubs } = partitionAddableProviders(providerClients.definitions);
+    const featuredDrivers = featured.map((definition) => definition.driverKind);
+    const otherIds = otherAiSubs.map((entry) => entry.id);
+    const otherLabels = otherAiSubs.map((entry) => entry.label);
 
-    expect(
-      resolveAcpRegistryWizardNavigation(0, 1, {
-        instanceIdError: null,
-        selectionError: null,
-      }),
-    ).toEqual({ kind: "navigate", step: 1 });
-  });
-
-  it("keeps registry-prefilled identity separate from other drivers", () => {
-    const registryDrafts = updateProviderIdentityDraft({}, "acpRegistry", {
-      label: "Gemini CLI",
-      instanceIdOverride: "acpRegistry_gemini_cli",
-    });
-
-    expect(getProviderIdentityDraft(registryDrafts, "codex")).toEqual({
-      label: "",
-      accentColor: "",
-      instanceIdOverride: null,
-    });
-
-    const drafts = updateProviderIdentityDraft(registryDrafts, "codex", {
-      label: "Work",
-      instanceIdOverride: "codex_work",
-    });
-    expect(getProviderIdentityDraft(drafts, "acpRegistry")).toMatchObject({
-      label: "Gemini CLI",
-      instanceIdOverride: "acpRegistry_gemini_cli",
-    });
+    expect(otherIds).toEqual([
+      "kiro",
+      "deepseek",
+      "devin",
+      "qwen-code",
+      "gemini",
+      "github-copilot-cli",
+      "kimi-code",
+      "mistral-vibe",
+      "junie",
+      "factory-droid",
+      "amp-acp",
+      "cline",
+      "auggie",
+      "minimax-code",
+    ]);
+    expect(otherLabels).toEqual([
+      "Kiro",
+      "DeepSeek",
+      "Devin",
+      "Qwen Code",
+      "Gemini CLI",
+      "GitHub Copilot",
+      "Kimi Code",
+      "Mistral Vibe",
+      "Junie",
+      "Factory Droid",
+      "Amp",
+      "Cline",
+      "Auggie",
+      "MiniMax Code",
+    ]);
+    expect(otherIds).not.toContain("kimi");
+    expect(featuredDrivers).not.toContain("fx");
+    expect(featuredDrivers).not.toContain("cursor");
+    expect(featuredDrivers).not.toContain("acpRegistry");
+    expect(featuredDrivers).toContain("grok");
+    expect(featuredDrivers).toContain("codex");
+    expect(featuredDrivers).toContain("claudeAgent");
+    expect(featuredDrivers).toContain("antigravity");
   });
 });
