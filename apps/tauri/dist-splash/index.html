@@ -269,6 +269,7 @@
       </section>
     </main>
     <script>
+      window.addEventListener("contextmenu", (event) => event.preventDefault());
       const stage = document.getElementById("stage");
       const errorBox = document.getElementById("error-box");
       const errorTitle = document.getElementById("error-title");
@@ -281,6 +282,7 @@
         errorTitle.textContent = message || "Could not start Ocean server";
         errorLogs.textContent = Array.isArray(logs) ? logs.join("\n") : String(logs || "");
         errorBox.classList.add("visible");
+        void window.__TAURI_INTERNALS__?.invoke("show_main_window");
       }
 
       function enterApp(targetUrl) {

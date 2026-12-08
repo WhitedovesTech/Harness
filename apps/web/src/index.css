@@ -2,6 +2,16 @@
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
+@layer base {
+  html[data-tauri] :where(body, button, [role="button"]) {
+    user-select: none;
+  }
+
+  html[data-tauri] :where(input, textarea, [contenteditable], [data-message-id], pre, code) {
+    user-select: text;
+  }
+}
+
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -909,7 +919,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     }
   }
 
-  :is(html[data-theme-id="ocean-default"], html[data-theme-id="ocean"], html[data-theme-id="iris"]) {
+  :is(
+    html[data-theme-id="ocean-default"],
+    html[data-theme-id="ocean"],
+    html[data-theme-id="iris"]
+  ) {
     --stage-night-top: color-mix(in oklch, var(--stage-art-top) 38%, var(--stage-night-base-top));
     --stage-night-mid: color-mix(in oklch, var(--stage-art-mid) 38%, var(--stage-night-base-mid));
     --stage-night-bottom: color-mix(

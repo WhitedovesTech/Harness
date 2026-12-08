@@ -18,6 +18,11 @@
         "minHeight": 600,
         "center": true,
         "backgroundColor": "#09090B",
+        "visible": false,
+        "focus": false,
+        "devtools": false,
+        "zoomHotkeysEnabled": false,
+        "dragDropEnabled": false,
         "create": false
       }
     ],

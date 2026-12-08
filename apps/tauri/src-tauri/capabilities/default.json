@@ -13,10 +13,12 @@
   },
   "permissions": [
     "core:default",
+    "core:webview:deny-internal-toggle-devtools",
     "opener:default",
     "allow-pick-folder",
     "allow-open-external-url",
     "allow-get-startup-state",
+    "allow-show-main-window",
     "allow-retry-start-server",
     "allow-check-for-updates"
   ]
