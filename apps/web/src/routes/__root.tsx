@@ -15,6 +15,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
+import { AccountGate } from "../account/AccountGate";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
@@ -60,6 +61,7 @@ import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useAtomValue } from "@effect/atom-react";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../state/server";
 import { readProject } from "../state/entities";
+import { useEnvironments } from "../state/environments";
 
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
@@ -140,6 +142,11 @@ function RootRouteNotFoundView() {
 }
 
 function RootRouteView() {
+  const { authGateState } = Route.useRouteContext();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const accountRequired =
+    authGateState.status === "authenticated" &&
+    !["/pair", "/connect", "/connect-agent", "/approve-agent"].includes(pathname);
   // Above every branch: app services raise toasts for the whole page, so the surface they write to
   // must not unmount when the root switches branches (for example /welcome to the app shell).
   return (
@@ -148,10 +155,38 @@ function RootRouteView() {
         {/* One tooltip for every trigger in the app: mounting a tooltip per trigger made opening a
             thread, panel or message pay for tooltips nobody hovers. */}
         <SharedTooltipProvider>
-          <RootRouteBranch />
+          {accountRequired ? (
+            <AccountGate>
+              <RootRouteBranch />
+            </AccountGate>
+          ) : authGateState.status === "hosted-static" ? (
+            <HostedAccountBranch pathname={pathname} />
+          ) : (
+            <RootRouteBranch />
+          )}
         </SharedTooltipProvider>
       </AnchoredToastProvider>
     </ToastProvider>
+  );
+}
+
+function HostedAccountBranch({ pathname }: { pathname: string }) {
+  const { environments } = useEnvironments();
+  const routedId = pathname.split("/")[1];
+  const environment =
+    environments.find((candidate) => candidate.environmentId === routedId) ?? environments[0];
+  if (
+    !environment ||
+    ["/settings/connections", "/pair", "/connect", "/connect-agent", "/approve-agent"].includes(
+      pathname,
+    )
+  ) {
+    return <RootRouteBranch />;
+  }
+  return (
+    <AccountGate key={environment.environmentId} environmentId={environment.environmentId}>
+      <RootRouteBranch />
+    </AccountGate>
   );
 }
 

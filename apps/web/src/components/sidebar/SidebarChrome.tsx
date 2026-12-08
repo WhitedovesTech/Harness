@@ -1,3 +1,4 @@
+import { AccountPopover } from "../../account/AccountPopover";
 import { ArrowLeftIcon, ArrowRightIcon, ChartColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -317,6 +318,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
       <SidebarUtilityMenu />
+      <AccountPopover />
     </SidebarFooter>
   );
 });
