@@ -1658,9 +1658,11 @@ function ComposerPromptEditorTiptapInner(
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation
   useEffect(() => {
     if (!editor) return;
-    if (disabled && editor.isEditable) resumeEditingFocusRef.current = editor.view.hasFocus();
+    if (disabled && editor.isEditable && !editor.isDestroyed) {
+      resumeEditingFocusRef.current = editor.view.hasFocus();
+    }
     editor.setEditable(!disabled);
-    if (!resumeEditingFocusRef.current) return;
+    if (!resumeEditingFocusRef.current || editor.isDestroyed) return;
 
     const editorDom = editor.view.dom;
     const ownerDocument = editorDom.ownerDocument;
@@ -1748,7 +1750,8 @@ function ComposerPromptEditorTiptapInner(
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- writes the controlled value and cursor into the Tiptap document before paint
   useLayoutEffect(() => {
     latestValueRef.current = value;
-    if (!editor) return;
+    // A reappearing composer has no view until Tiptap re-creates it; the editor keeps its state.
+    if (!editor || editor.isDestroyed) return;
     // Switching threads swaps the draft in this same editor, which is far cheaper than rebuilding
     // it. A fresh state keeps undo from reaching back into the previous thread's draft.
     const draftChanged = appliedDraftKeyRef.current !== draftKey;
@@ -1867,21 +1870,21 @@ function ComposerPromptEditorTiptapInner(
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- keeps the mounted editor's visible text anchored while its DOM width changes
   useLayoutEffect(() => {
-    // A composer that reappears before Tiptap has mounted its view has no DOM to anchor yet.
-    if (editor?.isInitialized) return preserveReadingPosition(editor.view.dom);
+    // A composer that reappears before Tiptap has re-created its view has no DOM to anchor yet.
+    if (editor && !editor.isDestroyed) return preserveReadingPosition(editor.view.dom);
   }, [editor]);
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- restores ProseMirror focus and caret scroll when the keyed editor remounts, capturing focus on teardown
   useLayoutEffect(() => {
     if (!editor) return;
-    if (restoreFocusRef.current) {
+    if (restoreFocusRef.current && !editor.isDestroyed) {
       restoreFocusRef.current = false;
       editor.view.focus();
       scrollTiptapCaretIntoView(editor);
     }
     return () => {
-      // Capture focus before the keyed editor's DOM is removed.
-      restoreFocusRef.current = editor.view.hasFocus();
+      // Capture focus before the keyed editor's DOM is removed; a view that never mounted has none.
+      restoreFocusRef.current = !editor.isDestroyed && editor.view.hasFocus();
     };
   }, [editor, restoreFocusRef]);
 
