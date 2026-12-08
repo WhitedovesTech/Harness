@@ -353,7 +353,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         unsubscribe?.();
         unsubscribe = undefined;
       } else {
-        unsubscribe ??= listen();
+        if (!unsubscribe) {
+          unsubscribe = listen();
+        }
       }
     };
     syncVisibility();

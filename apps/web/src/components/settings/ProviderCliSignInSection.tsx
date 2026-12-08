@@ -249,11 +249,10 @@ export function ProviderCliSignInSection({
   const refreshStatus = async () => {
     if (refreshing) return;
     setRefreshing(true);
-    try {
-      await refreshProviders({ environmentId, input: { instanceId: provider.instanceId } });
-    } finally {
-      setRefreshing(false);
-    }
+    await refreshProviders({ environmentId, input: { instanceId: provider.instanceId } }).catch(
+      () => undefined,
+    );
+    setRefreshing(false);
   };
 
   return (
