@@ -1,7 +1,9 @@
+import { msg } from "gt-i18n";
 import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
+  DeepSeekSettings,
   isProviderDriverKind,
   ProviderDriverKind,
 } from "@ocean/contracts";
@@ -37,6 +39,16 @@ export const geminiIcon: ProviderIcon = {
   ],
 };
 
+export const deepSeekIcon: ProviderIcon = {
+  viewBox: "0 0 24 24",
+  fill: { light: "#4D6BFE", dark: "#6B8AFF" },
+  paths: [
+    {
+      d: "M21.95 7.82c-.43-.28-.96.08-1.38.47-.48.44-.83.99-1.08 1.54-.21-.59-.61-1.35-1.38-1.89-.65-.45-1.39-.58-1.84-.29-.39.25-.22.84.18 1.24.47.47.82 1.09.94 1.76-.86.44-1.89.58-2.92.34-1.45-.34-2.54-1.46-3.98-1.91-1.91-.59-4.18-.24-5.94 1.07-1.69 1.25-2.76 3.24-2.53 5.29.27 2.41 2.09 4.44 4.71 5.14 2.71.72 5.95.36 8.39-1.09 1.98-1.18 3.31-2.99 4.02-4.96.46-1.28.69-2.62 1.27-3.79.55-1.12 1.44-1.76 1.85-2.16.29-.28.12-.52-.31-.76ZM9.25 15.1a1.05 1.05 0 1 1 0-2.1 1.05 1.05 0 0 1 0 2.1Z",
+    },
+  ],
+};
+
 export const providerClients = makeProviderClientRegistry([
   {
     driverKind: ProviderDriverKind.make("codex"),
@@ -64,6 +76,26 @@ export const providerClients = makeProviderClientRegistry([
     settingsSchema: AntigravitySettings,
   },
   kiroClient,
+  {
+    driverKind: ProviderDriverKind.make("deepseek"),
+    label: "DeepSeek",
+    featured: false,
+    modelFamilies: ["DeepSeek-", "DeepSeek "],
+    acpRegistryAgentIds: ["deepseek", "dsh"],
+    icon: deepSeekIcon,
+    settingsSchema: DeepSeekSettings,
+    environmentFields: [
+      {
+        name: "DEEPSEEK_API_KEY",
+        label: msg("DeepSeek API key"),
+        description: msg(
+          "Optional. Authenticates DeepSeek Harness (dsh) without interactive sign-in.",
+        ),
+        placeholder: "sk-...",
+        sensitive: true,
+      },
+    ],
+  },
   museClient,
   piClient,
   acpRegistryClient,
