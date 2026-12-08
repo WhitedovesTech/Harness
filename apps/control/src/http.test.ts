@@ -1,0 +1,388 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Independent oracle for password derivation and token hashing.
+import * as NodeCrypto from "node:crypto";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Temporary filesystem fixture for the real HTTP server.
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Build paths for the native temporary directory fixture.
+import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
+import { ControlApi, ControlAuthKdf } from "@ocean/contracts/control";
+import * as Schema from "effect/Schema";
+import { expect, test } from "vite-plus/test";
+import { loadConfig } from "./config.ts";
+import { createControlServer } from "./http.ts";
+
+const decodeSession = Schema.decodeUnknownSync(ControlApi.login.output);
+const decodeChallenge = Schema.decodeUnknownSync(ControlApi.signup.output);
+
+const adminEmail = "admin@example.test";
+const adminPassword = "a separate admin password";
+const password = NodeCrypto.randomBytes(32).toString("base64url");
+const origin = "http://127.0.0.1:4100";
+
+async function start() {
+  const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-control-"));
+  try {
+    const config = loadConfig({
+      CONTROL_DATA_DIR: directory,
+      CONTROL_MASTER_KEY: NodeCrypto.randomBytes(32).toString("base64url"),
+      CONTROL_CORS_ORIGINS: "https://ocean.example.test",
+      ADMIN_EMAIL: adminEmail,
+      ADMIN_PASSWORD: adminPassword,
+    });
+    const app = await createControlServer(config);
+    await app.listen(0);
+    const address = app.server.address();
+    if (!address || typeof address === "string") throw new Error("Expected a TCP server.");
+    const request = (path: string, init?: RequestInit) =>
+      // @effect-diagnostics-next-line globalFetch:off -- Exercise the listener with a real HTTP connection.
+      fetch("http://127.0.0.1:" + address.port + path, { ...init, redirect: "manual" });
+    const api = (method: string, path: string, payload?: object, token?: string) =>
+      request("/v1" + path, {
+        method,
+        headers: {
+          ...(payload ? { "content-type": "application/json" } : {}),
+          ...(token ? { authorization: "Bearer " + token } : {}),
+        },
+        ...(payload ? { body: JSON.stringify(payload) } : {}),
+      });
+    const adminLogin = async () => {
+      const response = await request("/admin/login", {
+        method: "POST",
+        headers: { origin },
+        body: new URLSearchParams({ email: adminEmail, password: adminPassword }),
+      });
+      expect(response.status).toBe(303);
+      expect(response.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Strict/);
+      const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const read = (path: string) => request("/admin/" + path, { headers: { cookie } });
+      const page = await read("users");
+      const csrf = (await page.text()).match(/name="csrf" value="([a-f0-9]+)"/)?.[1] ?? "";
+      expect(csrf).toHaveLength(64);
+      const form = (path: string, fields: Record<string, string>, postOrigin = origin) =>
+        request("/admin/" + path, {
+          method: "POST",
+          headers: { origin: postOrigin, cookie },
+          body: new URLSearchParams({ csrf, ...fields }),
+        });
+      return { form, read, csrf, cookie };
+    };
+    return {
+      directory,
+      request,
+      api,
+      adminLogin,
+      async [Symbol.asyncDispose]() {
+        await app.close();
+        await NodeFSP.rm(directory, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    await NodeFSP.rm(directory, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+type Fixture = Awaited<ReturnType<typeof start>>;
+type Admin = Awaited<ReturnType<Fixture["adminLogin"]>>;
+
+async function codeFor(admin: Admin, challengeId: string) {
+  const outbox = await (await admin.read("outbox")).text();
+  const row = outbox.split("</tr>").find((candidate) => candidate.includes(challengeId));
+  const code = row?.match(/<code>(\d{6})<\/code>/)?.[1];
+  if (!code) throw new Error("Challenge code missing from outbox.");
+  return code;
+}
+
+async function signup(app: Fixture, admin: Admin, email: string, authPassword = password) {
+  const response = await app.api("POST", "/auth/signup", { email, password: authPassword });
+  expect(response.status).toBe(202);
+  const { challengeId } = decodeChallenge(await response.json());
+  return { email, challengeId, code: await codeFor(admin, challengeId) };
+}
+
+async function verify(app: Fixture, input: Awaited<ReturnType<typeof signup>>) {
+  const response = await app.api("POST", "/auth/verify", input);
+  expect(response.status).toBe(200);
+  return decodeSession(await response.json());
+}
+
+const bytes = (length: number) => NodeCrypto.randomBytes(length).toString("base64url");
+const wrapping = () => ({
+  wrappedKey: bytes(60),
+  salt: bytes(16),
+  kdf: { algorithm: "scrypt", n: 32_768, r: 8, p: 1 },
+});
+const vault = (version: number) => ({
+  ...wrapping(),
+  version,
+  ciphertext: bytes(56),
+  iv: bytes(12),
+});
+
+test("signup requires verification and issues revocable sessions with device and sign-in visibility", async () => {
+  await using app = await start();
+  expect((await app.request("/healthz")).status).toBe(200);
+  expect((await app.request("/admin/users")).headers.get("location")).toBe("/admin/login");
+  const admin = await app.adminLogin();
+  const email = "ocean.user@example.test";
+  const salt = NodeCrypto.createHash("sha256")
+    .update(ControlAuthKdf.saltPrefix + email)
+    .digest();
+  const authPassword = NodeCrypto.scryptSync(
+    "local integration test passphrase",
+    salt,
+    ControlAuthKdf.length,
+    {
+      N: ControlAuthKdf.n,
+      r: ControlAuthKdf.r,
+      p: ControlAuthKdf.p,
+      maxmem: 96 * 1024 * 1024,
+    },
+  ).toString("base64url");
+  const input = await signup(app, admin, email, authPassword);
+  expect(await (await admin.read("users")).text()).toContain("Pending verification");
+  expect((await app.api("POST", "/auth/login", { email, password: authPassword })).status).toBe(
+    401,
+  );
+  const verified = await verify(app, input);
+  expect((await app.api("POST", "/auth/verify", input)).status).toBe(401);
+  const login = await app.api("POST", "/auth/login", { email, password: authPassword });
+  expect(login.status).toBe(200);
+  const { token } = decodeSession(await login.json());
+  expect(await (await app.api("GET", "/auth/me", undefined, token)).json()).toMatchObject({
+    email,
+  });
+  expect(
+    (
+      await app.api(
+        "POST",
+        "/devices/heartbeat",
+        {
+          deviceId: "workstation",
+          os: "Windows",
+          platform: "desktop",
+          appVersion: "2.0.0",
+        },
+        token,
+      )
+    ).status,
+  ).toBe(204);
+  const users = await (await admin.read("users")).text();
+  expect(users).toContain("workstation");
+  expect(users).toContain("2.0.0");
+  expect(await (await admin.read("sign-ins")).text()).toContain("denied");
+  expect((await app.api("POST", "/auth/logout", undefined, token)).status).toBe(204);
+  expect((await app.api("GET", "/auth/me", undefined, token)).status).toBe(401);
+  expect((await admin.form("users", { id: verified.user.id, action: "disable" })).status).toBe(303);
+  expect((await app.api("GET", "/auth/me", undefined, verified.token)).status).toBe(401);
+  expect((await admin.form("users", { id: verified.user.id, action: "enable" })).status).toBe(303);
+  expect((await app.api("POST", "/auth/login", { email, password: authPassword })).status).toBe(
+    200,
+  );
+  expect((await admin.form("users", { id: verified.user.id, action: "delete" })).status).toBe(303);
+  expect(await (await admin.read("users")).text()).toContain("No user accounts yet.");
+});
+
+test("login failures lock an account, and verification codes have independent attempt limits", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const input = await signup(app, admin, "locked@example.test");
+  for (const _ of Array.from({ length: 5 })) {
+    const wrongCode = input.code === "000000" ? "111111" : "000000";
+    expect((await app.api("POST", "/auth/verify", { ...input, code: wrongCode })).status).toBe(401);
+  }
+  expect((await app.api("POST", "/auth/verify", input)).status).toBe(429);
+  const fresh = await signup(app, admin, input.email);
+  await verify(app, fresh);
+  for (const _ of Array.from({ length: 5 })) {
+    expect(
+      (await app.api("POST", "/auth/login", { email: input.email, password: bytes(32) })).status,
+    ).toBe(401);
+  }
+  const locked = await app.api("POST", "/auth/login", { email: input.email, password });
+  expect(locked.status).toBe(429);
+  expect(locked.headers.get("retry-after")).toBe("900");
+});
+
+test("vault writes are per-user and concurrent writes, rewraps, and resets preserve revisions", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const a = await verify(app, await signup(app, admin, "a@example.test"));
+  const b = await verify(app, await signup(app, admin, "b@example.test"));
+  const original = vault(0);
+  const writes = await Promise.all([
+    app.api("PUT", "/vault", original, a.token),
+    app.api("PUT", "/vault", original, a.token),
+  ]);
+  expect(writes.map((response) => response.status).sort()).toEqual([200, 409]);
+  expect(await (await app.api("GET", "/vault", undefined, b.token)).json()).toEqual({
+    version: 0,
+    record: null,
+  });
+  expect((await app.api("PUT", "/vault", { ...vault(1), userId: a.user.id }, b.token)).status).toBe(
+    400,
+  );
+  expect((await app.api("PUT", "/vault", vault(1), b.token)).status).toBe(409);
+  expect((await app.api("PUT", "/vault", vault(0), b.token)).status).toBe(200);
+  expect(await (await app.api("GET", "/vault", undefined, a.token)).json()).toEqual({
+    version: 1,
+    record: { ...original, version: 1 },
+  });
+  const password2 = bytes(32);
+  const wrap = wrapping();
+  const rewrapped = await app.api(
+    "POST",
+    "/auth/change-password",
+    {
+      currentPassword: password,
+      newPassword: password2,
+      vault: { version: 1, wrap },
+    },
+    a.token,
+  );
+  expect(rewrapped.status).toBe(200);
+  expect(await rewrapped.json()).toEqual({
+    version: 2,
+    record: { ...original, ...wrap, version: 2 },
+  });
+  expect((await app.api("POST", "/auth/login", { email: a.user.email, password })).status).toBe(
+    401,
+  );
+  const login = await app.api("POST", "/auth/login", { email: a.user.email, password: password2 });
+  expect(login.status).toBe(200);
+  const secondSession = decodeSession(await login.json());
+  const reset = await app.api("POST", "/auth/forgot-password", { email: a.user.email });
+  const { challengeId } = decodeChallenge(await reset.json());
+  expect(reset.status).toBe(202);
+  const password3 = bytes(32);
+  expect(
+    (
+      await app.api("POST", "/auth/reset-password", {
+        email: a.user.email,
+        challengeId,
+        code: await codeFor(admin, challengeId),
+        newPassword: password3,
+      })
+    ).status,
+  ).toBe(204);
+  expect((await app.api("GET", "/vault", undefined, a.token)).status).toBe(401);
+  expect((await app.api("GET", "/vault", undefined, secondSession.token)).status).toBe(401);
+  const recovered = decodeSession(
+    await (
+      await app.api("POST", "/auth/login", { email: a.user.email, password: password3 })
+    ).json(),
+  );
+  expect(await (await app.api("GET", "/vault", undefined, recovered.token)).json()).toEqual({
+    version: 3,
+    record: null,
+  });
+  expect((await app.api("PUT", "/vault", vault(2), recovered.token)).status).toBe(409);
+  expect((await app.api("GET", "/vault", undefined, b.token)).status).toBe(200);
+});
+
+test("Gemini key is encrypted at rest, API CORS is explicit, and cookie writes require CSRF", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const user = await verify(app, await signup(app, admin, "config@example.test"));
+  expect((await app.api("GET", "/config")).status).toBe(401);
+  expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
+    geminiLiveKey: null,
+  });
+  const key = "example-gemini-key";
+  expect(
+    (await admin.form("settings", { action: "save", key }, "https://attacker.example.test")).status,
+  ).toBe(403);
+  expect((await admin.form("settings", { action: "save", key, csrf: "invalid" })).status).toBe(403);
+  expect((await admin.form("settings", { action: "save", key })).status).toBe(303);
+  expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
+    geminiLiveKey: key,
+  });
+  using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"), {
+    readOnly: true,
+  });
+  expect(db.prepare("SELECT value FROM settings").get()?.value).not.toContain(key);
+  expect(
+    db.prepare("SELECT token_hash FROM sessions WHERE user_id = ?").get(user.user.id)?.token_hash,
+  ).toBe(NodeCrypto.createHash("sha256").update(user.token).digest("hex"));
+  expect(await (await admin.read("settings")).text()).not.toContain(key);
+  expect((await admin.form("settings", { action: "clear" })).status).toBe(303);
+  expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
+    geminiLiveKey: null,
+  });
+  const preflight = (site: string) =>
+    app.request("/v1/config", {
+      method: "OPTIONS",
+      headers: {
+        origin: site,
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "Authorization",
+      },
+    });
+  expect((await preflight("https://attacker.example.test")).status).toBe(403);
+  const allowed = await preflight("https://ocean.example.test");
+  expect(allowed.status).toBe(204);
+  expect(allowed.headers.get("access-control-allow-origin")).toBe("https://ocean.example.test");
+  expect(allowed.headers.get("access-control-allow-credentials")).toBeNull();
+});
+
+test("Tauri manifests and installer downloads require a user session and a published target", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const { token } = await verify(app, await signup(app, admin, "update@example.test"));
+  const check = "/updates/windows-x86_64/";
+  expect((await app.api("GET", check + "1.0.0")).status).toBe(401);
+  expect(
+    (await app.request("/v1" + check + "1.0.0", { headers: { cookie: admin.cookie } })).status,
+  ).toBe(401);
+  expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
+  const signature = NodeCrypto.randomBytes(72).toString("base64");
+  const binary = "signed installer test bytes";
+  const upload = () =>
+    app.request("/admin/releases/upload", {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: admin.cookie,
+        "content-type": "application/octet-stream",
+        "x-control-csrf": admin.csrf,
+        "x-control-release": Buffer.from(
+          JSON.stringify({
+            target: "windows-x86_64",
+            version: "1.2.3",
+            notes: "Release notes",
+            filename: "ocean.exe",
+            signature,
+          }),
+        ).toString("base64"),
+      },
+      body: binary,
+    });
+  expect((await upload()).status).toBe(201);
+  expect((await upload()).status).toBe(409);
+  const page = await (await admin.read("releases")).text();
+  const id = page.match(/name="id" value="([a-f0-9-]+)"/)?.[1] ?? NodeCrypto.randomUUID();
+  expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
+  expect((await admin.form("releases/publish", { id })).status).toBe(303);
+  expect((await app.api("GET", check + "1.2.3%2Bbuild.2", undefined, token)).status).toBe(204);
+  expect((await app.api("GET", "/updates/darwin-aarch64/1.0.0", undefined, token)).status).toBe(
+    204,
+  );
+  const update = await app.api("GET", check + "1.2.3-rc.1", undefined, token);
+  expect(update.status).toBe(200);
+  const manifest = await update.json();
+  expect(manifest).toEqual({
+    version: "1.2.3",
+    notes: "Release notes",
+    signature,
+    pub_date: expect.stringMatching(/T.*Z$/),
+    url: origin + "/v1/downloads/" + id,
+  });
+  expect((await app.api("GET", "/downloads/" + id)).status).toBe(401);
+  const file = await app.api("GET", "/downloads/" + id, undefined, token);
+  expect(file.headers.get("content-type")).toBe("application/octet-stream");
+  expect(await file.text()).toBe(binary);
+  expect((await admin.form("releases/withdraw", { id })).status).toBe(303);
+  expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
+  expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
+});

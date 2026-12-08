@@ -1,0 +1,17 @@
+**
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!.pnpmfile.cjs
+!patches
+!patches/**
+!packages/contracts/package.json
+!packages/contracts/src/control.ts
+!packages/shared/package.json
+!packages/shared/src/semver.ts
+!apps/control/package.json
+!apps/control/src
+!apps/control/src/**
+apps/control/src/*.test.ts
+!apps/control/public
+!apps/control/public/**

@@ -1,0 +1,23 @@
+{
+  "name": "@ocean/control",
+  "private": true,
+  "type": "module",
+  "main": "./src/main.ts",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@ocean/contracts": "workspace:*",
+    "@ocean/shared": "workspace:*",
+    "effect": "catalog:",
+    "nodemailer": "10.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/nodemailer": "8.0.2",
+    "vite-plus": "catalog:"
+  }
+}
