@@ -1,9 +1,8 @@
 import type { DesktopDiscoveredSshHost } from "@ocean/contracts";
 
-import * as Config from "effect/Config";
+import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 
@@ -365,16 +364,10 @@ const readKnownHosts = Effect.fnUntraced(function* (filePath: string) {
 export const discoverSshHosts = Effect.fnUntraced(
   function* (input: { readonly homeDir?: string }) {
     const path = yield* Path.Path;
-    const env = yield* Config.all({
-      home: Config.String("HOME").pipe(Config.option),
-      userProfile: Config.String("USERPROFILE").pipe(Config.option),
-    });
-    const homeDir =
-      input?.homeDir ??
-      Option.getOrUndefined(env.home) ??
-      Option.getOrUndefined(env.userProfile) ??
-      "";
-    if (homeDir.trim().length === 0) {
+    // OpenSSH reads ~/.ssh from the OS account's home. The HOME and USERPROFILE
+    // variables can disagree there (Git Bash sets HOME to a POSIX path on Windows).
+    const homeDir = (input?.homeDir ?? (yield* HostProcess.HomeDirectory)).trim();
+    if (homeDir.length === 0) {
       return [];
     }
 

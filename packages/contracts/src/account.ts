@@ -5,6 +5,17 @@ import { VaultDeleteInput, VaultEntry, VaultSetInput } from "./vault.ts";
 
 export const ACCOUNT_PATH = "/api/account";
 export const DESKTOP_UPDATE_ACCESS_PATH = "/api/desktop/update-access";
+/**
+ * Ungated, like the descriptor: a paired device needs this to tell a signed-out
+ * host from an unreachable one when the host refuses its socket.
+ */
+export const ACCOUNT_SIGN_IN_PATH = "/.well-known/t3/account-sign-in";
+
+export const AccountSignInState = Schema.Struct({
+  required: Schema.Boolean,
+});
+export type AccountSignInState = typeof AccountSignInState.Type;
+
 const credentials = { email: ControlEmail, password: ControlPassword };
 
 export const AccountAction = Schema.Union([

@@ -6,7 +6,11 @@ import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { ACCOUNT_PATH, DESKTOP_UPDATE_ACCESS_PATH } from "@ocean/contracts/account";
+import {
+  ACCOUNT_PATH,
+  ACCOUNT_SIGN_IN_PATH,
+  DESKTOP_UPDATE_ACCESS_PATH,
+} from "@ocean/contracts/account";
 import type { ControlVaultRecord } from "@ocean/contracts/control";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
@@ -242,6 +246,7 @@ it.live(
           }),
         ),
         AccountHttp.layerDesktopUpdates,
+        AccountHttp.layerSignInState,
         HttpRouter.add("GET", "/api/auth/session", HttpServerResponse.jsonUnsafe({ ok: true })),
         HttpRouter.add("GET", "/api/projects", HttpServerResponse.jsonUnsafe({ projects: [] })),
         HttpRouter.add("GET", "/ws", HttpServerResponse.text("ws-ok")),
@@ -287,6 +292,9 @@ it.live(
       yield* Effect.promise(async () => {
         // Before sign-in: bootstrap routes pass, all workspace/RPC/WS/MCP routes are refused with 403.
         expect((await fetchLocal("/api/auth/session")).status).toBe(200);
+        const requiredBefore = await fetchLocal(ACCOUNT_SIGN_IN_PATH);
+        expect(requiredBefore.status).toBe(200);
+        expect(await requiredBefore.json()).toEqual({ required: true });
         for (const [method, path] of [
           ["GET", "/api/projects"],
           ["GET", "/ws"],
@@ -341,6 +349,7 @@ it.live(
         expect((await fetchLocal("/ws")).status).toBe(200);
         expect((await fetchLocal("/ws/voice")).status).toBe(200);
         expect((await fetchLocal("/mcp", { method: "POST" })).status).toBe(200);
+        expect(await (await fetchLocal(ACCOUNT_SIGN_IN_PATH)).json()).toEqual({ required: false });
 
         const updateAccessRes = await fetchLocal(DESKTOP_UPDATE_ACCESS_PATH, {
           method: "POST",
@@ -396,6 +405,7 @@ it.live(
 
         // Gate refuses again after logout; wrong password cannot unlock; new password unlocks Vault.
         expect((await fetchLocal("/api/projects")).status).toBe(403);
+        expect(await (await fetchLocal(ACCOUNT_SIGN_IN_PATH)).json()).toEqual({ required: true });
         expect(
           await callAccount({
             _tag: "login",

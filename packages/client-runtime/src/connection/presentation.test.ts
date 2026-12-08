@@ -9,6 +9,7 @@ import {
 } from "./catalog.ts";
 import {
   BearerConnectionTarget,
+  ConnectionBlockedError,
   ConnectionTransientError,
   RelayConnectionTarget,
   type SupervisorConnectionState,
@@ -183,6 +184,24 @@ describe("connection presentation", () => {
       "Approve this device on Mac mini. It shows code K7QM-2XFD.",
     );
     expect(connectionStatusTitle(awaitingApproval)).toBe("Waiting for approval");
+  });
+
+  it("marks a host that is signed out so the client can offer its sign-in screen", () => {
+    const state = presentConnectionState(
+      supervisorState({
+        phase: "blocked",
+        lastFailure: new ConnectionBlockedError({
+          reason: "permission",
+          hop: "server",
+          failureCause: "account_required",
+          detail: "Ocean on Remote environment is signed out.",
+        }),
+      }),
+    );
+    expect(state).toMatchObject({ phase: "error", accountRequired: true });
+    expect(presentConnectionState(supervisorState({ phase: "blocked" })).accountRequired).toBe(
+      undefined,
+    );
   });
 
   it("preserves an explicitly available environment while offline", () => {

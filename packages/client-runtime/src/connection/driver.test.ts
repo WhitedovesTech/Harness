@@ -7,6 +7,7 @@ import * as Ref from "effect/Ref";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
+import * as RpcHttp from "../rpc/http.ts";
 import * as RpcSession from "../rpc/session.ts";
 import type { ConnectionCatalogEntry } from "./catalog.ts";
 import * as ConnectionDriver from "./driver.ts";
@@ -74,6 +75,60 @@ describe("ConnectionDriver", () => {
         "preparing",
         "opening",
       ]);
+    }),
+  );
+
+  it.effect("asks the host's sign-in state before blaming the network for a closed socket", () =>
+    Effect.gen(function* () {
+      const requested: Array<string> = [];
+      const fetchFn = ((input: RequestInfo | URL) => {
+        requested.push(String(input));
+        return Promise.resolve(Response.json({ required: true }));
+      }) satisfies typeof globalThis.fetch;
+      const entry: ConnectionCatalogEntry = {
+        target: sshTarget("ssh-only"),
+        profile: Option.none(),
+        enabled: true,
+        alternateRoutes: [],
+      };
+      const driver = yield* ConnectionDriver.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(ConnectionResolver.ConnectionResolver)({
+              prepare: (route) =>
+                Effect.succeed({
+                  environmentId: route.target.environmentId,
+                  label: route.target.label,
+                  httpBaseUrl: "http://127.0.0.1:1",
+                  socketUrl: "ws://127.0.0.1:1/ws",
+                  httpAuthorization: null,
+                  target: route.target,
+                } satisfies PreparedConnection),
+            }),
+            Layer.mock(RpcSession.RpcSessionFactory)({
+              // The probe ends the attempt before any other session field is read.
+              connect: () =>
+                Effect.succeed({
+                  ready: Effect.fail(
+                    new ConnectionTransientError({ reason: "transport", detail: "Socket closed." }),
+                  ),
+                } as unknown as RpcSession.RpcSession),
+            }),
+            Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization)({}),
+            RpcHttp.layerRemoteHttpClient(fetchFn),
+          ),
+        ),
+      );
+
+      const error = yield* driver
+        .connect(entry, () => Effect.void)
+        .pipe(Effect.scoped, Effect.flip);
+
+      expect(requested).toEqual(["http://127.0.0.1:1/.well-known/t3/account-sign-in"]);
+      expect(error).toMatchObject({
+        _tag: "ConnectionBlockedError",
+        failureCause: "account_required",
+      });
     }),
   );
 

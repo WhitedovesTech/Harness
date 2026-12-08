@@ -5,6 +5,7 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -291,6 +292,40 @@ describe("ssh command", () => {
       assert.equal(failure.stdout, 'PROGRESS: extracting\n{"credential":"[redacted]"}\n');
       assert.equal(failure.stderr, "REMOTE: waiting for archive extraction\n");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, layerSpawner)));
+  });
+
+  it.effect.each([
+    { platform: "linux" as const, expected: "Install OpenSSH" },
+    { platform: "win32" as const, expected: "OpenSSH Client optional feature" },
+  ])("explains a missing ssh client on $platform", ({ platform, expected }) => {
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.fail(
+        PlatformError.systemError({
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+          description: "spawn ssh ENOENT",
+        }),
+      ),
+    );
+    return runSshCommand({ alias: "devbox", hostname: "devbox", username: null, port: null }).pipe(
+      Effect.flip,
+      Effect.map((error) => {
+        assert.isTrue(isSshCommandError(error));
+        if (isSshCommandError(error)) {
+          assert.include(error.message, expected);
+          assert.notInclude(error.message, "ENOENT");
+        }
+      }),
+      Effect.provideService(HostProcess.Platform, platform),
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        ),
+      ),
+    );
   });
 
   const changedKeyStderr =

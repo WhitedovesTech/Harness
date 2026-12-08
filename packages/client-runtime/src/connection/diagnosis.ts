@@ -110,6 +110,8 @@ function headline(
       return resolve(msg("This device is still loading its Ocean Connect sign-in"));
     case "approval_pending":
       return resolve(msg("{host} is waiting for someone to approve this device", { host }));
+    case "account_required":
+      return resolve(msg("{host} is signed out of Ocean", { host }));
     case "outdated":
       return resolve(msg("{host} runs an older Ocean", { host }));
     case "clock_skew":
@@ -206,6 +208,15 @@ function steps(
     }
     case "outdated":
       return [resolve(msg("Update Ocean on {host}.", { host }))];
+    case "account_required":
+      return [
+        resolve(
+          msg(
+            "Sign in to Ocean on {host}, or ask its administrator to. This device reconnects on its own.",
+            { host },
+          ),
+        ),
+      ];
     case "clock_skew":
       return [
         resolve(
@@ -315,6 +326,7 @@ function helpSection(
       return "the-clock-is-off";
     case "session_pending":
     case "approval_pending":
+    case "account_required":
     case "not_linked":
     case "tunnel_not_enabled":
       return "sign-in-account-or-link-problems";

@@ -5,7 +5,11 @@ import {
   EnvironmentAuthenticatedPrincipal,
   EnvironmentHttpApi,
 } from "@ocean/contracts";
-import { ACCOUNT_PATH, DESKTOP_UPDATE_ACCESS_PATH } from "@ocean/contracts/account";
+import {
+  ACCOUNT_PATH,
+  ACCOUNT_SIGN_IN_PATH,
+  DESKTOP_UPDATE_ACCESS_PATH,
+} from "@ocean/contracts/account";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -67,6 +71,20 @@ export const layerGate = Layer.unwrap(
       { global: true },
     );
   }),
+);
+
+// A paired device reads this before it gives up on a refused socket, so it can tell a
+// signed-out host from an unreachable one. It stays outside the gate for that reason.
+export const layerSignInState = HttpRouter.add(
+  "GET",
+  ACCOUNT_SIGN_IN_PATH,
+  Effect.gen(function* () {
+    const account = yield* Account;
+    return HttpServerResponse.jsonUnsafe(
+      { required: !(yield* account.signedIn) },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }).pipe(Effect.withTracerEnabled(false)),
 );
 
 // The shell receives this independent launch secret on both sides of its private loopback channel.

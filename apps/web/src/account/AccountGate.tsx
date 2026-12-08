@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { type AccountAction, AccountError } from "@ocean/contracts/account";
 import * as Schema from "effect/Schema";
@@ -7,8 +7,11 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { APP_DISPLAY_NAME } from "../branding";
 import { canCheckForTauriUpdates, checkForTauriUpdates } from "../localApi";
+import { useAtomCommand } from "../state/use-atom-command";
+import { environmentCatalog } from "../connection/catalog";
 import {
   accountAction,
+  getAccountHost,
   refreshAccount,
   selectAccountHost,
   useAccountStatusFor,
@@ -48,15 +51,18 @@ export function AccountGate({
   environmentId,
 }: {
   children: ReactNode;
-  environmentId?: EnvironmentId;
+  environmentId?: EnvironmentId | undefined;
 }) {
   const status = useAccountStatusFor(environmentId);
+  const retryEnvironment = useAtomCommand(environmentCatalog.retryNow, { reportFailure: false });
   const [failed, setFailed] = useState(false);
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- observes the host account, including changes from another paired client
+  const wasSignedOut = useRef(false);
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- points the host-less account screens at this host, and observes it from another paired client
   useEffect(() => {
+    const previous = getAccountHost();
     selectAccountHost(environmentId);
     const refresh = () =>
-      void refreshAccount().then(
+      void refreshAccount(environmentId).then(
         () => setFailed(false),
         () => setFailed(true),
       );
@@ -66,9 +72,23 @@ export function AccountGate({
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      selectAccountHost(previous);
     };
   }, [environmentId]);
   const signedIn = Boolean(status?.profile);
+  // A remote host signs in from its own screen (or another device), so reconcile the
+  // connection once its status flips instead of waiting for a transport retry.
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- reacts to account status read from the host
+  useEffect(() => {
+    if (status === null) return;
+    if (!status.profile) {
+      wasSignedOut.current = true;
+      return;
+    }
+    if (!wasSignedOut.current || environmentId === undefined) return;
+    wasSignedOut.current = false;
+    void retryEnvironment(environmentId);
+  }, [status, environmentId, retryEnvironment]);
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- the updater can reach Control once the host account is signed in
   useEffect(() => {
     if (signedIn && canCheckForTauriUpdates()) void checkForTauriUpdates(false);
@@ -94,7 +114,7 @@ export function AccountGate({
         ) : status.canManage ? (
           <>
             <AccountPersistenceNotice available={status.sessionPersistenceAvailable} />
-            <SignInForm address={status.address} />
+            <SignInForm address={status.address} environmentId={environmentId} />
           </>
         ) : (
           <p>
@@ -116,7 +136,13 @@ export function AccountPersistenceNotice({ available }: { available: boolean | u
   ) : null;
 }
 
-function SignInForm({ address }: { address: string }) {
+function SignInForm({
+  address,
+  environmentId,
+}: {
+  address: string;
+  environmentId?: EnvironmentId | undefined;
+}) {
   const gt = useGT();
   const describeError = useAccountError();
   const [mode, setMode] = useState<Mode>("login");
@@ -177,7 +203,7 @@ function SignInForm({ address }: { address: string }) {
     setBusy(true);
     setError(undefined);
     try {
-      const result = await accountAction(action);
+      const result = await accountAction(action, environmentId);
       if (result._tag === "challenge") {
         setChallenge({ id: result.challengeId, email, ...(mode === "signup" ? { password } : {}) });
         setMode(mode === "signup" ? "verify" : "resetPassword");
@@ -186,7 +212,7 @@ function SignInForm({ address }: { address: string }) {
         setNotice(gt("Password reset. Sign in with your new password."));
       } else {
         setChallenge(undefined);
-        await refreshAccount();
+        await refreshAccount(environmentId);
       }
     } catch (cause) {
       setError(describeError(cause));
@@ -281,7 +307,7 @@ function SignInForm({ address }: { address: string }) {
           </Button>
         )}
       </div>
-      <ControlAddress address={address} />
+      <ControlAddress address={address} environmentId={environmentId} />
     </div>
   );
 }
@@ -289,9 +315,11 @@ function SignInForm({ address }: { address: string }) {
 export function ControlAddress({
   address,
   signedIn = false,
+  environmentId,
 }: {
   address: string;
   signedIn?: boolean;
+  environmentId?: EnvironmentId | undefined;
 }) {
   const describeError = useAccountError();
   const [error, setError] = useState<string>();
@@ -306,8 +334,8 @@ export function ControlAddress({
           event.preventDefault();
           const value = String(new FormData(event.currentTarget).get("address") ?? "");
           setError(undefined);
-          void accountAction({ _tag: "setAddress", address: value })
-            .then(refreshAccount)
+          void accountAction({ _tag: "setAddress", address: value }, environmentId)
+            .then(() => refreshAccount(environmentId))
             .catch((cause) => setError(describeError(cause)));
         }}
       >
