@@ -157,9 +157,7 @@ it("lists Account first and opens it", async () => {
   const account = page.getByRole("button", { name: "Account" });
   await expect.element(account).toBeVisible();
   await userEvent.click(account);
-  await vi.waitFor(() =>
-    expect(screen.router?.state.location.pathname).toBe("/settings/account"),
-  );
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/settings/account"));
 });
 
 it("has no privacy policy or license entries", async () => {

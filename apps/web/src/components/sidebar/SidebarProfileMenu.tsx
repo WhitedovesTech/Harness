@@ -20,14 +20,7 @@ export function SidebarProfileMenu() {
 
   return (
     <Menu>
-      <MenuTrigger
-        render={
-          <SidebarMenuButton
-            aria-label={gt("Account menu")}
-            className="h-9 gap-2 data-popup-open:bg-sidebar-row-hover"
-          />
-        }
-      >
+      <MenuTrigger render={<SidebarMenuButton aria-label={gt("Account menu")} size="lg" />}>
         <span
           aria-hidden
           className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sidebar-row-selected text-xs font-semibold text-sidebar-foreground"

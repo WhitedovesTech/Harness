@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
@@ -261,11 +261,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         <SidebarProfileMenu />
       </SidebarMenuItem>
       {isOnUtilityPage ? (
-        <SidebarUtilityItem
-          icon={<ArrowLeftIcon />}
-          label={gt("Back")}
-          onClick={handleBackClick}
-        />
+        <SidebarUtilityItem icon={<ArrowLeftIcon />} label={gt("Back")} onClick={handleBackClick} />
       ) : (
         <>
           {pullRequestsSupported ? (

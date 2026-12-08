@@ -70,11 +70,10 @@ async function prepareStreamScripts() {
   }
 }
 
-module.exports = prepareStreamScripts().then(
-  () =>
-    withUniwindConfig(config, {
-      cssEntryFile: "./global.css",
-      extraThemes,
-      polyfills: { rem: 14 },
-    }),
+module.exports = prepareStreamScripts().then(() =>
+  withUniwindConfig(config, {
+    cssEntryFile: "./global.css",
+    extraThemes,
+    polyfills: { rem: 14 },
+  }),
 );

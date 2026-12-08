@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Reads the bundled skill files from disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
@@ -14,7 +15,10 @@ describe("bundled skills", () => {
     expect(skills).toContain("plan");
     expect(skills).toContain("goal");
 
-    const body = await NodeFSP.readFile(NodePath.join(bundledSkillsDir, "plan", "SKILL.md"), "utf8");
+    const body = await NodeFSP.readFile(
+      NodePath.join(bundledSkillsDir, "plan", "SKILL.md"),
+      "utf8",
+    );
     expect(body).toMatch(/^---\nname: plan\n/);
     expect(body).toMatch(/\ndescription: >\n/);
     for (const section of PLAN_SECTIONS) expect(body).toContain(`**${section}**`);

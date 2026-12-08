@@ -6,6 +6,7 @@ export interface AccountProfile {
   readonly displayName: string | null;
 }
 
+// oxlint-disable-next-line ocean/no-hookless-use-function -- stub until the auth worker reads the real session
 export function useAccountProfile(): AccountProfile | null {
   return null;
 }

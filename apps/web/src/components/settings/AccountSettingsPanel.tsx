@@ -19,7 +19,9 @@ export function AccountSettingsPanel() {
               <SettingsRow
                 {...setting("account-profile")}
                 title={gt("Name")}
-                control={<span className="text-sm text-muted-foreground">{profile.displayName}</span>}
+                control={
+                  <span className="text-sm text-muted-foreground">{profile.displayName}</span>
+                }
               />
             )}
             <SettingsRow
