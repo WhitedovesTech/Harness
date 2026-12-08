@@ -7,7 +7,11 @@ import {
   type AgentTreeNode,
   type AgentTreeStatus,
 } from "@ocean/client-runtime/state/thread-agent-tree";
-import type { ScopedThreadRef, ServerProvider } from "@ocean/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ScopedThreadRef,
+  type ServerProvider,
+} from "@ocean/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
@@ -20,6 +24,7 @@ import { useEnvironmentProviders } from "../../state/environments";
 import { useAgentTree, useQuietThreadProjection, useThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { readEnvironmentScope, useEnvironmentScope } from "./agentMapPermissions";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
@@ -110,6 +115,10 @@ function AgentMap(props: {
   const projection = useQuietThreadProjection(props.threadRef)?.projection;
   const shell = useThreadShell(props.threadRef)?.source;
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
+  const canOperate = useEnvironmentScope(
+    props.threadRef.environmentId,
+    AuthOrchestrationOperateScope,
+  );
   const gt = useGT();
   const [stopping, setStopping] = useState(false);
   const requestedAgent = projection?.subagents.find((entry) => entry.id === selectedKey);
@@ -117,6 +126,14 @@ function AgentMap(props: {
     (node) =>
       node.key === selectedKey ||
       (requestedAgent?.childThreadId != null && node.threadId === requestedAgent.childThreadId),
+  );
+  const remoteOpener = useLinkedThreadOpener(
+    props.threadRef,
+    selected?.remote ?? undefined,
+    selected?.title ?? null,
+  );
+  const selectedTask = shell?.pendingBackgroundTasks?.find(
+    (task) => selectedKey === `bg:${task.taskId}` && task.kind !== "subagent",
   );
   const agent = projection?.subagents.find(
     (entry) =>
@@ -133,6 +150,7 @@ function AgentMap(props: {
       ({ item }) => item.type === "command_execution" || item.type === "dynamic_tool",
     ) ?? [];
   const canStop =
+    canOperate &&
     agent &&
     agent.startedAt &&
     ["pending", "running", "waiting"].includes(agent.status) &&
@@ -154,9 +172,19 @@ function AgentMap(props: {
       >
         <T>Expand map</T>
       </Button>
-      <DialogPopup className={selected ? "w-full max-w-[520px]" : "w-full max-w-[1200px]"}>
+      <DialogPopup
+        className={selected || selectedTask ? "w-full max-w-[520px]" : "w-full max-w-[1200px]"}
+      >
         <DialogHeader>
-          <DialogTitle>{selected ? selected.title : <T>Agent map</T>}</DialogTitle>
+          <DialogTitle>
+            {selected ? (
+              selected.title
+            ) : selectedTask ? (
+              (selectedTask.description ?? selectedTask.command ?? selectedTask.taskId)
+            ) : (
+              <T>Agent map</T>
+            )}
+          </DialogTitle>
         </DialogHeader>
         {selected ? (
           <div className="max-h-[75vh] space-y-4 overflow-auto p-6 pt-1">
@@ -189,7 +217,9 @@ function AgentMap(props: {
             {tools.length > 0 ? (
               <details>
                 <summary className="cursor-pointer text-sm font-medium">
-                  <T>Tool calls</T>
+                  <T>
+                    Tool calls (<Var>{tools.length}</Var>)
+                  </T>
                 </summary>
                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                   {tools.map(({ item }) => (
@@ -204,32 +234,86 @@ function AgentMap(props: {
                 </ul>
               </details>
             ) : null}
-            {selected.threadId !== null && !selected.remote ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  props.openThread(selected, "primary");
-                  setOpen(false);
-                }}
-              >
-                <T>Open thread</T>
-              </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {(selected.remote ? remoteOpener !== null : selected.threadId !== null) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (selected.remote) remoteOpener?.open("primary");
+                    else props.openThread(selected, "primary");
+                    setOpen(false);
+                  }}
+                >
+                  <T>Open thread</T>
+                </Button>
+              ) : null}
+              {canStop ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={stopping}
+                  onClick={async () => {
+                    if (
+                      !readEnvironmentScope(
+                        props.threadRef.environmentId,
+                        AuthOrchestrationOperateScope,
+                      )
+                    )
+                      return;
+                    setStopping(true);
+                    const result = await interrupt({
+                      environmentId: props.threadRef.environmentId,
+                      input: { threadId: agent.threadId, subagentId: agent.id },
+                    });
+                    setStopping(false);
+                    if (result._tag === "Failure")
+                      toastManager.add({ type: "error", title: gt("Could not stop subagent") });
+                  }}
+                >
+                  <T>Stop</T>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : selectedTask ? (
+          <div className="max-h-[75vh] space-y-4 overflow-auto p-6 pt-1">
+            <Button variant="ghost" size="sm" onClick={() => setSelectedKey(null)}>
+              <T>Back to map</T>
+            </Button>
+            <p className="text-sm">{selectedTask.description}</p>
+            {selectedTask.command ? (
+              <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-xs">
+                {selectedTask.command}
+              </pre>
             ) : null}
-            {canStop ? (
+            <p className="text-xs text-muted-foreground">
+              {selectedTask.kind} · {selectedTask.taskId}
+            </p>
+            {canOperate ? (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={stopping}
                 onClick={async () => {
+                  if (
+                    !readEnvironmentScope(
+                      props.threadRef.environmentId,
+                      AuthOrchestrationOperateScope,
+                    )
+                  )
+                    return;
                   setStopping(true);
                   const result = await interrupt({
                     environmentId: props.threadRef.environmentId,
-                    input: { threadId: agent.threadId, subagentId: agent.id },
+                    input: { threadId: props.threadRef.threadId },
                   });
                   setStopping(false);
                   if (result._tag === "Failure")
-                    toastManager.add({ type: "error", title: gt("Could not stop subagent") });
+                    toastManager.add({
+                      type: "error",
+                      title: gt("Could not stop background work"),
+                    });
                 }}
               >
                 <T>Stop</T>
@@ -242,7 +326,7 @@ function AgentMap(props: {
               <button
                 type="button"
                 onClick={() => setSelectedKey(props.tree.root.key)}
-                className="sticky start-0 z-10 flex w-[320px] shrink-0 items-center gap-2 rounded-lg border border-border bg-card p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                className="sticky start-0 z-10 flex w-[320px] max-sm:static shrink-0 items-center gap-2 rounded-lg border border-border bg-card p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <AgentRowBody
                   node={props.tree.root}
@@ -251,12 +335,14 @@ function AgentMap(props: {
                   orchestrator
                 />
               </button>
-              <MapBranches
-                branches={branches}
-                onSelect={(node) => setSelectedKey(node.key)}
-                providers={props.providers}
-                providerEntries={props.providerEntries}
-              />
+              {branches.length > 0 ? (
+                <MapBranches
+                  branches={branches}
+                  onSelect={(node) => setSelectedKey(node.key)}
+                  providers={props.providers}
+                  providerEntries={props.providerEntries}
+                />
+              ) : null}
             </div>
             {shell?.pendingBackgroundTasks?.filter((task) => task.kind !== "subagent").length ? (
               <section className="mt-4 space-y-2">
@@ -266,9 +352,14 @@ function AgentMap(props: {
                 {shell.pendingBackgroundTasks
                   .filter((task) => task.kind !== "subagent")
                   .map((task) => (
-                    <div key={task.taskId} className="rounded-lg border border-border p-2 text-xs">
+                    <button
+                      type="button"
+                      key={task.taskId}
+                      onClick={() => setSelectedKey(`bg:${task.taskId}`)}
+                      className="block w-[300px] max-w-full rounded-lg border border-border p-2 text-start text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                    >
                       {task.description ?? task.command ?? task.taskId}
-                    </div>
+                    </button>
                   ))}
               </section>
             ) : null}

@@ -547,9 +547,9 @@ function SubagentTimelineLink(props: {
     </>
   );
   const className =
-    "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
+    "group/subagent flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
   return (
-    <div className="flex items-center">
+    <div className="flex min-w-0 items-center gap-1">
       <Tooltip>
         <TooltipTrigger
           delay={200}
@@ -595,7 +595,9 @@ function SubagentTimelineLink(props: {
       </Tooltip>
       <Button
         variant="ghost"
-        size="sm"
+        size="xs"
+        className="shrink-0"
+        aria-label={gt("Inspect {title} in agent map", { title: props.title })}
         onClick={() => openAgentMap(props.parentRef, props.subagentId)}
       >
         <T>Agent map</T>

@@ -3473,12 +3473,21 @@
   "cff84ea88171b008": "Waiting for your answer",
   "83c8f4969054251e": "Waiting on another agent",
   "ba2cf3dd6de0d1a6": "Subagent konnte nicht gestoppt werden",
+  "79332dac0ee122a9": "Could not stop background work",
   "90ec7fe00a44ea52": "Chat {title} öffnen",
   "1d8853a3250fc922": "Expand map",
   "0dcd145c23720b05": "Agent map",
   "c0e66d547a2169f0": "Back to map",
   "3c6e7b02cb4c62de": "Prompt",
-  "5a35794ecaa8c27c": "Tool calls",
+  "858b2ac923cc5a83": [
+    "Tool calls (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
   "ded43a280aed9f20": "Thread öffnen",
   "0be6b2546df12f66": "Stoppen",
   "4dd0416786c692fa": "Background tasks",
@@ -5129,6 +5138,7 @@
   "717498f2abb43bfe": "Quellunterhaltung öffnen",
   "81cbd4ade23efc77": "Fork öffnen",
   "c026ded437a942ee": "auf {environment}",
+  "29fd838adc16bb53": "Inspect {title} in agent map",
   "29b99b6828ed8295": "Neue Sitzung",
   "42606de8b5a5e786": "Kontextübergabe ausstehend",
   "4d765811334b8edf": "Kontextübergabe",
