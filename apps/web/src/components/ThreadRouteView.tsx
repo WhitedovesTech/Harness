@@ -9,6 +9,7 @@ import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
+import { AccountGate } from "../account/AccountGate";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -20,7 +21,7 @@ import {
   useAnyEnvironmentHiding,
   useQuietThreadShell,
 } from "../state/entities";
-import { environmentUnreachableAtom } from "../state/presentation";
+import { environmentUnreachableAtom, useEnvironmentPresentation } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { environmentThreadShells, threadFamilies, useEnvironmentThread } from "../state/threads";
@@ -77,6 +78,9 @@ export function ThreadRouteView({
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
   );
+  const environmentAccountRequired =
+    useEnvironmentPresentation(serverThreadRef?.environmentId ?? null).presentation?.connection
+      .accountRequired === true;
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(shellStatus);
   const draftThread = useComposerDraftStore((store) =>
     serverThreadRef ? store.getDraftThreadByRef(serverThreadRef) : null,
@@ -216,6 +220,14 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
+  } else if (environmentAccountRequired) {
+    // The host answers, but it is signed out. Signing in here is the way back in;
+    // the gate retries this environment as soon as its account reports a profile.
+    view = (
+      <AccountGate environmentId={target.threadRef.environmentId}>
+        <UnreachableEnvironmentState />
+      </AccountGate>
+    );
   } else if (renderState === "unreachable") {
     view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {

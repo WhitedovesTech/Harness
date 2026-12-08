@@ -47,6 +47,19 @@ export function isHostCredentialRefusal(error: ConnectionAttemptError): boolean 
   );
 }
 
+/** The host answered, but its account gate refuses every device until someone signs in there. */
+export function accountRequiredError(host: string): ConnectionBlockedError {
+  return new ConnectionBlockedError({
+    reason: "permission",
+    ...translatableDetail(
+      msg("Ocean on {host} is signed out, so it cannot accept this device yet.", { host }),
+      msg("Sign in to Ocean on {host}, or ask its administrator to."),
+    ),
+    hop: "server",
+    failureCause: "account_required",
+  });
+}
+
 export function environmentMismatchError(input: {
   readonly expected: EnvironmentId;
   readonly actual: EnvironmentId;

@@ -6,7 +6,7 @@ import {
 import { describe, expect, it } from "@effect/vitest";
 
 import { presentConnectionDiagnosis } from "./diagnosis.ts";
-import { mapManagedRelayError, mapRemoteEnvironmentError } from "./errors.ts";
+import { accountRequiredError, mapManagedRelayError, mapRemoteEnvironmentError } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
   ConnectionBlockedError,
@@ -145,6 +145,13 @@ describe("presentConnectionDiagnosis", () => {
     expect(diagnose(backoff(failure), "direct")?.moreInfoUrl).toContain(
       "sign-in-account-or-link-problems",
     );
+  });
+
+  it("points a paired device at the host's sign-in screen when the host is signed out", () => {
+    const diagnosis = diagnose(backoff(accountRequiredError("Mac mini")));
+    expect(diagnosis?.headline).toBe("Mac mini is signed out of Ocean");
+    expect(diagnosis?.steps.join(" ")).toContain("Sign in to Ocean on Mac mini");
+    expect(diagnosis?.moreInfoUrl).toContain("sign-in-account-or-link-problems");
   });
 
   it("asks for approval on the host instead of reporting it unreachable", () => {

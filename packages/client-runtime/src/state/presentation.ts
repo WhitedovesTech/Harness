@@ -37,7 +37,13 @@ function sameConnection(
   left: EnvironmentConnectionPresentation,
   right: EnvironmentConnectionPresentation,
 ): boolean {
-  return left.phase === right.phase && left.error === right.error && left.traceId === right.traceId;
+  return (
+    left.phase === right.phase &&
+    left.error === right.error &&
+    left.traceId === right.traceId &&
+    left.awaitingApproval === right.awaitingApproval &&
+    left.accountRequired === right.accountRequired
+  );
 }
 
 function sameRouteIds(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
@@ -212,6 +218,8 @@ export interface EnvironmentConnectionSummary {
   /** `connectionError` as marked text; display sites resolve it with `resolveMarkedText`. */
   readonly i18nConnectionError?: MarkedText;
   readonly connectionErrorTraceId: string | null;
+  /** The host is signed out; a client with access can show its account screen. */
+  readonly connectionAccountRequired?: true;
 }
 
 export function projectEnvironmentConnectionSummary(
@@ -230,6 +238,7 @@ export function projectEnvironmentConnectionSummary(
       ? {}
       : { i18nConnectionError: environment.connection.i18nError }),
     connectionErrorTraceId: environment.connection.traceId,
+    ...(environment.connection.accountRequired ? { connectionAccountRequired: true as const } : {}),
   };
 }
 
@@ -281,7 +290,8 @@ export function createEnvironmentSummaryAtoms(input: {
         previous.isEnabled === next.isEnabled &&
         previous.connectionState === next.connectionState &&
         previous.connectionError === next.connectionError &&
-        previous.connectionErrorTraceId === next.connectionErrorTraceId
+        previous.connectionErrorTraceId === next.connectionErrorTraceId &&
+        previous.connectionAccountRequired === next.connectionAccountRequired
       )
         return previous;
       return next;

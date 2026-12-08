@@ -45,7 +45,10 @@ function useAccountError() {
 
 export function OceanAccountGate() {
   const environments = useWorkspaceEnvironments().filter((environment) => environment.isEnabled);
-  const environment = environments.length === 1 ? environments[0] : undefined;
+  // A host that refused this device because it is signed out gets its sign-in sheet
+  // even when the device already knows other hosts.
+  const accountRequired = environments.find((environment) => environment.connectionAccountRequired);
+  const environment = accountRequired ?? (environments.length === 1 ? environments[0] : undefined);
   return (
     <>
       {environments

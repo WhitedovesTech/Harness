@@ -17,7 +17,7 @@ import type {
   PreparedConnection,
 } from "./model.ts";
 import { ConnectionTransientError } from "./model.ts";
-import { isHostCredentialRefusal } from "./errors.ts";
+import { accountRequiredError, isHostCredentialRefusal } from "./errors.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import {
   connectionRouteId,
@@ -30,6 +30,7 @@ import {
 } from "./routes.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as RpcSession from "../rpc/session.ts";
+import { fetchAccountSignInRequired } from "../environment/accountSignIn.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 
 export type ConnectionDriverProgress =
@@ -250,7 +251,22 @@ export const make = Effect.gen(function* () {
         yield* reportProgress({ stage: "opening", prepared });
         const session = yield* sessions.connect(prepared);
         yield* reportProgress({ stage: "synchronizing", prepared });
-        yield* session.ready;
+        // The host refuses the socket while signed out, and a socket error carries no
+        // response body, so ask its ungated sign-in state before blaming the network.
+        yield* session.ready.pipe(
+          Effect.catchTags({
+            ConnectionTransientError: (failure) =>
+              fetchAccountSignInRequired(prepared.httpBaseUrl).pipe(
+                Effect.provideService(HttpClient.HttpClient, httpClient),
+                Effect.provideService(FetchHttpClient.RequestInit, { cache: "no-store" }),
+                Effect.flatMap((required) =>
+                  Effect.fail<ConnectionAttemptError>(
+                    required ? accountRequiredError(prepared.label) : failure,
+                  ),
+                ),
+              ),
+          }),
+        );
         // The server closes a socket when its session expires, unless the same key renewed it.
         if (prepared.httpAuthorization?._tag === "Dpop") {
           yield* remote

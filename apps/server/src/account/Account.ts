@@ -425,6 +425,7 @@ const make = Effect.gen(function* () {
   return {
     perform: (input: AccountAction, canManage: boolean) =>
       perform(input, canManage).pipe(lock.withPermits(1)),
+    signedIn: Effect.sync(() => activeSession() !== undefined),
     lease: Effect.sync(() => {
       const current = activeSession();
       if (!current) return null;

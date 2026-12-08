@@ -20,9 +20,16 @@ export interface AccountProfile {
 }
 
 type Status = Extract<AccountResult, { _tag: "status" }>;
-let status: Status | null = null;
-let cachedProfile: AccountProfile | null = null;
-let requestRevision = 0;
+interface AccountEntry {
+  readonly status: Status | null;
+  readonly profile: AccountProfile | null;
+  readonly revision: number;
+}
+
+// A remote host's sign-in screen can sit inside the primary one, so each host keeps
+// its own status instead of sharing one slot.
+const entries = new Map<EnvironmentId | undefined, AccountEntry>();
+// The host whose account the host-less screens (settings, profile menu) show.
 let host: EnvironmentId | undefined;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -31,30 +38,47 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-const snapshot = () => status;
-const profileSnapshot = () => cachedProfile;
+const notify = () => {
+  for (const listener of listeners) listener();
+};
+const statusOf = (environmentId: EnvironmentId | undefined) =>
+  entries.get(environmentId)?.status ?? null;
+const profileOf = (environmentId: EnvironmentId | undefined) =>
+  entries.get(environmentId)?.profile ?? null;
 const decode = Schema.decodeUnknownSync(Schema.Union([AccountResult, AccountError]));
 
 export function useAccountStatus() {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSyncExternalStore(
+    subscribe,
+    () => statusOf(host),
+    () => statusOf(host),
+  );
 }
 
 export function useAccountProfile(): AccountProfile | null {
-  return useSyncExternalStore(subscribe, profileSnapshot, profileSnapshot);
+  return useSyncExternalStore(
+    subscribe,
+    () => profileOf(host),
+    () => profileOf(host),
+  );
+}
+
+export function getAccountHost() {
+  return host;
 }
 
 export function selectAccountHost(environmentId: EnvironmentId | undefined) {
   if (host === environmentId) return;
   host = environmentId;
-  ++requestRevision;
-  status = null;
-  cachedProfile = null;
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export function useAccountStatusFor(environmentId: EnvironmentId | undefined) {
-  const value = useAccountStatus();
-  return host === environmentId ? value : null;
+  return useSyncExternalStore(
+    subscribe,
+    () => statusOf(environmentId),
+    () => statusOf(environmentId),
+  );
 }
 
 function retryWorkspace(environmentId: EnvironmentId | null, action: AccountAction) {
@@ -65,8 +89,7 @@ function retryWorkspace(environmentId: EnvironmentId | null, action: AccountActi
   }
 }
 
-export async function accountAction(action: AccountAction) {
-  const environmentId = host;
+export async function accountAction(action: AccountAction, environmentId = host) {
   if (environmentId) {
     const response = await runAtomCommand(
       appAtomRegistry,
@@ -94,13 +117,22 @@ export async function accountAction(action: AccountAction) {
   return result;
 }
 
-export async function refreshAccount() {
-  const revision = ++requestRevision;
-  const result = await accountAction({ _tag: "status" });
-  if (revision === requestRevision && result._tag === "status") {
-    status = result;
-    cachedProfile = result.profile ? { email: result.profile.email, displayName: null } : null;
-    for (const listener of listeners) listener();
+export async function refreshAccount(environmentId = host) {
+  const previous = entries.get(environmentId);
+  const revision = (previous?.revision ?? 0) + 1;
+  entries.set(environmentId, {
+    status: previous?.status ?? null,
+    profile: previous?.profile ?? null,
+    revision,
+  });
+  const result = await accountAction({ _tag: "status" }, environmentId);
+  if (entries.get(environmentId)?.revision === revision && result._tag === "status") {
+    entries.set(environmentId, {
+      status: result,
+      profile: result.profile ? { email: result.profile.email, displayName: null } : null,
+      revision,
+    });
+    notify();
   }
 }
 
