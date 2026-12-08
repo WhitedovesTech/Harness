@@ -14,10 +14,11 @@
     "windows": ["main"],
     "permissions": [
       "core:default",
-      "opener:default",
+      "core:webview:deny-internal-toggle-devtools",
       "allow-pick-folder",
       "allow-open-external-url",
       "allow-get-startup-state",
+      "allow-show-main-window",
       "allow-retry-start-server",
       "allow-check-for-updates"
     ]
