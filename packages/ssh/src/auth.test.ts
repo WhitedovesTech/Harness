@@ -17,6 +17,12 @@ import { symlinksSupported } from "@ocean/shared/testing/symlinks";
 import { buildSshChildEnvironment, isSshAgentSigningFailure, isSshAuthFailure } from "./auth.ts";
 
 describe("ssh auth", () => {
+  it.effect("preserves a POSIX agent socket on POSIX hosts", () =>
+    buildSshChildEnvironment({ baseEnv: { SSH_AUTH_SOCK: "/tmp/ssh agent/socket" } }).pipe(
+      Effect.map((env) => assert.equal(env.SSH_AUTH_SOCK, "/tmp/ssh agent/socket")),
+      Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(HostProcess.Platform, "linux"))),
+    ),
+  );
   it.effect("detects ssh auth failures from common permission denied messages", () =>
     Effect.sync(() => {
       assert.equal(
@@ -169,6 +175,27 @@ describe("ssh auth", () => {
         assert.equal(env.ELECTRON_RUN_AS_NODE, testCase.runAsNode);
         assert.equal(env.SSH_ASKPASS_REQUIRE, "force");
         assert.equal(env.T3_SSH_AUTH_SECRET, "super-secret");
+        for (const interactiveAuth of [false, true]) {
+          for (const [socket, nativeExpected] of [
+            [String.raw`\\.\pipe\pageant.test`, String.raw`\\.\pipe\pageant.test`],
+            ["//./pipe/openssh-ssh-agent", String.raw`\\.\pipe\openssh-ssh-agent`],
+            ["/tmp/ssh-agent/socket", ""],
+          ] as const) {
+            const agentEnv = yield* buildSshChildEnvironment({
+              interactiveAuth,
+              askpassDirectory: dir,
+              baseEnv: { SSH_AUTH_SOCK: socket },
+            }).pipe(
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.provideService(HostProcess.IsExecutable, false),
+              Effect.provideService(HostProcess.ExecutablePath, "C:\\fake\\node.exe"),
+            );
+            assert.equal(
+              agentEnv.SSH_AUTH_SOCK,
+              testCase.banner.includes("OpenSSH_for_Windows") ? nativeExpected : socket,
+            );
+          }
+        }
       }
 
       assert.equal(yield* fs.exists(`${dir}\\ssh-askpass.cmd`), false);
