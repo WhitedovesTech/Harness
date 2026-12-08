@@ -268,6 +268,7 @@ export async function createControlServer(config: ControlConfig) {
       api(ControlApi.forgotPassword, (input, _, ip) => auth.forgotPassword(input, ip)),
       api(ControlApi.resetPassword, (input, _, ip) => auth.resetPassword(input, ip)),
       api(ControlApi.heartbeat, (input, token) => auth.heartbeat(token, input)),
+      api(ControlApi.devices, (_, token) => auth.devices(token)),
       api(ControlApi.getVault, (_, token) => auth.getVault(token)),
       api(ControlApi.putVault, (input, token) => auth.putVault(token, input)),
       api(ControlApi.getConfig, (_, token) => settings.getConfig(token)),

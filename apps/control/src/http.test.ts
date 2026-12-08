@@ -168,6 +168,16 @@ test("signup requires verification and issues revocable sessions with device and
       )
     ).status,
   ).toBe(204);
+  expect((await app.api("GET", "/devices")).status).toBe(401);
+  expect(await (await app.api("GET", "/devices", undefined, token)).json()).toEqual([
+    {
+      deviceId: "workstation",
+      os: "Windows",
+      platform: "desktop",
+      appVersion: "2.0.0",
+      lastSeen: expect.any(String),
+    },
+  ]);
   const users = await (await admin.read("users")).text();
   expect(users).toContain("workstation");
   expect(users).toContain("2.0.0");
