@@ -30,7 +30,7 @@ import * as Stream from "effect/Stream";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
-import { BUNDLED_GEMINI_SPEECH_KEY } from "./bundledSpeechKeys.ts";
+import { Account } from "../account/Account.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
@@ -726,15 +726,19 @@ export const layer = Layer.effect(
     const settings = yield* ServerSettings.ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
+    const account = yield* Effect.serviceOption(Account);
+    const managedGeminiKey = Option.isSome(account)
+      ? account.value.geminiKey
+      : Effect.succeed(null);
     const credentials = settings.getSettings.pipe(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
-    const configured = credentials.pipe(
-      Effect.map(({ openai, xai, gemini, openrouter }) => ({
+    const configured = Effect.all([credentials, managedGeminiKey]).pipe(
+      Effect.map(([{ openai, xai, gemini, openrouter }, managedKey]) => ({
         openai: Boolean(openai),
         xai: Boolean(xai),
-        gemini: true,
-        geminiBuiltIn: !gemini,
+        gemini: Boolean(gemini || managedKey),
+        geminiBuiltIn: !gemini && Boolean(managedKey),
         openrouter: Boolean(openrouter),
       })),
     );
@@ -782,9 +786,10 @@ export const layer = Layer.effect(
     });
     const readCredential = (provider: CloudSpeechProvider) =>
       credentials.pipe(
-        Effect.map(
-          (creds) =>
-            creds[provider] || (provider === "gemini" ? BUNDLED_GEMINI_SPEECH_KEY : undefined),
+        Effect.flatMap((creds) =>
+          provider === "gemini" && !creds.gemini
+            ? managedGeminiKey
+            : Effect.succeed(creds[provider]),
         ),
       );
     const requireCredentialSource = Effect.fn("CloudSpeech.requireCredentialSource")(function* (

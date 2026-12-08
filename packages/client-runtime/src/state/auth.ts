@@ -1,3 +1,4 @@
+import type { AccountAction } from "@ocean/contracts/account";
 import type {
   AuthAccessSnapshot,
   AuthApproveConnectDeviceInput,
@@ -90,6 +91,18 @@ export function createAuthEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | HttpClient.HttpClient | R, E>,
 ) {
   return {
+    performAccount: createEnvironmentCommand(runtime, {
+      label: "environment-data:account",
+      execute: (input: AccountAction) =>
+        executeConnectedEnvironmentHttpRequest({
+          group: "account",
+          method: "POST",
+          url: (urls) => urls.perform(),
+          timeoutMs: 35_000,
+          requestInit: { redirect: "error" },
+          request: ({ client, headers }) => client.perform({ headers, payload: input }),
+        }).pipe(Effect.withTracerEnabled(false)),
+    }),
     createPairingCredential: createEnvironmentCommand(runtime, {
       label: "environment-data:server:auth-create-pairing-credential",
       execute: (input: AuthCreatePairingCredentialInput) =>

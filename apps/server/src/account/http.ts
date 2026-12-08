@@ -1,0 +1,93 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Compare the private shell credential in constant time.
+import * as NodeCrypto from "node:crypto";
+import {
+  AuthAccessWriteScope,
+  EnvironmentAuthenticatedPrincipal,
+  EnvironmentHttpApi,
+} from "@ocean/contracts";
+import { ACCOUNT_PATH, DESKTOP_UPDATE_ACCESS_PATH } from "@ocean/contracts/account";
+import * as Effect from "effect/Effect";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as Layer from "effect/Layer";
+import { Account } from "./Account.ts";
+
+const updateSecret = process.env.OCEAN_TAURI_UPDATE_SECRET;
+delete process.env.OCEAN_TAURI_UPDATE_SECRET;
+
+export const layer = HttpApiBuilder.group(EnvironmentHttpApi, "account", (handlers) =>
+  Effect.gen(function* () {
+    const account = yield* Account;
+    return handlers.handle("perform", ({ payload }) =>
+      Effect.gen(function* () {
+        const session = yield* EnvironmentAuthenticatedPrincipal;
+        return yield* account
+          .perform(payload, session.scopes.has(AuthAccessWriteScope))
+          .pipe(Effect.catch(Effect.succeed));
+      }).pipe(Effect.withTracerEnabled(false)),
+    );
+  }),
+);
+
+const bootstrapPaths = new Set([
+  ACCOUNT_PATH,
+  DESKTOP_UPDATE_ACCESS_PATH,
+  "/api/auth/session",
+  "/api/auth/browser-session",
+  "/api/auth/websocket-ticket",
+  "/api/auth/websocket-ticket/rpc",
+  "/api/t3-connect/health",
+  "/api/t3-connect/mint-credential",
+]);
+
+export const layerGate = Layer.unwrap(
+  Effect.gen(function* () {
+    const account = yield* Account;
+    return HttpRouter.middleware(
+      (httpEffect) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          if (request.method === "OPTIONS") return yield* httpEffect;
+          const path = new URL(request.url, "http://localhost").pathname;
+          const gated =
+            path.startsWith("/api/") ||
+            path === "/ws" ||
+            path.startsWith("/ws/") ||
+            path === "/mcp" ||
+            path.startsWith("/mcp/");
+          if (!gated || bootstrapPaths.has(path)) return yield* httpEffect;
+          const denied = HttpServerResponse.jsonUnsafe(
+            { code: "account_required" },
+            { status: 403 },
+          );
+          const lease = yield* account.lease;
+          if (!lease) return denied;
+          return yield* Effect.raceFirst(httpEffect, lease.pipe(Effect.as(denied)));
+        }),
+      { global: true },
+    );
+  }),
+);
+
+// The shell receives this independent launch secret on both sides of its private loopback channel.
+export const layerDesktopUpdates = HttpRouter.add(
+  "POST",
+  DESKTOP_UPDATE_ACCESS_PATH,
+  Effect.gen(function* () {
+    const account = yield* Account;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const presented = request.headers["x-ocean-update-secret"];
+    if (
+      !updateSecret ||
+      !presented ||
+      !/^[a-f0-9]{64}$/.test(presented) ||
+      !NodeCrypto.timingSafeEqual(Buffer.from(updateSecret), Buffer.from(presented))
+    ) {
+      return HttpServerResponse.empty({ status: 404 });
+    }
+    const access = yield* account.updateAccess;
+    return access === null
+      ? HttpServerResponse.empty({ status: 204 })
+      : HttpServerResponse.jsonUnsafe(access, { headers: { "cache-control": "no-store" } });
+  }).pipe(Effect.withTracerEnabled(false)),
+);
