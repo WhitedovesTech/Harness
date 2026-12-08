@@ -29,16 +29,50 @@ export const layer = HttpApiBuilder.group(EnvironmentHttpApi, "account", (handle
   }),
 );
 
-const bootstrapPaths = new Set([
-  ACCOUNT_PATH,
-  DESKTOP_UPDATE_ACCESS_PATH,
-  "/api/auth/session",
-  "/api/auth/browser-session",
-  "/api/auth/websocket-ticket",
-  "/api/auth/websocket-ticket/rpc",
-  "/api/t3-connect/health",
-  "/api/t3-connect/mint-credential",
-]);
+// The router matches case-insensitively, decodes percent-escapes and ignores repeated slashes, so
+// the gate must judge the same canonical path or a variant such as `/API/x` or `//api/x` walks past.
+function canonicalGatePath(target: string) {
+  let path = target.split(/[?#]/, 1)[0] ?? "";
+  try {
+    // Decode to a fixed point: a double-encoded name is refused rather than trusted to stay inert.
+    for (let pass = 0; pass < 4; pass++) {
+      const next = decodeURIComponent(path);
+      if (next === path) break;
+      path = next;
+    }
+  } catch {
+    return "/api/malformed";
+  }
+  const segments: string[] = [];
+  for (const segment of path.replaceAll("\\", "/").split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") segments.pop();
+    else segments.push(segment.toLowerCase());
+  }
+  return "/" + segments.join("/");
+}
+
+const isGated = (path: string) =>
+  path === "/api" ||
+  path.startsWith("/api/") ||
+  path === "/ws" ||
+  path.startsWith("/ws/") ||
+  path === "/mcp" ||
+  path.startsWith("/mcp/") ||
+  path.startsWith("/oauth/mcp/");
+
+const bootstrapPaths = new Set(
+  [
+    ACCOUNT_PATH,
+    DESKTOP_UPDATE_ACCESS_PATH,
+    "/api/auth/session",
+    "/api/auth/browser-session",
+    "/api/auth/websocket-ticket",
+    "/api/auth/websocket-ticket/rpc",
+    "/api/t3-connect/health",
+    "/api/t3-connect/mint-credential",
+  ].map((path) => path.toLowerCase()),
+);
 
 export const layerGate = Layer.unwrap(
   Effect.gen(function* () {
@@ -47,15 +81,8 @@ export const layerGate = Layer.unwrap(
       (httpEffect) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;
-          if (request.method === "OPTIONS") return yield* httpEffect;
-          const path = new URL(request.url, "http://localhost").pathname;
-          const gated =
-            path.startsWith("/api/") ||
-            path === "/ws" ||
-            path.startsWith("/ws/") ||
-            path === "/mcp" ||
-            path.startsWith("/mcp/");
-          if (!gated || bootstrapPaths.has(path)) return yield* httpEffect;
+          const path = canonicalGatePath(request.url);
+          if (!isGated(path) || bootstrapPaths.has(path)) return yield* httpEffect;
           const denied = HttpServerResponse.jsonUnsafe(
             { code: "account_required" },
             { status: 403 },
