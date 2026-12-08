@@ -25,10 +25,10 @@ import {
   KeyRoundIcon,
   MicIcon,
   PaletteIcon,
+  UserRoundIcon,
   SearchIcon,
   ServerIcon,
   Settings2Icon,
-  UserRoundIcon,
   ShieldCheckIcon,
   SmartphoneIcon,
   WrenchIcon,
@@ -94,6 +94,7 @@ const T3ConnectSidebarAvatar = lazy(() =>
 const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
+  "/settings/account": UserRoundIcon,
   "/settings/general": Settings2Icon,
   "/settings/diagnostics": WrenchIcon,
   "/settings/voice": MicIcon,
@@ -112,7 +113,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/worktrees": FolderTreeIcon,
   "/settings/connections": ServerIcon,
   "/settings/access": ShieldCheckIcon,
-  "/settings/account": UserRoundIcon,
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
   "/settings/labs": FlaskConicalIcon,
@@ -123,7 +123,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
 // Detail pages without a nav entry highlight the page that links to them.
 const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
   "/settings/diagnostics": "/settings/maintenance",
-  "/settings/open-source-licenses": "/settings/about",
 };
 
 // Attached only to the highlighted result, so it runs whenever the highlight lands on a row.

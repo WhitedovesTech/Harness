@@ -3,7 +3,6 @@ import {
   ACCOUNT_PATH,
   AccountError,
   type AccountAction,
-  type AccountProfile,
   AccountResult,
 } from "@ocean/contracts/account";
 import * as Schema from "effect/Schema";
@@ -15,8 +14,14 @@ import { authEnvironment } from "../state/auth";
 import { environmentCatalog } from "../connection/catalog";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
+export interface AccountProfile {
+  readonly email: string;
+  readonly displayName: string | null;
+}
+
 type Status = Extract<AccountResult, { _tag: "status" }>;
 let status: Status | null = null;
+let cachedProfile: AccountProfile | null = null;
 let requestRevision = 0;
 let host: EnvironmentId | undefined;
 const listeners = new Set<() => void>();
@@ -27,6 +32,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 const snapshot = () => status;
+const profileSnapshot = () => cachedProfile;
 const decode = Schema.decodeUnknownSync(Schema.Union([AccountResult, AccountError]));
 
 export function useAccountStatus() {
@@ -34,7 +40,7 @@ export function useAccountStatus() {
 }
 
 export function useAccountProfile(): AccountProfile | null {
-  return useAccountStatus()?.profile ?? null;
+  return useSyncExternalStore(subscribe, profileSnapshot, profileSnapshot);
 }
 
 export function selectAccountHost(environmentId: EnvironmentId | undefined) {
@@ -42,6 +48,7 @@ export function selectAccountHost(environmentId: EnvironmentId | undefined) {
   host = environmentId;
   ++requestRevision;
   status = null;
+  cachedProfile = null;
   for (const listener of listeners) listener();
 }
 
@@ -92,6 +99,7 @@ export async function refreshAccount() {
   const result = await accountAction({ _tag: "status" });
   if (revision === requestRevision && result._tag === "status") {
     status = result;
+    cachedProfile = result.profile ? { email: result.profile.email, displayName: null } : null;
     for (const listener of listeners) listener();
   }
 }

@@ -112,4 +112,3 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 - [Product usage data and diagnostics](./telemetry.md) — Telemetry opt-outs, agent feedback, mobile diagnostics, and OTLP export.
 - [Triage an issue](./triage.md) — Letting an agent investigate a Ocean bug and draft an issue.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
-- [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

@@ -15,7 +15,6 @@ export const de: Messages = {
     iosApp: "iOS-App",
     androidApp: "Android-App",
     terms: "Nutzungsbedingungen",
-    privacy: "Datenschutz",
     security: "Sicherheit",
   },
   home: {
@@ -31,8 +30,7 @@ export const de: Messages = {
     downloadForAndroid: "Für Android herunterladen",
     sourceLink: "Klau unseren Code (legal)",
     alsoOnPhone: "Auch auf deinem Handy:",
-    screenshotAlt:
-      "Ocean führt Subagenten von Claude, Codex, Muse und Gemini in einem Thread aus",
+    screenshotAlt: "Ocean führt Subagenten von Claude, Codex, Muse und Gemini in einem Thread aus",
     endorsementsTitle: "Toleriert von über {users} Devs",
     endorsementsSub: "Ein paar haben sogar Nettes getwittert.",
     endorsementsLabel: "Stimmen von Entwicklern",

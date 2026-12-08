@@ -60,16 +60,10 @@ export function AccountSettings() {
   };
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold">
-          <T>Account</T>
-        </h1>
-        <p>{status.profile.email}</p>
-        <p className="text-sm text-muted-foreground">
-          {gt("App version {version}", { version: status.appVersion })}
-        </p>
-      </header>
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        {gt("App version {version}", { version: status.appVersion })}
+      </p>
       {status.canManage && (
         <>
           <section className="space-y-3 border-t pt-4">

@@ -739,7 +739,7 @@ export class OceanCliSync extends Context.Service<
                 }
               };
               watch(config.baseDir, (name) => name === "mcp.json");
-              watch(skills, (name) => !name.startsWith(".") && name !== "THIRD_PARTY_NOTICES.md");
+              watch(skills, (name) => !name.startsWith("."));
               return () => {
                 if (timer !== undefined) clearTimeout(timer);
                 for (const watcher of watchers) watcher.close();

@@ -8,13 +8,6 @@ const extraThemes = require("./generated-uniwind-theme-names.json");
 /** @type {import("expo/metro-config").MetroConfig} */
 const config = getDefaultConfig(__dirname);
 const workspaceRoot = path.resolve(__dirname, "../..");
-const generatedLicenseModuleRoot = path.join(__dirname, ".generated", "third-party-licenses");
-const licenseGeneratorSource = path.join(
-  workspaceRoot,
-  "scripts",
-  "lib",
-  "third-party-licenses.ts",
-);
 const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const generatedDeviceStreamRoot = path.join(__dirname, ".generated", "device-stream");
 const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
@@ -32,43 +25,10 @@ config.resolver = {
   ],
   extraNodeModules: {
     ...config.resolver?.extraNodeModules,
-    "@ocean/mobile-third-party-licenses": generatedLicenseModuleRoot,
     "@ocean/mobile-device-stream": generatedDeviceStreamRoot,
     "@ocean/mobile-preview-stream": generatedPreviewStreamRoot,
   },
 };
-
-async function writeFileIfChanged(filePath, contents) {
-  try {
-    if ((await fs.promises.readFile(filePath, "utf8")) === contents) return;
-  } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
-  }
-  await fs.promises.writeFile(filePath, contents, "utf8");
-}
-
-async function generateMobileThirdPartyLicenses() {
-  await fs.promises.mkdir(generatedLicenseModuleRoot, { recursive: true });
-  const generatorVersion = (await fs.promises.stat(licenseGeneratorSource)).mtimeMs;
-  const { generateThirdPartyLicenseManifest } = await import(
-    `${pathToFileURL(licenseGeneratorSource).href}?version=${String(generatorVersion)}`
-  );
-  const manifest = await generateThirdPartyLicenseManifest({
-    configFile: path.join(workspaceRoot, "third-party-licenses.config.json"),
-    packageManifests: [{ bundle: "mobile", path: path.join(__dirname, "package.json") }],
-  });
-
-  await Promise.all([
-    writeFileIfChanged(
-      path.join(generatedLicenseModuleRoot, "index.js"),
-      `module.exports = ${JSON.stringify(manifest)};\n`,
-    ),
-    writeFileIfChanged(
-      path.join(generatedLicenseModuleRoot, "package.json"),
-      '{"main":"index.js"}\n',
-    ),
-  ]);
-}
 
 async function prepareStreamScripts() {
   const { generateDeviceStreamScript, generatePreviewStreamScript } = await import(
@@ -110,11 +70,10 @@ async function prepareStreamScripts() {
   }
 }
 
-module.exports = Promise.all([generateMobileThirdPartyLicenses(), prepareStreamScripts()]).then(
-  () =>
-    withUniwindConfig(config, {
-      cssEntryFile: "./global.css",
-      extraThemes,
-      polyfills: { rem: 14 },
-    }),
+module.exports = prepareStreamScripts().then(() =>
+  withUniwindConfig(config, {
+    cssEntryFile: "./global.css",
+    extraThemes,
+    polyfills: { rem: 14 },
+  }),
 );
