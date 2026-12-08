@@ -92,7 +92,10 @@ export function AccountGate({
             )}
           </p>
         ) : status.canManage ? (
-          <SignInForm address={status.address} />
+          <>
+            <AccountPersistenceNotice available={status.sessionPersistenceAvailable} />
+            <SignInForm address={status.address} />
+          </>
         ) : (
           <p>
             <T>Ask the host administrator to sign in to Ocean.</T>
@@ -101,6 +104,16 @@ export function AccountGate({
       </section>
     </main>
   );
+}
+
+export function AccountPersistenceNotice({ available }: { available: boolean | undefined }) {
+  return available === false ? (
+    <p className="text-sm text-muted-foreground">
+      <T>
+        Secure account storage is unavailable on this host. Sign in again after the host restarts.
+      </T>
+    </p>
+  ) : null;
 }
 
 function SignInForm({ address }: { address: string }) {

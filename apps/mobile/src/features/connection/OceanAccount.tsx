@@ -184,6 +184,14 @@ export function OceanAccount({
       <Text className="text-lg font-semibold text-foreground">
         <T>Ocean account</T>
       </Text>
+      {status.sessionPersistenceAvailable === false && (status.profile || status.canManage) && (
+        <Text className="text-sm text-muted-foreground">
+          <T>
+            Secure account storage is unavailable on this host. Sign in again after the host
+            restarts.
+          </T>
+        </Text>
+      )}
       {status.profile ? (
         <>
           <Text className="text-foreground">{status.profile.email}</Text>

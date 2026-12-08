@@ -44,6 +44,7 @@ export const AccountResult = Schema.Union([
     appVersion: Schema.String,
     canManage: Schema.Boolean,
     geminiLiveAvailable: Schema.Boolean,
+    sessionPersistenceAvailable: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.TaggedStruct("challenge", ControlApi.signup.output.fields),
   Schema.TaggedStruct("devices", { devices: ControlApi.devices.output }),
