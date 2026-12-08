@@ -126,7 +126,7 @@ export function AccountGate({
   );
 }
 
-export function AccountPersistenceNotice({ available }: { available: boolean | undefined }) {
+function AccountPersistenceNotice({ available }: { available: boolean | undefined }) {
   return available === false ? (
     <p className="text-sm text-muted-foreground">
       <T>
@@ -312,7 +312,28 @@ function SignInForm({
   );
 }
 
-export function ControlAddress({
+function ControlAddress({
+  address,
+  signedIn = false,
+  environmentId,
+}: {
+  address: string;
+  signedIn?: boolean;
+  environmentId?: EnvironmentId | undefined;
+}) {
+  return (
+    <details className="border-t pt-3 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">
+        <T>Advanced</T>
+      </summary>
+      <div className="mt-3">
+        <ServerAddressForm address={address} signedIn={signedIn} environmentId={environmentId} />
+      </div>
+    </details>
+  );
+}
+
+export function ServerAddressForm({
   address,
   signedIn = false,
   environmentId,
@@ -324,36 +345,31 @@ export function ControlAddress({
   const describeError = useAccountError();
   const [error, setError] = useState<string>();
   return (
-    <details className="border-t pt-3 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">
-        <T>Advanced</T>
-      </summary>
-      <form
-        className="mt-3 space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = String(new FormData(event.currentTarget).get("address") ?? "");
-          setError(undefined);
-          void accountAction({ _tag: "setAddress", address: value }, environmentId)
-            .then(() => refreshAccount(environmentId))
-            .catch((cause) => setError(describeError(cause)));
-        }}
-      >
-        <label className="block space-y-1">
-          <span>
-            <T>Server address</T>
-          </span>
-          <Input name="address" type="url" defaultValue={address} required />
-        </label>
-        <Button type="submit" variant="outline" size="sm">
-          {signedIn ? <T>Save and log out</T> : <T>Save</T>}
-        </Button>
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        )}
-      </form>
-    </details>
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = String(new FormData(event.currentTarget).get("address") ?? "");
+        setError(undefined);
+        void accountAction({ _tag: "setAddress", address: value }, environmentId)
+          .then(() => refreshAccount(environmentId))
+          .catch((cause) => setError(describeError(cause)));
+      }}
+    >
+      <label className="block space-y-1">
+        <span>
+          <T>Server address</T>
+        </span>
+        <Input name="address" type="url" defaultValue={address} required />
+      </label>
+      <Button type="submit" variant="outline" size="sm">
+        {signedIn ? <T>Save and log out</T> : <T>Save</T>}
+      </Button>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
