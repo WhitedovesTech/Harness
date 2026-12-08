@@ -3471,7 +3471,25 @@
   "d0f7126b803d151b": "by {name}",
   "cff84ea88171b008": "Waiting for your answer",
   "83c8f4969054251e": "Waiting on another agent",
+  "ba2cf3dd6de0d1a6": "Não foi possível parar o subagente",
+  "79332dac0ee122a9": "Could not stop background work",
   "90ec7fe00a44ea52": "Abrir o chat {title}",
+  "1d8853a3250fc922": "Expand map",
+  "0dcd145c23720b05": "Agent map",
+  "c0e66d547a2169f0": "Back to map",
+  "3c6e7b02cb4c62de": "Prompt",
+  "858b2ac923cc5a83": [
+    "Tool calls (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
+  "ded43a280aed9f20": "Abrir thread",
+  "0be6b2546df12f66": "Parar",
+  "4dd0416786c692fa": "Background tasks",
   "0bc72950072ee1aa": [
     "em ",
     {
@@ -4325,7 +4343,6 @@
   "aa48b4d278b7fae5": "Editando no editor de mensagens",
   "49414ffb9aed57ab": "Remover da fila",
   "115bdf1b8398ef81": "Enviado pelo Ocean",
-  "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",
   "6327e4ffa0f2366d": "Pull requests indisponíveis",
   "766e82831d2ac7aa": "Atualize o servidor do Ocean deste ambiente para navegar pelos pull requests.",
@@ -4600,7 +4617,6 @@
   "bc5f7c6821578b8f": "Agentes anteriores",
   "8bcded34eb7e7f09": "Não foi possível mesclar de volta",
   "ed2fc31d28c441da": "Não foi possível desconectar a sessão do agente",
-  "ba2cf3dd6de0d1a6": "Não foi possível parar o subagente",
   "1c4391ec5c411ba7": "Não foi possível parar o workflow",
   "7af596fd1e3ac2a2": "Mesclar de volta em {parentTitle}",
   "566239c645ce0fff": "Mesclar de volta na conversa de origem",
@@ -5119,6 +5135,7 @@
   "717498f2abb43bfe": "Abrir a conversa de origem",
   "81cbd4ade23efc77": "Abrir fork",
   "c026ded437a942ee": "em {environment}",
+  "29fd838adc16bb53": "Inspect {title} in agent map",
   "29b99b6828ed8295": "Nova sessão",
   "42606de8b5a5e786": "Transferência de contexto pendente",
   "4d765811334b8edf": "Transferência de contexto",
@@ -9296,7 +9313,6 @@
   "74e7837237a78a93": "Pausar gravação",
   "88838a688670154d": "Reproduzir gravação",
   "9aa5deeebe227be6": "Posição de reprodução da gravação",
-  "0be6b2546df12f66": "Parar",
   "7dbd7e8943e8931f": "Abrindo microfone…",
   "efa31f38b611e912": "Não foi possível reproduzir esta gravação. Tente gravar novamente.",
   "0cebac0a2a6bdc99": "iPhone e iPad",

@@ -9,15 +9,36 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
+import "~/index.css";
 
-const state = vi.hoisted(() => ({ tree: null as unknown, openSideThread: vi.fn() }));
+const state = vi.hoisted(() => ({
+  tree: null as unknown,
+  openSideThread: vi.fn(),
+  remoteOpen: vi.fn(),
+  interrupt: vi.fn(async () => ({ _tag: "Success" })),
+  projection: null as unknown,
+  shell: null as unknown,
+  allowed: true,
+}));
 
-vi.mock("../../state/entities", () => ({ useAgentTree: () => state.tree }));
+vi.mock("../../state/entities", () => ({
+  useAgentTree: () => state.tree,
+  useQuietThreadProjection: () => state.projection,
+  useThreadShell: () => state.shell,
+}));
+vi.mock("./agentMapPermissions", () => ({
+  useEnvironmentScope: () => state.allowed,
+  readEnvironmentScope: () => state.allowed,
+}));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.interrupt }));
 vi.mock("../../state/environments", () => ({ useEnvironmentProviders: () => new Map() }));
 vi.mock("../../hooks/useSettings", () => ({
   useEnvironmentSettings: () => DEFAULT_SERVER_SETTINGS,
 }));
-vi.mock("../../state/linkedThreadView", () => ({ useLinkedThreadOpener: () => null }));
+vi.mock("../../state/linkedThreadView", () => ({
+  useLinkedThreadOpener: (_ref: unknown, remote: unknown) =>
+    remote ? { mode: "linked", open: state.remoteOpen } : null,
+}));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
@@ -25,6 +46,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("../../lib/sideChatPane", () => ({ openSideThread: state.openSideThread }));
 
 import { AgentsWorkflowPanel } from "./AgentsWorkflowPanel";
+import { useAgentMapRequest } from "./agentMapRequest";
 
 const environmentId = EnvironmentId.make("env");
 const threadRef = { environmentId, threadId: ThreadId.make("root") };
@@ -57,6 +79,12 @@ function node(overrides: Partial<AgentTreeNode> & { readonly key: string }): Age
 }
 
 function setTree(agents: ReadonlyArray<AgentTreeNode>) {
+  useAgentMapRequest.setState({ request: null });
+  state.projection = null;
+  state.shell = null;
+  state.allowed = true;
+  state.interrupt.mockClear();
+  state.remoteOpen.mockClear();
   const tree: AgentTree = {
     root: node({ key: "root", title: "Ship the release", depth: 0 }),
     agents,
@@ -103,6 +131,104 @@ it("shows an empty state and pages long rosters", async () => {
   expect(screen.getByRole("button", { name: /^Open agent-/ }).elements()).toHaveLength(40);
   await screen.getByRole("button", { name: "Show 5 more" }).click();
   expect(screen.getByRole("button", { name: /^Open agent-/ }).elements()).toHaveLength(45);
+});
+
+it("opens the map, drills into a nested agent, and returns to the map", async () => {
+  setTree([node({ key: "parent" }), node({ key: "child", depth: 2 })]);
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await screen.getByRole("button", { name: "Expand map" }).click();
+  const map = screen.getByTestId("agent-map");
+  await expect.element(map.getByText("parent")).toBeVisible();
+  await map.getByRole("button", { name: /child/ }).click();
+  await expect.element(screen.getByRole("button", { name: "Open thread" })).toBeVisible();
+  await screen.getByRole("button", { name: "Open thread" }).click();
+  expect(state.openSideThread).toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Expand map" }).click();
+  await screen.getByTestId("agent-map").getByRole("button", { name: /child/ }).click();
+  await screen.getByRole("button", { name: "Back to map" }).click();
+  await expect.element(screen.getByTestId("agent-map")).toBeVisible();
+});
+
+it("opens a remote agent from its detail card", async () => {
+  setTree([
+    node({
+      key: "remote",
+      remote: {
+        environmentId: EnvironmentId.make("other"),
+        threadId: ThreadId.make("remote"),
+        label: "Other",
+      },
+    }),
+  ]);
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await screen.getByRole("button", { name: "Expand map" }).click();
+  await screen
+    .getByTestId("agent-map")
+    .getByRole("button", { name: /remote/ })
+    .click();
+  await screen.getByRole("button", { name: "Open thread" }).click();
+  expect(state.remoteOpen).toHaveBeenCalledWith("primary");
+});
+
+it("shows prompt and tool calls and stops an agent when permitted", async () => {
+  setTree([node({ key: "worker" })]);
+  state.projection = {
+    projection: {
+      subagents: [
+        {
+          id: "worker",
+          childThreadId: "worker",
+          threadId: "root",
+          prompt: "Investigate",
+          startedAt: "now",
+          status: "running",
+          origin: "app_owned",
+        },
+      ],
+      visibleTurnItems: [{ item: { id: "tool", type: "command_execution", input: "npm test" } }],
+    },
+  };
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await screen.getByRole("button", { name: "Expand map" }).click();
+  await screen
+    .getByTestId("agent-map")
+    .getByRole("button", { name: /worker/ })
+    .click();
+  await expect.element(screen.getByText("Investigate")).toBeVisible();
+  await screen.getByText("Tool calls (1)").click();
+  await expect.element(screen.getByText("npm test")).toBeVisible();
+  await screen.getByRole("button", { name: "Stop" }).click();
+  expect(state.interrupt).toHaveBeenCalledWith({
+    environmentId,
+    input: { threadId: "root", subagentId: "worker" },
+  });
+});
+
+it("opens and stops background work and returns to an empty map", async () => {
+  setTree([]);
+  state.shell = {
+    source: {
+      pendingBackgroundTasks: [
+        { taskId: "server", kind: "command", description: "Dev server", command: "npm start" },
+      ],
+    },
+  };
+  await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
+  await screen.getByRole("button", { name: "Expand map" }).click();
+  const map = screen.getByTestId("agent-map");
+  expect(map.element().querySelectorAll(".ms-8")).toHaveLength(0);
+  await map.getByRole("button", { name: "Dev server" }).click();
+  await expect.element(screen.getByText("npm start")).toBeVisible();
+  await screen.getByRole("button", { name: "Stop" }).click();
+  expect(state.interrupt).toHaveBeenCalledWith({
+    environmentId,
+    input: { threadId: threadRef.threadId },
+  });
+  state.allowed = false;
+  await screen.rerender(<AgentsWorkflowPanel threadRef={threadRef} />);
+  expect(screen.getByRole("button", { name: "Stop" }).elements()).toHaveLength(0);
+  await screen.getByRole("button", { name: "Back to map" }).click();
+  await expect.element(screen.getByTestId("agent-map")).toBeVisible();
 });
 
 it("says who started each agent, where it runs, and why a waiting one is stuck", async () => {
