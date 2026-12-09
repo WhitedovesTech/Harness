@@ -1434,7 +1434,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:new-thread-without-project",
       searchTerms: ["new thread", "no project", "without project", "none", "chat"],
-      title: gt("New thread without a project"),
+      title: gt("New session without a project"),
       icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.newWithoutProject",
       run: () => startScratchThread(scratchTargetEnvironmentId),
@@ -1457,7 +1457,7 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "find-current-thread",
-      title: gt("Find in current thread"),
+      title: gt("Find in current session"),
       searchTerms: ["find", "search", "messages", "plans"],
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.find",
@@ -1540,11 +1540,11 @@ function OpenCommandPaletteDialog(props: {
       searchTerms:
         activeThreadReferenceCopyTarget.kind === "pull-request"
           ? ["copy", "pull request", "link", "reference"]
-          : ["copy", "thread", "thread id", "reference"],
+          : ["copy", "session", "session id", "thread", "reference"],
       title:
         activeThreadReferenceCopyTarget.kind === "pull-request"
           ? gt("Copy PR link")
-          : gt("Copy thread"),
+          : gt("Copy session"),
       description: activeThreadReferenceCopyTarget.description,
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "thread.copyReference",
@@ -1561,7 +1561,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:link-pull-request",
       searchTerms: ["link", "pull request", "pr", "attach", "stack"],
-      title: gt("Link pull request to thread"),
+      title: gt("Link pull request to session"),
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         openLinkPullRequestDialog(threadRef);
@@ -2799,7 +2799,7 @@ function OpenCommandPaletteDialog(props: {
       else
         toastManager.add({
           id: "thread-find-unavailable",
-          title: gt("Thread search is unavailable on this server."),
+          title: gt("Session search is unavailable on this server."),
           description: gt("Update the server to enable it."),
         });
       return;
@@ -3261,9 +3261,9 @@ function OpenCommandPaletteDialog(props: {
                       ),
                     }
                   : isThreadSearchPending
-                    ? { emptyStateMessage: gt("Searching thread messages…") }
+                    ? { emptyStateMessage: gt("Searching session messages…") }
                     : isThreadSearchFailed
-                      ? { emptyStateMessage: gt("Couldn't search thread messages.") }
+                      ? { emptyStateMessage: gt("Couldn't search session messages.") }
                       : {})}
         />
       </CommandPaletteThreadQueryContext>

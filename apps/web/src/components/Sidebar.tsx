@@ -3468,9 +3468,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
               >
                 {threadSearch.isPending
-                  ? gt("Searching thread messages…")
+                  ? gt("Searching session messages…")
                   : threadSearch.failed
-                    ? gt("Couldn't search thread messages")
+                    ? gt("Couldn't search session messages")
                     : gt("No sessions found")}
               </p>
             )
