@@ -50,11 +50,11 @@ html[data-tauri-mica] [data-chat-header] {
   background-color: color-mix(in srgb, var(--app-chrome-background) 74%, transparent);
 }
 
-/* The 36px app title bar sits above the shell, so the fixed toggle that aligns
-   with the Navigator/workspace headers drops below it on desktop widths. */
+/* Keep the fixed workspace toggle below the title bar and clear of the rail. */
 @media (min-width: 48rem) {
   [data-sidebar-control] {
     top: calc(2.25rem + var(--workspace-controls-top));
+    left: calc(3.5rem + var(--workspace-controls-left));
   }
 }
 

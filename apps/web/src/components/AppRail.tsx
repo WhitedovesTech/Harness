@@ -86,7 +86,7 @@ export function AppRail() {
     <nav
       data-app-rail=""
       aria-label={gt("Primary")}
-      className="hidden w-14 shrink-0 cursor-default flex-col items-center gap-1 border-r border-border/70 bg-(--app-chrome-background) px-2 py-2 text-sidebar-foreground select-none md:flex"
+      className="relative z-20 hidden w-14 shrink-0 cursor-default flex-col items-center gap-1 border-r border-border/70 bg-(--app-chrome-background) px-2 py-2 text-sidebar-foreground select-none md:flex"
     >
       <RailItem label={gt("Home")} active={pathname === "/"} onClick={goHome}>
         <HouseIcon aria-hidden className="size-5" />

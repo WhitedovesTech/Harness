@@ -487,6 +487,7 @@ export function AppSidebarLayout({
                 <Sidebar
                   side="left"
                   collapsible="offcanvas"
+                  className="md:inset-y-9 md:bottom-0 md:left-14 md:h-auto md:group-data-[collapsible=offcanvas]:left-[calc(--spacing(14)-var(--sidebar-width))]"
                   data-app-sidebar=""
                   data-app-navigator=""
                   {...sidebarArea}
