@@ -159,6 +159,8 @@ const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPol
     shouldRunOpportunisticWork: true,
     updatedAt: TEST_EPOCH,
   }),
+  streamChanges: Stream.empty,
+  subscribeChanges: Effect.succeed(Stream.empty),
   shouldRunScopeWork: () => Effect.succeed(true),
   shouldRunOpportunisticWork: Effect.succeed(true),
 });
@@ -4522,11 +4524,15 @@ it.layer(
           assert.strictEqual(initialCodex?.installed, false);
           assert.deepStrictEqual(spawnedCommands, [firstMissing]);
 
-          const pendingRebuild = yield* Stream.toPull(
-            codexSnapshots.pipe(
+          // Subscribe concurrently: the rebuilt instance's warning snapshot can publish
+          // before its probe starts, and a late subscription would miss it.
+          const pendingRebuilds = yield* Queue.unbounded<ServerProvider>();
+          yield* codexSnapshots
+            .pipe(
               Stream.filter((provider) => provider.status === "warning" && !provider.installed),
-            ),
-          );
+              Stream.runForEach((provider) => Queue.offer(pendingRebuilds, provider)),
+            )
+            .pipe(Effect.forkChild, Effect.asVoid);
           yield* serverSettings.updateSettings({
             providerInstances: {
               ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
@@ -4540,7 +4546,7 @@ it.layer(
           yield* Deferred.succeed(allowLazySettingsStream, undefined);
 
           yield* Deferred.await(secondProbeStarted);
-          yield* pendingRebuild;
+          yield* Queue.take(pendingRebuilds);
           const rebuiltError = yield* Stream.toPull(
             codexSnapshots.pipe(Stream.filter((provider) => provider.status === "error")),
           );
