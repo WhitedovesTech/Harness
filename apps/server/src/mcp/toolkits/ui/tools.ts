@@ -70,7 +70,11 @@ const AppStateTool = Tool.make("ocean_app_state", {
   ...shared,
   description:
     "Read what the user currently sees in Ocean: screen, open thread, inspector tab, navigator filter, theme, and open dialogs. Call this before acting when you are unsure where the user is. Example: {} returns {screen:'thread', inspectorTab:'files', ...}.",
-  parameters: Schema.Struct({}),
+  parameters: Schema.Struct({
+    threadId: Schema.optional(Schema.String).annotate({
+      description: "Ignored. The client viewing the calling thread is always used.",
+    }),
+  }),
   success: AppState,
 })
   .annotate(Tool.Readonly, true)
