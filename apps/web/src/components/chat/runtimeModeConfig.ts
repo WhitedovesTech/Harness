@@ -18,7 +18,7 @@ export const runtimeModeConfig: Record<
   { label: string; description: string; icon: LucideIcon }
 > = {
   "approval-required": {
-    label: msg("Supervised", { $context: "permission mode, agent asks before acting" }),
+    label: msg("Ask first", { $context: "permission mode, agent asks before acting" }),
     description: msg("Ask before commands and file changes."),
     icon: LockIcon,
   },
@@ -33,7 +33,7 @@ export const runtimeModeConfig: Record<
     icon: ShieldCheckIcon,
   },
   "full-access": {
-    label: msg("Full access"),
+    label: msg("Full"),
     description: msg("Allow commands and edits without prompts."),
     // An open lock reads like a closed one at small sizes; a crossed shield does not.
     icon: ShieldOffIcon,

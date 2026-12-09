@@ -142,8 +142,7 @@ type SettingsNavGroup = {
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
-    heading: msg("Preferences"),
-    headingHidden: true,
+    heading: msg("You"),
     paths: [
       "/settings/account",
       "/settings/general",
@@ -156,7 +155,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: msg("Agents"),
+    heading: msg("Agents & models"),
     paths: [
       "/settings/providers",
       "/settings/threads",
@@ -166,16 +165,15 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: msg("Code"),
+    heading: msg("Workspace"),
     paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
   },
   {
-    heading: msg("Connections"),
+    heading: msg("Network"),
     paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
   },
   {
-    heading: msg("More"),
-    headingHidden: true,
+    heading: msg("Advanced"),
     paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
   },
 ];
@@ -409,7 +407,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-details-items",
-    title: msg("Thread details"),
+    title: msg("Context"),
     to: "/settings/appearance",
     searchTerms: [
       msg(

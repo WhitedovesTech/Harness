@@ -387,7 +387,7 @@ function RightPanelEmptyState(props: {
       onClick: props.onAddFiles,
     },
     {
-      label: msg("Diff"),
+      label: msg("Changes"),
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -501,7 +501,7 @@ function RightPanelEmptyState(props: {
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      aria-label={gt("Open a surface")}
+      aria-label={gt("Open a tool")}
       data-surface-launcher-keys={availableActions.map((action) => action.shortcut).join("")}
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
@@ -510,7 +510,7 @@ function RightPanelEmptyState(props: {
     >
       <div className="w-full max-w-xs py-6">
         <h3 className="mb-3 text-center font-medium text-foreground text-sm">
-          <T>Open a surface</T>
+          <T>Open a tool</T>
         </h3>
         <div className="flex flex-col gap-0.5">
           {actions.map((action) =>
@@ -603,7 +603,7 @@ function surfaceTitle(
 ): string {
   switch (surface.kind) {
     case "diff":
-      return resolve(msg("Diff"));
+      return resolve(msg("Changes"));
     case "files":
       return resolve(msg("Files"));
     case "file":
@@ -1197,7 +1197,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       onClick: props.onAddFiles,
     },
     {
-      label: msg("Diff"),
+      label: msg("Changes"),
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -1464,7 +1464,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? "empty"}`}
       workspaceLabel={
         focusedSurface
-          ? gt("Workspace panel: {title}", {
+          ? gt("Inspector: {title}", {
               title: surfaceTitle(
                 focusedSurface,
                 props.previewSessions,
@@ -1472,7 +1472,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 messages,
               ),
             })
-          : gt("Workspace panel")
+          : gt("Inspector")
       }
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}

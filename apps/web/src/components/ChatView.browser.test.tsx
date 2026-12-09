@@ -290,7 +290,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   await act(() => useRightPanelStore.getState().close(scopeThreadRef(ENVIRONMENT_ID, linked.id)));
   await expect
     .element(
-      page.getByRole("region", { name: "Thread details" }).getByRole("link", {
+      page.getByRole("region", { name: "Context" }).getByRole("link", {
         name: issueName,
         exact: true,
       }),
@@ -924,7 +924,7 @@ it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel"
     router: false,
   });
   const composer = page.getByTestId("composer-editor");
-  const toggle = page.getByRole("button", { name: "Toggle right panel", exact: true });
+  const toggle = page.getByRole("button", { name: "Toggle Inspector", exact: true });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await page.getByRole("button", { name: /^Files/ }).click();
@@ -976,7 +976,7 @@ it("applies agent panel commands in the active thread and acknowledges them", as
   const expectAcknowledgment = async (requestId: string) => {
     expect(await responses.get(requestId)?.promise).toEqual({ requestId, applied: true });
   };
-  const toggle = screen.getByRole("button", { name: "Toggle right panel", exact: true });
+  const toggle = screen.getByRole("button", { name: "Toggle Inspector", exact: true });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
   await apply("workflow", { action: "select_tab", tab: "workflow" });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
@@ -1202,7 +1202,7 @@ it("opening Settings without a page event closes the composer model picker and p
   await expect.element(search).not.toBeInTheDocument();
 
   await act(() => router.navigate({ to: "/draft/$draftId", params: { draftId } }));
-  await page.getByRole("button", { name: /^Permissions: / }).click();
+  await page.getByRole("button", { name: /^Autonomy: / }).click();
   // The modal Settings dialog aria-hides everything outside it, so match text, not role.
   const permissions = page.getByText("Allow commands and edits without prompts.").last();
   await expect.element(permissions).toBeVisible();

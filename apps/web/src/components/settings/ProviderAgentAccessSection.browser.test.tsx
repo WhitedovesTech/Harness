@@ -33,8 +33,8 @@ it("lists the permission modes a provider supports and the MCP tools agents get"
       provider={provider(["approval-required", "full-access"])}
     />,
   );
-  await expect.element(screen.getByText("Supervised")).toBeVisible();
-  await expect.element(screen.getByText("Full access")).toBeVisible();
+  await expect.element(screen.getByText("Ask first")).toBeVisible();
+  await expect.element(screen.getByText("Full")).toBeVisible();
   expect(screen.getByText("Auto-accept edits").elements()).toHaveLength(0);
   await expect.element(screen.getByText("Pull requests")).toBeVisible();
   // The user withheld browser access, so agents do not get it.

@@ -91,7 +91,7 @@ export function UsageSystem({
 
   return (
     <section
-      aria-label={label ?? gt("System usage")}
+      aria-label={label ?? gt("Machine usage")}
       aria-busy={telemetry.isPending}
       className="flex flex-col gap-5 rounded-2xl border border-border/60 bg-card/50 p-5 shadow-xs"
     >

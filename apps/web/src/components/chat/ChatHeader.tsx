@@ -186,7 +186,7 @@ export const ChatHeader = memo(function ChatHeader({
       originalTitle: renamingTitle ?? activeThreadTitle,
     });
     if (resolution.action === "reject-empty") {
-      toastManager.add({ type: "warning", title: gt("Thread title cannot be empty") });
+      toastManager.add({ type: "warning", title: gt("Session title cannot be empty") });
       return;
     }
     if (resolution.action === "noop") return;
@@ -198,7 +198,7 @@ export const ChatHeader = memo(function ChatHeader({
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Failed to rename thread"),
+          title: gt("Failed to rename session"),
           description: error instanceof Error ? error.message : gt("An error occurred."),
         });
       }
@@ -264,7 +264,7 @@ export const ChatHeader = memo(function ChatHeader({
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
-        ariaLabel={gt("Thread breadcrumb")}
+        ariaLabel={gt("Session breadcrumb")}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
         {activeProject ? (
@@ -274,7 +274,7 @@ export const ChatHeader = memo(function ChatHeader({
                 render={
                   <button
                     type="button"
-                    aria-label={gt("New thread in {project}", { project: activeProjectName })}
+                    aria-label={gt("New session in {project}", { project: activeProjectName })}
                     onClick={onNewThreadInProject}
                     className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
@@ -282,7 +282,7 @@ export const ChatHeader = memo(function ChatHeader({
                 label={
                   <>
                     <T>
-                      New thread in <Var>{activeProjectName}</Var>
+                      New session in <Var>{activeProjectName}</Var>
                     </T>
                   </>
                 }
@@ -308,7 +308,7 @@ export const ChatHeader = memo(function ChatHeader({
                 render={
                   <button
                     type="button"
-                    aria-label={gt("Open parent thread: {title}", {
+                    aria-label={gt("Open parent session: {title}", {
                       title: parentThreadLink.title,
                     })}
                     onClick={() => onOpenThread(parentThreadLink.threadId)}
@@ -340,7 +340,7 @@ export const ChatHeader = memo(function ChatHeader({
             <input
               autoFocus
               dir="auto"
-              aria-label={gt("Thread title")}
+              aria-label={gt("Session title")}
               className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
               defaultValue={renamingTitle}
               onBlur={(event) => {
@@ -362,7 +362,7 @@ export const ChatHeader = memo(function ChatHeader({
               render={
                 <button
                   type="button"
-                  aria-label={gt("Thread actions for {title}", { title: activeThreadTitle })}
+                  aria-label={gt("Session actions for {title}", { title: activeThreadTitle })}
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}

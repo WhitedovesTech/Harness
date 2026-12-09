@@ -453,7 +453,7 @@ export function UsagePage() {
         {showingSystem ? null : (
           <Button
             onClick={refreshWindow}
-            aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
+            aria-label={showingLimits ? gt("Refresh plans") : gt("Refresh usage")}
             aria-busy={isRefreshing}
             disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
             size="icon-sm"
@@ -512,7 +512,7 @@ export function UsagePage() {
         {showingSystem ? null : (
           <Button
             onClick={refreshWindow}
-            aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
+            aria-label={showingLimits ? gt("Refresh plans") : gt("Refresh usage")}
             aria-busy={isRefreshing}
             disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
             size="icon-sm"
@@ -539,10 +539,10 @@ export function UsagePage() {
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
-                    ? gt("Connect an environment to see limits.")
+                    ? gt("Connect an environment to see plans.")
                     : gt("Connect an environment to see usage.")
                   : showingLimits
-                    ? gt("Select an environment to see limits.")
+                    ? gt("Select an environment to see plans.")
                     : gt("Select an environment to see usage.")}
               </p>
             ) : showingSystem ? (

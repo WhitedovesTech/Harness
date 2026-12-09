@@ -41,7 +41,7 @@ export function ThreadDetailsItemsRow() {
                 variant="outline"
                 size="sm"
                 className="w-full justify-between sm:w-40"
-                aria-label={gt("Thread details: {enabled} of {total} on", {
+                aria-label={gt("Context: {enabled} of {total} on", {
                   enabled,
                   total: THREAD_DETAILS_ITEMS.length,
                 })}
