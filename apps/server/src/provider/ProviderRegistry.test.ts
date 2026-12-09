@@ -4527,12 +4527,11 @@ it.layer(
           // Subscribe concurrently: the rebuilt instance's warning snapshot can publish
           // before its probe starts, and a late subscription would miss it.
           const pendingRebuilds = yield* Queue.unbounded<ServerProvider>();
-          yield* codexSnapshots
-            .pipe(
-              Stream.filter((provider) => provider.status === "warning" && !provider.installed),
-              Stream.runForEach((provider) => Queue.offer(pendingRebuilds, provider)),
-            )
-            .pipe(Effect.forkChild, Effect.asVoid);
+          const warningSnapshots = codexSnapshots.pipe(
+            Stream.filter((provider) => provider.status === "warning" && !provider.installed),
+            Stream.runForEach((provider) => Queue.offer(pendingRebuilds, provider)),
+          );
+          yield* warningSnapshots.pipe(Effect.forkChild, Effect.asVoid);
           yield* serverSettings.updateSettings({
             providerInstances: {
               ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
