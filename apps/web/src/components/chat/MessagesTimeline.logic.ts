@@ -2763,6 +2763,12 @@ export function computeStableMessagesTimelineRows(
   return anyChanged ? { byId: next, result } : previous;
 }
 
+// Streaming patches rebuild group arrays around mostly-identical entries; an elementwise
+// reference pass settles those without walking every entry's structure.
+function sameEntryReferences(a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean {
+  return a.length === b.length && a.every((entry, index) => entry === b[index]);
+}
+
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
   if (a.kind !== b.kind || a.id !== b.id) return false;
 
@@ -2859,7 +2865,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.projectedItem === (b as typeof a).projectedItem &&
         a.resourceSummary === (b as typeof a).resourceSummary &&
-        Equal.equals(a.subagents, (b as typeof a).subagents)
+        (a.subagents === (b as typeof a).subagents ||
+          (a.subagents !== undefined &&
+            (b as typeof a).subagents !== undefined &&
+            (sameEntryReferences(a.subagents, (b as typeof a).subagents) ||
+              Equal.equals(a.subagents, (b as typeof a).subagents))))
       );
 
     case "work": {
@@ -2867,7 +2877,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.isExpandedToolGroup === bw.isExpandedToolGroup &&
         a.displayLabel === bw.displayLabel &&
-        Equal.equals(a.groupedEntries, bw.groupedEntries)
+        (a.groupedEntries === bw.groupedEntries ||
+          sameEntryReferences(a.groupedEntries, bw.groupedEntries) ||
+          Equal.equals(a.groupedEntries, bw.groupedEntries))
       );
     }
 
@@ -2878,8 +2890,10 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
-        Equal.equals(a.entry, bw.entry) &&
-        Equal.equals(a.groupedEntries, bw.groupedEntries)
+        (a.entry === bw.entry || Equal.equals(a.entry, bw.entry)) &&
+        (a.groupedEntries === bw.groupedEntries ||
+          sameEntryReferences(a.groupedEntries, bw.groupedEntries) ||
+          Equal.equals(a.groupedEntries, bw.groupedEntries))
       );
     }
 
