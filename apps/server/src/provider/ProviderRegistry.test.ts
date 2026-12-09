@@ -2808,20 +2808,25 @@ it.layer(
         return yield* effect(shell);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-    it.effect.each([
-      {
-        name: "Windows PATH",
-        platform: "win32" as const,
-        path: "C:\\Windows",
-        expectedPath: "C:\\Windows;C:\\Tools",
-      },
-      {
-        name: "login-shell PATH",
-        platform: "linux" as const,
-        path: "/usr/bin",
-        expectedPath: "/opt/late:/usr/bin",
-      },
-    ])("rebuilds only instances missing their CLI when a refresh finds a new $name", (host) =>
+    it.effect.each(
+      [
+        {
+          name: "Windows PATH",
+          platform: "win32" as const,
+          path: "C:\\Windows",
+          expectedPath: "C:\\Windows;C:\\Tools",
+        },
+        {
+          name: "login-shell PATH",
+          platform: "linux" as const,
+          path: "/usr/bin",
+          expectedPath: "/opt/late:/usr/bin",
+        },
+      ].filter(
+        (host) =>
+          host.name !== "login-shell PATH" || HostProcess.Platform.defaultValue() !== "win32",
+      ),
+    )("rebuilds only instances missing their CLI when a refresh finds a new $name", (host) =>
       withLateLoginShell((shell) => {
         const env: NodeJS.ProcessEnv = { PATH: host.path, SHELL: shell };
         return Effect.gen(function* () {
