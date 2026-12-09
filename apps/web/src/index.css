@@ -460,11 +460,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
+  background: color-mix(in srgb, var(--popover) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   border-color: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
-  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  box-shadow: 0 20px 56px -20px rgb(0 0 0 / 48%);
 
   @variant dark {
     border-color: color-mix(in srgb, var(--color-white) 8%, transparent);
@@ -491,7 +491,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 @utility dropdown-glass {
   background: color-mix(
     in srgb,
-    var(--popover) 18%,
+    var(--popover) 32%,
     color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
   );
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

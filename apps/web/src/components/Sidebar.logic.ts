@@ -993,6 +993,23 @@ export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): Si
   return "ready";
 }
 
+export type SidebarQuickFilter = "all" | "running" | "attention";
+
+export function matchesSidebarQuickFilter(
+  thread: ThreadStatusInput & SidebarThreadStatusInput,
+  filter: Exclude<SidebarQuickFilter, "all">,
+): boolean {
+  const status = resolveSidebarRowStatus(thread);
+  if (filter === "running") return status === "working" || status === "preparing";
+  return (
+    status === "approval" ||
+    status === "input" ||
+    status === "request" ||
+    status === "limited" ||
+    status === "failed"
+  );
+}
+
 /** Sidebar row status: a failure the user has already opened settles to ready, like Done. */
 export function resolveSidebarRowStatus(
   thread: ThreadStatusInput & SidebarThreadStatusInput,

@@ -1,3 +1,4 @@
+import { PinIcon } from "lucide-react";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -79,19 +80,29 @@ export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
+  persistent?: boolean;
   isDropTarget: boolean;
 }) {
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="pointer-events-none relative mx-0.5 -mb-px h-0"
+      className={cn("pointer-events-none relative mx-0.5", props.persistent ? "h-7" : "-mb-px h-0")}
     >
-      {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+      {props.visible || props.persistent ? (
+        <div
+          className={cn(
+            "absolute inset-x-2 flex items-center gap-2",
+            props.persistent ? "inset-y-0" : "sidebar-drag-boundary-label top-1 h-4",
+          )}
+        >
+          {props.persistent ? (
+            <PinIcon aria-hidden className="size-3 text-sidebar-muted-foreground" />
+          ) : null}
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
+              props.persistent && "text-2xs font-semibold tracking-wide",
               props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
             )}
           >

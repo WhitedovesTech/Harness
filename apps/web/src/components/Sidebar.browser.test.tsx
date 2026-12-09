@@ -264,6 +264,71 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+describe("sidebar quick filters", () => {
+  it("shows pinned and working indicators and filters by live thread status", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+
+    const active = project("Active project");
+    const pinned = threadShell(active.id, 1);
+    const running = {
+      ...pinned,
+      runtime: {
+        status: "running" as const,
+        activeRunId: null,
+        providerInstanceId: pinned.providerInstanceId,
+        providerName: null,
+        lastError: null,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const approval = { ...threadShell(active.id, 2), hasPendingApprovals: true };
+    const idle = threadShell(active.id, 3);
+    vi.mocked(useProjects).mockReturnValue([active]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([running, approval, idle]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn(),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    await expect.element(screen.getByTestId("sidebar-pinned-header")).toHaveTextContent("Pinned");
+    expect(
+      screen.getByTestId("sidebar-project-folder").element().querySelector(".lucide-activity"),
+    ).not.toBeNull();
+    expect(
+      screen.getByTestId("sidebar-row-card").element().querySelector(".lucide-activity"),
+    ).not.toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Running", exact: true }));
+    await expect.element(screen.getByText("Thread 1", { exact: true })).toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 2", { exact: true })).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 3", { exact: true })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Needs attention" }));
+    await expect.element(screen.getByText("Thread 1", { exact: true })).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 2", { exact: true })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All", exact: true }));
+    await expect.element(screen.getByTestId("sidebar-project-folder")).toBeInTheDocument();
+    await expect.element(screen.getByText("Thread 1", { exact: true })).toBeInTheDocument();
+  });
+});
+
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {

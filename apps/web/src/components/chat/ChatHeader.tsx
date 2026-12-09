@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@ocean/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon, LockKeyholeIcon } from "lucide-react";
+import { EllipsisIcon, LockKeyholeIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -219,7 +219,7 @@ export const ChatHeader = memo(function ChatHeader({
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
+    if ((event.target as HTMLElement).closest("[data-thread-actions-icon]") !== null) return;
     closeMenu();
     startRename();
   };
@@ -366,18 +366,18 @@ export const ChatHeader = memo(function ChatHeader({
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
               label={activeThreadTitle}
             >
-              <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
+              <h2 className="min-w-0 font-semibold" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
-              <ChevronDownIcon
+              <EllipsisIcon
                 aria-hidden
-                data-thread-title-chevron
-                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
+                data-thread-actions-icon
+                className="size-3.5 shrink-0 text-muted-foreground"
               />
             </SharedTooltipTrigger>
           ) : (

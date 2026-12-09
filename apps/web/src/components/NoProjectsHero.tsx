@@ -1,6 +1,6 @@
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { T, useGT } from "gt-react";
-import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
+import { FolderPlusIcon, FolderOpenIcon, MessageSquarePlusIcon } from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -24,12 +24,18 @@ export function NoProjectsHero() {
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background bg-radial from-primary/8 via-transparent to-transparent">
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <Empty size="hero" className="flex-1">
-          <div className="w-full max-w-lg px-8 py-12">
+          <div className="w-full max-w-lg px-6 py-12">
             <EmptyHeader className="max-w-none">
+              <div
+                aria-hidden
+                className="mb-4 flex size-14 items-center justify-center rounded-2xl border border-primary/20 bg-primary/8 text-primary shadow-sm"
+              >
+                <FolderOpenIcon className="size-6" />
+              </div>
               <EmptyTitle>
                 <T>What should we work on?</T>
               </EmptyTitle>
@@ -40,7 +46,7 @@ export function NoProjectsHero() {
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
                 <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
-                  <PlusIcon className="size-4" />
+                  <FolderPlusIcon />
                   <T>Add project</T>
                 </Button>
                 {scratchTargetEnvironmentId === null ? null : (
@@ -49,7 +55,7 @@ export function NoProjectsHero() {
                     variant="outline"
                     onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
                   >
-                    <MessageSquareDashedIcon className="size-4" />
+                    <MessageSquarePlusIcon />
                     <T>Start without a project</T>
                   </Button>
                 )}
