@@ -16,7 +16,10 @@ import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
@@ -34,6 +37,14 @@ export class BackgroundPolicy extends Context.Service<
       rpcClientId: RpcClientId,
     ) => Effect.Effect<void>;
     readonly snapshot: Effect.Effect<BackgroundPolicySnapshot>;
+    /** Snapshots published whenever leases change, so demand waiters wake without polling. */
+    readonly streamChanges: Stream.Stream<BackgroundPolicySnapshot>;
+    /** Changes buffered from the moment the scoped subscription is acquired. */
+    readonly subscribeChanges: Effect.Effect<
+      Stream.Stream<BackgroundPolicySnapshot>,
+      never,
+      Scope.Scope
+    >;
     readonly shouldRunScopeWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
     /** Host power and lock state only, for server-owned work that no client lease asks for. */
@@ -204,6 +215,11 @@ export const make = Effect.fn("background.policy.make")(function* () {
     Effect.orElseSucceed(() => getBackgroundActivityPresetSettings("balanced")),
   );
 
+  const changesPubSub = yield* Effect.acquireRelease(
+    PubSub.sliding<BackgroundPolicySnapshot>(1),
+    PubSub.shutdown,
+  );
+
   const snapshot = Effect.gen(function* () {
     const [hostPower, leases, now, settings] = yield* Effect.all([
       hostPowerMonitor.snapshot,
@@ -213,6 +229,11 @@ export const make = Effect.fn("background.policy.make")(function* () {
     ]);
     return computeSnapshot({ hostPower, leases, now, settings, updatedAt: now });
   });
+
+  const publishSnapshot = snapshot.pipe(
+    Effect.flatMap((next) => PubSub.publish(changesPubSub, next)),
+    Effect.asVoid,
+  );
 
   const reportClientActivity: BackgroundPolicy["Service"]["reportClientActivity"] = Effect.fn(
     "BackgroundPolicy.reportClientActivity",
@@ -235,6 +256,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
       expiresAt,
     };
     yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease, now));
+    yield* publishSnapshot;
   });
 
   const removeRpcClient: BackgroundPolicy["Service"]["removeRpcClient"] = (
@@ -249,7 +271,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
         }
       }
       return next;
-    });
+    }).pipe(Effect.andThen(publishSnapshot));
 
   const shouldRunScopeWork: BackgroundPolicy["Service"]["shouldRunScopeWork"] = Effect.fn(
     "BackgroundPolicy.shouldRunScopeWork",
@@ -287,6 +309,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
             }
             return next;
           });
+          yield* publishSnapshot;
         }),
       ),
     ),
@@ -296,6 +319,14 @@ export const make = Effect.fn("background.policy.make")(function* () {
     reportClientActivity,
     removeRpcClient,
     snapshot,
+    get streamChanges() {
+      return Stream.fromPubSub(changesPubSub);
+    },
+    get subscribeChanges() {
+      return PubSub.subscribe(changesPubSub).pipe(
+        Effect.map((subscription) => Stream.fromSubscription(subscription)),
+      );
+    },
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
     shouldRunHostWork,

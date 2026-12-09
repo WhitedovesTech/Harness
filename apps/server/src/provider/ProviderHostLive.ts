@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -56,6 +57,21 @@ export const layer = Layer.effect(
         subscribe: serverSettings.subscribeChanges,
       },
       shouldRunBackgroundWork: backgroundPolicy.shouldRunScopeWork,
+      awaitBackgroundDemand: Effect.fn("ProviderHost.awaitBackgroundDemand")((scope) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            // Subscribe before checking, so a lease reported in between is not missed.
+            const changes = yield* backgroundPolicy.subscribeChanges;
+            if (yield* backgroundPolicy.shouldRunScopeWork(scope)) return;
+            yield* changes.pipe(
+              Stream.mapEffect(() => backgroundPolicy.shouldRunScopeWork(scope)),
+              Stream.filter((demanded) => demanded),
+              Stream.take(1),
+              Stream.runDrain,
+            );
+          }),
+        ),
+      ),
       ...Option.match(lifecycleEvents, {
         onNone: () => ({}),
         onSome: (events) => ({ awaitServerReady: events.awaitReady }),

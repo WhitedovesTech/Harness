@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AuthSessionId,
   RpcClientId,
+  type BackgroundPolicySnapshot,
   type HostPowerSnapshot,
   type ClientActivityReportInput,
 } from "@ocean/contracts";
@@ -9,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../serverSettings.ts";
@@ -233,6 +235,27 @@ describe("BackgroundPolicy", () => {
         ),
       ),
     ),
+  );
+
+  it.effect("publishes a snapshot on subscribeChanges when a lease is reported", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const policy = yield* BackgroundPolicy.BackgroundPolicy;
+        const seen = yield* Queue.unbounded<BackgroundPolicySnapshot>();
+        const changes = yield* policy.subscribeChanges;
+        yield* Stream.runForEach(changes, (next) => Queue.offer(seen, next)).pipe(
+          Effect.asVoid,
+          Effect.forkScoped,
+        );
+        yield* policy.reportClientActivity(
+          AuthSessionId.make("session-1"),
+          RpcClientId.make(1),
+          makeReport({ scopes: [{ type: "provider-status" }] }),
+        );
+        const published = yield* Queue.take(seen);
+        assert.include(published.activeScopeKeys, "provider-status");
+      }),
+    ).pipe(Effect.provide(layerFor(nominalHostPower))),
   );
 
   it.effect("does not gate work on stale host power values", () =>
