@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/react";
 import type { EnvironmentId } from "@ocean/contracts";
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, MonitorIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
@@ -37,6 +37,12 @@ export function HostedEmptyState() {
 
         <Empty className="flex-1">
           <EmptyHeader>
+            <div
+              aria-hidden
+              className="mb-3 flex size-12 items-center justify-center rounded-xl border border-primary/20 bg-primary/8 text-primary"
+            >
+              <MonitorIcon className="size-5" />
+            </div>
             <EmptyTitle>
               {localEnvironmentOff ? <T>This computer is off</T> : <T>No computer connected</T>}
             </EmptyTitle>

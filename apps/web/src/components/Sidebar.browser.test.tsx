@@ -307,12 +307,12 @@ describe("sidebar quick filters", () => {
     );
 
     await expect.element(screen.getByTestId("sidebar-pinned-header")).toHaveTextContent("Pinned");
-    await expect
-      .element(screen.getByTestId("sidebar-project-folder"))
-      .toHaveTextContent(", working");
-    await expect
-      .element(screen.getByTestId("sidebar-row-card"))
-      .toHaveAccessibleName(/Thread 1.*Working/);
+    expect(
+      screen.getByTestId("sidebar-project-folder").element().querySelector(".lucide-activity"),
+    ).not.toBeNull();
+    expect(
+      screen.getByTestId("sidebar-row-card").element().querySelector(".lucide-activity"),
+    ).not.toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Running", exact: true }));
     await expect.element(screen.getByText("Thread 1", { exact: true })).toBeInTheDocument();

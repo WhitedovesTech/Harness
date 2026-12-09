@@ -515,7 +515,9 @@ function useSidebarThreads(input: {
 
   const runningProjectKeys = new Set(
     threads
-      .filter((thread) => matchesSidebarQuickFilter(thread, "running"))
+      .filter(
+        (thread) => thread.archivedAt === null && matchesSidebarQuickFilter(thread, "running"),
+      )
       .map((thread) => `${thread.environmentId}:${thread.projectId}`),
   );
   const selectMatches = (threads: readonly EnvironmentThreadShell[]) =>
@@ -2011,7 +2013,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top - listRect.top + SIDEBAR_DRAG_LABEL_HEIGHT * scale;
+        header.getBoundingClientRect().top -
+        listRect.top +
+        Math.max(header.offsetHeight, SIDEBAR_DRAG_LABEL_HEIGHT) * scale;
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2162,6 +2166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const draggedFromSection = dragState?.activeSection;
   const dragActivationY = dragState?.activationY;
   const dndCollisionDetection = (() => {
+    if (isQuickFiltering) return createSidebarCollisionDetection(() => false);
     if (draggedThreadKey === undefined || draggedFromSection === undefined)
       return createSidebarCollisionDetection(() => true);
     const source = threadByKey.get(draggedThreadKey);
@@ -2195,7 +2200,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
   })();
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (isQuickFiltering || projectFolders !== null) return;
     const activeKey = String(event.active.id);
     const activeSection = sectionByThreadKey.get(activeKey);
     const target =
