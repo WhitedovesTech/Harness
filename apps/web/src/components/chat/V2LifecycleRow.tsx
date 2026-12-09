@@ -54,6 +54,7 @@ import {
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
+  WorkflowIcon,
 } from "lucide-react";
 
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -513,8 +514,15 @@ function SubagentTimelineLink(props: {
         ? null
         : gt("{count} tokens in context", { count: formatContextWindowTokens(usage.usedTokens) })
       : gt("{count} tokens", { count: formatContextWindowTokens(reportedTokens) });
-  const childRequest = child?.pendingRuntimeRequest;
-  const approval = childRequest != null && childRequest.kind !== "user_input";
+  const childRequest =
+    child?.pendingRuntimeRequest ??
+    childProjection?.runtimeRequests.find((request) => request.status === "pending");
+  const waitingLabel =
+    childRequest == null
+      ? undefined
+      : childRequest.kind === "user_input"
+        ? gt("Waiting for your answer")
+        : gt("Waiting for approval");
   const cardStatus =
     !settled && (liveStatus === "waiting" || childRequest != null)
       ? "waiting"
@@ -554,10 +562,7 @@ function SubagentTimelineLink(props: {
             </span>
             <AgentStatus
               status={cardStatus}
-              label={
-                props.event?.label ??
-                (cardStatus === "waiting" && approval ? gt("Waiting for approval") : undefined)
-              }
+              label={props.event?.label ?? (cardStatus === "waiting" ? waitingLabel : undefined)}
             />
           </div>
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs tabular-nums text-muted-foreground">
@@ -575,6 +580,32 @@ function SubagentTimelineLink(props: {
           ) : null}
         </div>
         <div className="ms-auto flex shrink-0 items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              delay={200}
+              render={
+                <Button
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label={gt("Inspect {title} in agent map", { title: props.title })}
+                  onClick={() => openAgentMap(props.parentRef, props.subagentId)}
+                >
+                  <WorkflowIcon aria-hidden />
+                </Button>
+              }
+            />
+            <ThreadHoverCardPopup>
+              <SubagentTimelineTooltip
+                {...props}
+                elapsed={<AgentElapsed agent={timing} />}
+                model={agent?.executedModel ?? agent?.model ?? child?.modelSelection.model ?? null}
+                modelSelection={agent?.modelSelection}
+                status={liveStatus}
+                result={agent?.result ?? props.result}
+                progress={agent?.progress ?? props.progress}
+              />
+            </ThreadHoverCardPopup>
+          </Tooltip>
           {props.event === undefined && agent ? (
             <AgentStopButton agent={agent} environmentId={props.parentRef.environmentId} />
           ) : null}
@@ -591,36 +622,11 @@ function SubagentTimelineLink(props: {
           ) : null}
         </div>
       </div>
-      <div className="flex min-w-0 items-start justify-between gap-2 border-t border-border/60 px-3 py-1">
-        <AgentToolCalls tools={tools} />
-        <Tooltip>
-          <TooltipTrigger
-            delay={200}
-            render={
-              <Button
-                variant="ghost-muted"
-                size="xs"
-                className="ms-auto"
-                aria-label={gt("Inspect {title} in agent map", { title: props.title })}
-                onClick={() => openAgentMap(props.parentRef, props.subagentId)}
-              >
-                <T>Agent map</T>
-              </Button>
-            }
-          />
-          <ThreadHoverCardPopup>
-            <SubagentTimelineTooltip
-              {...props}
-              elapsed={<AgentElapsed agent={timing} />}
-              model={agent?.executedModel ?? agent?.model ?? child?.modelSelection.model ?? null}
-              modelSelection={agent?.modelSelection}
-              status={liveStatus}
-              result={agent?.result ?? props.result}
-              progress={agent?.progress ?? props.progress}
-            />
-          </ThreadHoverCardPopup>
-        </Tooltip>
-      </div>
+      {tools.length > 0 ? (
+        <div className="border-t border-border/60 px-3 py-1">
+          <AgentToolCalls tools={tools} />
+        </div>
+      ) : null}
     </div>
   );
 }

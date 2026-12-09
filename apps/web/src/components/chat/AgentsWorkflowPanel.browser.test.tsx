@@ -99,18 +99,30 @@ it("lists the orchestrator, then its agents with status and latest activity, nes
     node({ key: "plan", title: "Plan", status: "done", activity: "Wrote the plan" }),
     node({ key: "build", title: "Build", activity: "Compiling the router" }),
     node({ key: "lint", title: "Lint", depth: 2, status: "failed" }),
-    node({ key: "ask", title: "Ask", status: "waiting", threadId: null }),
+    node({ key: "ask", title: "Ask", status: "waiting", waitingOn: "approval", threadId: null }),
+    node({ key: "queue", title: "Queue", runtimeStatus: "pending" }),
+    node({ key: "cancel", title: "Cancel", status: "stopped", runtimeStatus: "cancelled" }),
   ]);
   await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
 
   await expect.element(screen.getByText("Ship the release")).toBeVisible();
   await expect.element(screen.getByText("Orchestrator")).toBeVisible();
-  await expect.element(screen.getByText("1 working · 1 waiting · 1 done · 1 failed")).toBeVisible();
+  await expect.element(screen.getByText(/3 agents running/)).toBeVisible();
   await expect.element(screen.getByText("Compiling the router")).toBeVisible();
+  await expect.element(screen.getByText("Starting", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Waiting for approval", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Failed", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Cancelled", { exact: true })).toBeVisible();
   // A task with no thread has nothing to open.
   expect(screen.getByRole("button", { name: "Open Ask chat" }).elements()).toHaveLength(0);
 
+  await screen.getByRole("button", { name: "Running", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "Open Build chat" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open Plan chat" }).elements()).toHaveLength(0);
+
+  await screen.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "Open Plan chat" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open Build chat" }).elements()).toHaveLength(0);
   await screen.getByRole("button", { name: "Open Lint chat" }).click();
   expect(state.openSideThread).toHaveBeenCalledWith(
     expect.objectContaining({
