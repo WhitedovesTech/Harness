@@ -1,5 +1,6 @@
 import {
   OrchestratorMcpFailure,
+  type AppState,
   type PanelControlAction,
   type PanelControlRequest,
   type PanelControlResponse,
@@ -17,7 +18,7 @@ import * as Stream from "effect/Stream";
 interface Client {
   readonly sessionId: string;
   readonly queue: Queue.Queue<PanelControlRequest>;
-  pending?: { requestId: string; result: Deferred.Deferred<boolean> };
+  pending?: { requestId: string; result: Deferred.Deferred<PanelControlResponse> };
 }
 
 export class PanelControl extends Context.Service<
@@ -31,7 +32,7 @@ export class PanelControl extends Context.Service<
     readonly control: (
       threadId: ThreadId,
       command: PanelControlAction,
-    ) => Effect.Effect<void, OrchestratorMcpFailure>;
+    ) => Effect.Effect<AppState | undefined, OrchestratorMcpFailure>;
   }
 >()("ocean/mcp/PanelControl") {}
 
@@ -58,7 +59,11 @@ const make = Effect.gen(function* () {
             const viewers = clients.get(threadId);
             viewers?.delete(client);
             if (viewers?.size === 0) clients.delete(threadId);
-            if (client.pending) yield* Deferred.succeed(client.pending.result, false);
+            if (client.pending)
+              yield* Deferred.succeed(client.pending.result, {
+                requestId: client.pending.requestId,
+                applied: false,
+              });
             yield* Queue.shutdown(client.queue);
           }),
       ).pipe(Effect.map((client) => Stream.fromQueue(client.queue))),
@@ -70,7 +75,7 @@ const make = Effect.gen(function* () {
   ) {
     const client = pending.get(response.requestId);
     if (client?.sessionId === sessionId && client.pending?.requestId === response.requestId) {
-      yield* Deferred.succeed(client.pending.result, response.applied);
+      yield* Deferred.succeed(client.pending.result, response);
     }
   });
 
@@ -78,7 +83,7 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     command: PanelControlAction,
   ) {
-    const result = yield* Deferred.make<boolean>();
+    const result = yield* Deferred.make<PanelControlResponse>();
     const requestId = yield* random.uuidV4();
     const reservation = Effect.gen(function* () {
       const client = [...(clients.get(threadId) ?? [])].at(-1);
@@ -88,20 +93,24 @@ const make = Effect.gen(function* () {
       pending.set(requestId, client);
       return client;
     });
-    yield* Effect.acquireUseRelease(
+    return yield* Effect.acquireUseRelease(
       reservation,
       (client) =>
         Effect.gen(function* () {
           if (!(yield* Queue.offer(client.queue, { requestId, command }))) {
             return yield* fail("The client is no longer accepting panel commands.");
           }
-          const applied = yield* Deferred.await(result).pipe(
+          const response = yield* Deferred.await(result).pipe(
             Effect.timeoutOrElse({
               duration: "5 seconds",
               orElse: () => Effect.fail(fail("The client did not acknowledge the panel command.")),
             }),
           );
-          if (!applied) return yield* fail("This panel action is unavailable in the current view.");
+          if (!response.applied)
+            return yield* fail(
+              "This action is unavailable in the current view. Open this thread in the web or desktop app first, then try again.",
+            );
+          return response.state;
         }),
       (client) =>
         Effect.sync(() => {
