@@ -120,7 +120,7 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
+    await userEvent.click(screen.getByRole("button", { name: "New session", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
@@ -187,7 +187,7 @@ describe("sidebar project folder new thread", () => {
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "New thread in acme/demo-repo" }));
+    await userEvent.click(screen.getByRole("button", { name: "New session in acme/demo-repo" }));
 
     expect(startThread).toHaveBeenCalledExactlyOnceWith(dev1ProjectRef);
   });
@@ -314,12 +314,12 @@ describe("sidebar quick filters", () => {
       screen.getByTestId("sidebar-row-card").element().querySelector(".lucide-activity"),
     ).not.toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "Running", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Active", exact: true }));
     await expect.element(screen.getByText("Thread 1", { exact: true })).toBeInTheDocument();
     await expect.element(screen.getByText("Thread 2", { exact: true })).not.toBeInTheDocument();
     await expect.element(screen.getByText("Thread 3", { exact: true })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Needs attention" }));
+    await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
     await expect.element(screen.getByText("Thread 1", { exact: true })).not.toBeInTheDocument();
     await expect.element(screen.getByText("Thread 2", { exact: true })).toBeInTheDocument();
 

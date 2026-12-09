@@ -59,11 +59,14 @@ export function SidebarThreadHeader({
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
   const newThreadLabel = newThreadShortcutLabel
-    ? gt("New thread ({shortcut})", { shortcut: newThreadShortcutLabel })
-    : gt("New thread");
+    ? gt("New session ({shortcut})", { shortcut: newThreadShortcutLabel })
+    : gt("New session");
 
   return (
     <div className="flex flex-col gap-2.5">
+      <h2 className="px-0.5 text-sm font-semibold tracking-tight text-sidebar-foreground">
+        {gt("Sessions")}
+      </h2>
       <SharedTooltipTrigger
         render={
           <Button type="button" size="sm" disabled={newThreadDisabled} onClick={onNewThread} />
@@ -74,10 +77,10 @@ export function SidebarThreadHeader({
               <span>{newThreadLabel}</span>
               <span className="text-muted-foreground">
                 {newThreadInProjectShortcutLabel
-                  ? gt("New thread in current project: Shift+click ({shortcut})", {
+                  ? gt("New session in current project: Shift+click ({shortcut})", {
                       shortcut: newThreadInProjectShortcutLabel,
                     })
-                  : gt("New thread in current project: Shift+click")}
+                  : gt("New session in current project: Shift+click")}
               </span>
             </span>
           ) : (
@@ -86,7 +89,7 @@ export function SidebarThreadHeader({
         }
       >
         <SquarePenIcon />
-        {gt("New thread")}
+        {gt("New session")}
       </SharedTooltipTrigger>
       <div className="flex items-center gap-1">
         <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
@@ -99,7 +102,7 @@ export function SidebarThreadHeader({
             onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
             onKeyDown={onSearchKeyDown}
             placeholder={gt("Search", { $context: "search field placeholder" })}
-            aria-label={gt("Search threads")}
+            aria-label={gt("Search sessions")}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={resultsVisible}
@@ -117,7 +120,7 @@ export function SidebarThreadHeader({
               size="icon-micro"
               variant="ghost-muted"
               className="shrink-0"
-              aria-label={gt("Clear thread search")}
+              aria-label={gt("Clear session search")}
               onClick={() => {
                 onClearSearch();
                 searchInputRef.current?.focus();
@@ -132,7 +135,7 @@ export function SidebarThreadHeader({
       {hasProjects && !isSearching ? (
         <div className="overflow-x-auto py-px">
           <ToggleGroup
-            aria-label={gt("Filter threads")}
+            aria-label={gt("Filter sessions")}
             size="compact"
             className="w-full"
             value={[quickFilter]}
@@ -146,10 +149,10 @@ export function SidebarThreadHeader({
               {gt("All", { $context: "sidebar filter" })}
             </ToggleGroupItem>
             <ToggleGroupItem value="running" className="min-w-max grow">
-              {gt("Running", { $context: "sidebar filter" })}
+              {gt("Active", { $context: "sidebar filter" })}
             </ToggleGroupItem>
             <ToggleGroupItem value="attention" className="min-w-max grow">
-              {gt("Needs attention", { $context: "sidebar filter" })}
+              {gt("Needs you", { $context: "sidebar filter" })}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>

@@ -1330,7 +1330,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "new-thread", label: gt("New thread") },
+              { id: "new-thread", label: gt("New session") },
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -3412,7 +3412,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ref={searchResultsListRef}
                   id="sidebar-thread-search-results"
                   role="listbox"
-                  aria-label={gt("Thread search results")}
+                  aria-label={gt("Session search results")}
                   className="flex flex-col gap-px"
                 >
                   {threadSearchResults.map((thread, index) => {
@@ -3471,13 +3471,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ? gt("Searching thread messages…")
                   : threadSearch.failed
                     ? gt("Couldn't search thread messages")
-                    : gt("No threads found")}
+                    : gt("No sessions found")}
               </p>
             )
           ) : null}
           {isQuickFiltering && sidebarListItems.length === 0 ? (
             <p className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-              <T>No threads found</T>
+              <T>No sessions found</T>
             </p>
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
@@ -3511,13 +3511,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <span>
                     {settledCount > 0
                       ? scopedProjectGroups.length > 1
-                        ? gt("No active threads in these projects")
-                        : gt("No active threads in {project}", {
+                        ? gt("No active sessions in these projects")
+                        : gt("No active sessions in {project}", {
                             project: scopedProjectGroups[0]!.displayName,
                           })
                       : scopedProjectGroups.length > 1
-                        ? gt("No threads in these projects yet")
-                        : gt("No threads in {project} yet", {
+                        ? gt("No sessions in these projects yet")
+                        : gt("No sessions in {project} yet", {
                             project: scopedProjectGroups[0]!.displayName,
                           })}
                   </span>
@@ -3530,7 +3530,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </button>
                 </>
               ) : (
-                <T>No threads yet</T>
+                <T>No sessions yet</T>
               )}
             </div>
           ) : null}
@@ -3802,7 +3802,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Archived", { $context: "sidebar section" })}
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
@@ -3818,7 +3818,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionPlaceholder
                               key="settled-placeholder"
                               marker="settled-placeholder"
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Archived", { $context: "sidebar section" })}
                               showHint={
                                 from !== null &&
                                 (renderedSettledThreads.length === 0 ||
@@ -3854,7 +3854,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         {olderSettledShelf.loading
                           ? gt("Loading")
                           : olderSettledShelf.failed
-                            ? gt("Could not load older threads. Retry")
+                            ? gt("Could not load older sessions. Retry")
                             : gt(
                                 "{count, plural, one {Show {count} more} other {Show {count} more}}",
                                 {
