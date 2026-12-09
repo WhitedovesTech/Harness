@@ -307,6 +307,8 @@ import {
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { HomeRecentSessions } from "./chat/HomeRecentSessions";
+import { Button } from "./ui/button";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import {
   BranchRestoreConfirmHost,
@@ -3556,6 +3558,14 @@ export default function ChatView(props: ChatViewProps) {
     addFolders: addDroppedFoldersToComposer,
   });
 
+  const insertHomeSuggestion = (prompt: string) => {
+    const current = draftId
+      ? (useComposerDraftStore.getState().getComposerDraft(draftId)?.prompt ?? "")
+      : "";
+    const next = current.trim() ? `${current.trimEnd()} ${prompt}` : prompt;
+    useComposerDraftStore.getState().setPrompt(composerDraftTarget, next);
+    scheduleComposerFocusStable();
+  };
   const threadDetailsPanelNode = (
     <ThreadDetailsPanel
       embedded={inspectorContextInPanel}
@@ -4201,6 +4211,38 @@ export default function ChatView(props: ChatViewProps) {
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
                     />
+                    {isDraftHeroState ? (
+                      <div className="pointer-events-auto mx-auto w-full max-w-(--chat-content-max-width)">
+                        <div className="flex flex-wrap justify-center gap-2">
+                          {[
+                            {
+                              label: gt("Explain this project"),
+                              prompt:
+                                "Explain this project: what it does, how it is structured, and where things live.",
+                            },
+                            {
+                              label: gt("Fix a failing test"),
+                              prompt: "Find the failing tests and fix them.",
+                            },
+                            {
+                              label: gt("Review recent changes"),
+                              prompt: "Review the recent changes and summarise the risks.",
+                            },
+                          ].map((suggestion) => (
+                            <Button
+                              key={suggestion.label}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => insertHomeSuggestion(suggestion.prompt)}
+                            >
+                              {suggestion.label}
+                            </Button>
+                          ))}
+                        </div>
+                        <HomeRecentSessions />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { T } from "gt-react";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { HomeGreeting } from "./HomeGreeting";
+import { Empty, EmptyDescription, EmptyHeader } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { isElectron } from "../env";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
@@ -11,12 +12,12 @@ export function NoActiveThreadState() {
         <WorkspacePageHeader electron={isElectron} className="border-b border-border">
           {isElectron ? (
             <span className="text-xs text-muted-foreground/50">
-              <T>No active thread</T>
+              <T>No active session</T>
             </span>
           ) : (
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-foreground md:text-muted-foreground/60">
-                <T>No active thread</T>
+                <T>No active session</T>
               </span>
             </div>
           )}
@@ -25,11 +26,11 @@ export function NoActiveThreadState() {
         <Empty className="flex-1">
           <div className="w-full max-w-lg px-8 py-12">
             <EmptyHeader className="max-w-none">
-              <EmptyTitle>
-                <T>Pick a thread to continue</T>
-              </EmptyTitle>
+              <p className="text-center font-semibold text-3xl text-foreground tracking-tight">
+                <HomeGreeting />
+              </p>
               <EmptyDescription>
-                <T>Select an existing thread or create a new one to get started.</T>
+                <T>Pick a session to continue, or start a new one.</T>
               </EmptyDescription>
             </EmptyHeader>
           </div>
