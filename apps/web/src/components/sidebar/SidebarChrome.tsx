@@ -187,8 +187,8 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium tracking-tight">
-      <OceanWordmark aria-hidden className="size-4 shrink-0" />
+    <span className="inline-flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight">
+      <OceanWordmark aria-hidden className="size-5 shrink-0" />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",

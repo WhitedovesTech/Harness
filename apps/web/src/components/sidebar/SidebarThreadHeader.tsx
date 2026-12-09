@@ -63,7 +63,31 @@ export function SidebarThreadHeader({
     : gt("New thread");
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
+      <SharedTooltipTrigger
+        render={
+          <Button type="button" size="sm" disabled={newThreadDisabled} onClick={onNewThread} />
+        }
+        label={
+          showNewThreadInProjectHint ? (
+            <span className="flex flex-col gap-0.5">
+              <span>{newThreadLabel}</span>
+              <span className="text-muted-foreground">
+                {newThreadInProjectShortcutLabel
+                  ? gt("New thread in current project: Shift+click ({shortcut})", {
+                      shortcut: newThreadInProjectShortcutLabel,
+                    })
+                  : gt("New thread in current project: Shift+click")}
+              </span>
+            </span>
+          ) : (
+            newThreadLabel
+          )
+        }
+      >
+        <SquarePenIcon />
+        {gt("New thread")}
+      </SharedTooltipTrigger>
       <div className="flex items-center gap-1">
         <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
           <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
@@ -103,32 +127,7 @@ export function SidebarThreadHeader({
             </Button>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center">
-          {hasProjects ? projectScope : null}
-          <SidebarHeaderIconButton
-            label={gt("New thread")}
-            tooltip={
-              showNewThreadInProjectHint ? (
-                <span className="flex flex-col gap-0.5">
-                  <span>{newThreadLabel}</span>
-                  <span className="text-muted-foreground">
-                    {newThreadInProjectShortcutLabel
-                      ? gt("New thread in current project: Shift+click ({shortcut})", {
-                          shortcut: newThreadInProjectShortcutLabel,
-                        })
-                      : gt("New thread in current project: Shift+click")}
-                  </span>
-                </span>
-              ) : (
-                newThreadLabel
-              )
-            }
-            disabled={newThreadDisabled}
-            onClick={onNewThread}
-          >
-            <SquarePenIcon />
-          </SidebarHeaderIconButton>
-        </div>
+        <div className="flex shrink-0 items-center">{hasProjects ? projectScope : null}</div>
       </div>
       {hasProjects && !isSearching ? (
         <div className="overflow-x-auto py-px">

@@ -14,6 +14,10 @@
   "permissions": [
     "core:default",
     "core:event:allow-listen",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
     "core:webview:deny-internal-toggle-devtools",
     "allow-pick-folder",
     "allow-open-external-url",
