@@ -610,6 +610,8 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    // The update access request builds a client before the updater plugin initializes TLS.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let state = Arc::new(AppState {
         status: Mutex::new("Starting Ocean…".to_string()),
         ..Default::default()

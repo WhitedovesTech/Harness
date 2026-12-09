@@ -2719,6 +2719,7 @@ dependencies = [
  "getrandom 0.4.3",
  "keyring",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
