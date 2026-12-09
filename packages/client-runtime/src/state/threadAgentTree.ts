@@ -60,6 +60,7 @@ export interface AgentTreeNode {
   readonly depth: number;
   readonly title: string;
   readonly status: AgentTreeStatus;
+  readonly runtimeStatus?: RuntimeSubagentStatus | undefined;
   readonly driver: ProviderDriverKind | null;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
@@ -280,6 +281,12 @@ function runtimeNode(input: {
     depth: input.depth,
     title: formatSubagentDisplayTitle(shell?.title ?? agent.title),
     status,
+    runtimeStatus:
+      shell?.activityRunStatus === "starting" || shell?.activityRunStatus === "preparing"
+        ? "pending"
+        : status === agentTreeStatus(agent.status)
+          ? agent.status
+          : undefined,
     driver: input.driver,
     providerInstanceId: shell?.providerInstanceId ?? input.providerInstanceId,
     model: agent.model ?? shell?.modelSelection.model ?? null,
@@ -320,6 +327,10 @@ function shellNode(input: {
     depth: input.depth,
     title: formatSubagentDisplayTitle(shell.title),
     status,
+    runtimeStatus:
+      shell.activityRunStatus === "starting" || shell.activityRunStatus === "preparing"
+        ? "pending"
+        : undefined,
     driver: null,
     providerInstanceId: shell.providerInstanceId,
     model: shell.modelSelection.model,

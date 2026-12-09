@@ -8,7 +8,7 @@ import { useGT, useMessages } from "gt-react";
 import { WorkflowIcon } from "lucide-react";
 
 import { useAgentTree, useQuietThreadProjection } from "../../state/entities";
-import { openAgentMap } from "./agentMapRequest";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { ComposerBanner } from "./ComposerBanner";
 
 /**
@@ -37,7 +37,7 @@ export function AgentsComposerTab({ threadRef }: { readonly threadRef: ScopedThr
         aria-label={gt("{summary}. Open agents.", { summary: headline })}
         className="text-muted-foreground transition-colors duration-200 hover:text-foreground"
         onPointerDown={(event) => event.preventDefault()}
-        onClick={() => openAgentMap(threadRef)}
+        onClick={() => useRightPanelStore.getState().open(threadRef, "workflow")}
       >
         <ComposerBanner.Icon>
           <WorkflowIcon />
@@ -55,7 +55,11 @@ export function AgentsComposerTab({ threadRef }: { readonly threadRef: ScopedThr
             }
           />
           <span className="truncate">
-            {gt("{count, plural, one {{count} agent} other {{count} agents}}", { count })}
+            {counts.live > 0
+              ? gt("{count, plural, one {{count} agent running} other {{count} agents running}}", {
+                  count,
+                })
+              : gt("{count, plural, one {{count} agent} other {{count} agents}}", { count })}
           </span>
         </ComposerBanner.Content>
       </ComposerBanner.Row>

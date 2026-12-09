@@ -3,6 +3,7 @@ import type { SideThreadOpenIntent } from "@ocean/client-runtime/side-thread";
 import { resolveSubagentMetadata } from "@ocean/client-runtime/state/subagent-display";
 import {
   agentTreeBreakdown,
+  agentTreeHeadline,
   type AgentTree,
   type AgentTreeNode,
   type AgentTreeStatus,
@@ -30,22 +31,29 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
+import {
+  AGENT_CARD_CLASS,
+  AgentStatus,
+  AgentStopButton,
+  AgentToolCalls,
+  summarizeAgentToolCalls,
+} from "./AgentCard";
 import { AgentDetailsPopover } from "./AgentDetailsPopover";
 import { openAgentMap, useAgentMapRequest } from "./agentMapRequest";
 import { AgentElapsed } from "./AgentElapsed";
-import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
+import { ThreadRelationshipIcon } from "./ThreadRelationshipIcon";
 
 const INITIAL_AGENT_COUNT = 40;
 const AGENT_PAGE_COUNT = 40;
 
 /** The raw status `ThreadRelationshipIcon` and its labels already know each state by. */
-const RAW_STATUS: Record<AgentTreeStatus, string> = {
+const RAW_STATUS = {
   working: "running",
   waiting: "waiting",
   done: "completed",
   failed: "failed",
   stopped: "interrupted",
-};
+} as const satisfies Record<AgentTreeStatus, string>;
 
 const ORCHESTRATOR_LABEL = msg("Orchestrator");
 
@@ -80,7 +88,10 @@ function MapBranches(props: {
           <button
             type="button"
             onClick={() => props.onSelect(branch.node)}
-            className="flex w-[300px] shrink-0 items-center gap-2 rounded-lg border border-border bg-card p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+            className={cn(
+              AGENT_CARD_CLASS,
+              "flex w-[300px] shrink-0 items-center gap-2 p-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+            )}
           >
             <AgentRowBody
               node={{ ...branch.node, depth: 0 }}
@@ -112,8 +123,8 @@ function AgentMap(props: {
   const setOpen = (value: boolean) => {
     if (!value) useAgentMapRequest.setState({ request: null });
   };
-  const projection = useQuietThreadProjection(props.threadRef)?.projection;
-  const shell = useThreadShell(props.threadRef)?.source;
+  const projection = useQuietThreadProjection(open ? props.threadRef : null)?.projection;
+  const shell = useThreadShell(open ? props.threadRef : null)?.source;
   const interrupt = useAtomCommand(threadEnvironment.interruptTurn);
   const canOperate = useEnvironmentScope(
     props.threadRef.environmentId,
@@ -145,22 +156,9 @@ function AgentMap(props: {
       ? scopeThreadRef(props.threadRef.environmentId, selected.threadId)
       : null;
   const childProjection = useQuietThreadProjection(childRef)?.projection;
-  const tools =
-    childProjection?.visibleTurnItems.filter(
-      ({ item }) => item.type === "command_execution" || item.type === "dynamic_tool",
-    ) ?? [];
-  const canStop =
-    canOperate &&
-    agent &&
-    agent.startedAt &&
-    ["pending", "running", "waiting"].includes(agent.status) &&
-    (agent.origin === "app_owned" ||
-      (agent.driver === "claudeAgent" &&
-        agent.runId != null &&
-        agent.nativeTaskRef?.strength === "strong" &&
-        agent.nativeTaskRef.nativeId !== null));
+  const tools = summarizeAgentToolCalls(childProjection?.visibleTurnItems ?? []);
   const { modelLabel } = useAgentModelLabel(selected ?? props.tree.root, props.providers);
-  const branches = mapBranches(props.tree.agents);
+  const branches = open && !selected ? mapBranches(props.tree.agents) : [];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button
@@ -214,26 +212,7 @@ function AgentMap(props: {
                 </pre>
               </details>
             ) : null}
-            {tools.length > 0 ? (
-              <details>
-                <summary className="cursor-pointer text-sm font-medium">
-                  <T>
-                    Tool calls (<Var>{tools.length}</Var>)
-                  </T>
-                </summary>
-                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                  {tools.map(({ item }) => (
-                    <li key={item.id}>
-                      {item.type === "command_execution"
-                        ? item.input
-                        : item.type === "dynamic_tool"
-                          ? item.toolName
-                          : null}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
+            <AgentToolCalls tools={tools} />
             <div className="flex flex-wrap items-center gap-2">
               {(selected.remote ? remoteOpener !== null : selected.threadId !== null) ? (
                 <Button
@@ -248,32 +227,11 @@ function AgentMap(props: {
                   <T>Open thread</T>
                 </Button>
               ) : null}
-              {canStop ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={stopping}
-                  onClick={async () => {
-                    if (
-                      !readEnvironmentScope(
-                        props.threadRef.environmentId,
-                        AuthOrchestrationOperateScope,
-                      )
-                    )
-                      return;
-                    setStopping(true);
-                    const result = await interrupt({
-                      environmentId: props.threadRef.environmentId,
-                      input: { threadId: agent.threadId, subagentId: agent.id },
-                    });
-                    setStopping(false);
-                    if (result._tag === "Failure")
-                      toastManager.add({ type: "error", title: gt("Could not stop subagent") });
-                  }}
-                >
-                  <T>Stop</T>
-                </Button>
-              ) : null}
+              <AgentStopButton
+                agent={agent}
+                environmentId={props.threadRef.environmentId}
+                size="sm"
+              />
             </div>
           </div>
         ) : selectedTask ? (
@@ -370,12 +328,6 @@ function AgentMap(props: {
   );
 }
 
-function statusTextClass(status: AgentTreeStatus) {
-  if (status === "failed") return "text-destructive";
-  if (status === "waiting") return "text-warning";
-  return "text-muted-foreground";
-}
-
 /** One level of indentation: a guide line, so nesting reads at a glance and rows keep their height. */
 function IndentGuides({ depth }: { readonly depth: number }) {
   return Array.from({ length: depth }, (_, level) => (
@@ -429,12 +381,11 @@ function AgentRowBody(props: {
   const { node } = props;
   const m = useMessages();
   const { provider, modelLabel } = useAgentModelLabel(node, props.providers);
-  const status = RAW_STATUS[node.status];
+  const status = node.runtimeStatus ?? RAW_STATUS[node.status];
   const startedBy = props.orchestrator ? null : startedByLabel(node, m);
   const where = node.location?.worktreePath ? node.location.branch : null;
   return (
     <>
-      <IndentGuides depth={node.depth} />
       <span className="mt-0.5 self-start">
         <ThreadRelationshipIcon
           driver={provider?.driver ?? node.driver ?? undefined}
@@ -444,27 +395,22 @@ function AgentRowBody(props: {
         />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium leading-4 text-foreground/90">
-            {node.title}
-          </span>
+        <span className="min-w-0 truncate text-sm font-medium leading-4 text-foreground">
+          {node.title}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <AgentStatus status={status} label={waitingLabel(node, m)} />
           {props.orchestrator ? (
-            <span className="shrink-0 text-2xs text-muted-foreground">{m(ORCHESTRATOR_LABEL)}</span>
-          ) : (
-            <>
-              <span className={cn("shrink-0 text-2xs", statusTextClass(node.status))}>
-                {waitingLabel(node, m) ?? threadRelationshipStatusLabel(status, m)}
-              </span>
-              {node.timing ? (
-                <span className="shrink-0 text-2xs tabular-nums text-muted-foreground empty:hidden">
-                  <AgentElapsed agent={node.timing} compact />
-                </span>
-              ) : null}
-            </>
-          )}
+            <span className="text-2xs text-muted-foreground">{m(ORCHESTRATOR_LABEL)}</span>
+          ) : null}
+          {node.timing ? (
+            <span className="text-2xs tabular-nums text-muted-foreground empty:hidden">
+              <AgentElapsed agent={node.timing} compact />
+            </span>
+          ) : null}
         </span>
         <span className="flex min-w-0 items-baseline gap-1.5 text-2xs text-muted-foreground">
-          <span className="shrink-0">{modelLabel}</span>
+          <span className="min-w-0 truncate">{modelLabel}</span>
           {startedBy ? <span className="min-w-0 truncate">{startedBy}</span> : null}
           {node.remote ? (
             <span className="shrink-0">
@@ -486,7 +432,7 @@ function AgentRowBody(props: {
 }
 
 const ROW_CLASS =
-  "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pe-1.5 ps-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 function AgentRow(props: {
   readonly environmentId: ScopedThreadRef["environmentId"];
@@ -509,24 +455,27 @@ function AgentRow(props: {
     />
   );
   return (
-    <li data-agent-status={props.node.status} className="flex min-w-0 items-center pe-1">
-      {onOpen === null ? (
-        <div className={cn(ROW_CLASS, "opacity-80")}>{body}</div>
-      ) : (
-        <button
-          type="button"
-          aria-label={gt("Open {title} chat", { title: props.node.title })}
-          className={cn(ROW_CLASS, "cursor-pointer hover:bg-foreground/5")}
-          {...trigger(onOpen, props.panel === false ? { panel: false } : undefined)}
-        >
-          {body}
-        </button>
-      )}
-      <AgentDetailsPopover
-        node={props.node}
-        environmentId={props.environmentId}
-        modelLabel={modelLabel}
-      />
+    <li data-agent-status={props.node.status} className="flex min-w-0 items-stretch">
+      <IndentGuides depth={Math.max(0, props.node.depth - 1)} />
+      <div className={cn(AGENT_CARD_CLASS, "flex min-w-0 flex-1 items-center pe-1")}>
+        {onOpen === null ? (
+          <div className={cn(ROW_CLASS, "opacity-80")}>{body}</div>
+        ) : (
+          <button
+            type="button"
+            aria-label={gt("Open {title} chat", { title: props.node.title })}
+            className={cn(ROW_CLASS, "cursor-pointer hover:bg-foreground/5")}
+            {...trigger(onOpen, props.panel === false ? { panel: false } : undefined)}
+          >
+            {body}
+          </button>
+        )}
+        <AgentDetailsPopover
+          node={props.node}
+          environmentId={props.environmentId}
+          modelLabel={modelLabel}
+        />
+      </div>
     </li>
   );
 }
@@ -567,7 +516,7 @@ function OrchestratorHeader(props: {
   const { modelLabel } = useAgentModelLabel(props.root, props.providers);
   return (
     <div className="shrink-0 border-b border-border px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2 ps-1">
+      <div className={cn(AGENT_CARD_CLASS, "flex min-w-0 items-center gap-2 p-2")}>
         <AgentRowBody
           node={props.root}
           providers={props.providers}
@@ -582,7 +531,7 @@ function OrchestratorHeader(props: {
         />
       </div>
       {props.counts.total > 0 ? (
-        <p className="mt-1 ps-6 text-2xs text-muted-foreground" role="status">
+        <p className="sr-only" role="status">
           {agentTreeBreakdown(props.counts, m)}
         </p>
       ) : null}
@@ -597,15 +546,26 @@ function OrchestratorHeader(props: {
 export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef }) {
   const { threadRef } = props;
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const tree = useAgentTree(threadRef);
   const providers = useEnvironmentProviders().get(threadRef.environmentId);
   const providerEntries = deriveProviderInstanceEntries(providers ?? []);
   const [visibleCount, setVisibleCount] = useState(INITIAL_AGENT_COUNT);
+  const [filter, setFilter] = useState<"all" | "running" | "done">("all");
   if (tree === null) return null;
   const { root, agents, counts } = tree;
-  const visible = agents.slice(0, visibleCount);
-  const hidden = agents.length - visible.length;
+  const filtered = agents.filter(
+    ({ status }) =>
+      filter === "all" || (filter === "running") === (status === "working" || status === "waiting"),
+  );
+  const visible = filtered.slice(0, visibleCount);
+  const hidden = filtered.length - visible.length;
+  const filters = [
+    { value: "all", label: gt("All", { $context: "agent panel filter" }) },
+    { value: "running", label: gt("Running", { $context: "agent status" }) },
+    { value: "done", label: gt("Done", { $context: "agent status" }) },
+  ] as const;
   const openThread = (node: AgentTreeNode, intent: SideThreadOpenIntent) => {
     if (node.threadId === null) return;
     openSideThread({
@@ -629,7 +589,12 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
         providers={providers}
         providerEntries={providerEntries}
       />
-      <div className="flex justify-end px-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 px-3 pt-1">
+        {counts.total > 0 ? (
+          <span className="rounded-md bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
+            {agentTreeHeadline(counts, m)}
+          </span>
+        ) : null}
         <AgentMap
           tree={tree}
           threadRef={threadRef}
@@ -638,13 +603,31 @@ export function AgentsWorkflowPanel(props: { readonly threadRef: ScopedThreadRef
           openThread={openThread}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {agents.length === 0 ? (
+      {agents.length > 0 ? (
+        <div className="flex items-center gap-1 px-3 pb-1">
+          {filters.map(({ value, label }) => (
+            <Button
+              key={value}
+              variant={filter === value ? "secondary" : "ghost-muted"}
+              size="xs"
+              aria-pressed={filter === value}
+              onClick={() => {
+                setFilter(value);
+                setVisibleCount(INITIAL_AGENT_COUNT);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        {filtered.length === 0 ? (
           <p className="px-2.5 py-1.5 text-2xs text-muted-foreground/70">
-            <T>No agents yet</T>
+            {agents.length === 0 ? <T>No agents yet</T> : <T>No agents match this filter</T>}
           </p>
         ) : (
-          <ul aria-label={gt("Agents")} className="m-0 list-none p-0">
+          <ul aria-label={gt("Agents")} className="m-0 list-none space-y-1.5 p-0">
             {visible.map((node) =>
               node.remote ? (
                 <RemoteAgentRow

@@ -71,8 +71,13 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   const gt = useGT();
   const m = useMessages();
   const groupId = `subagent-group:${row.id}`;
-  const [expanded, setExpanded] = useState(() =>
-    ctx.workGroupViewState.expandedEntries.has(groupId),
+  const collapsedGroupId = `collapsed:${groupId}`;
+  const [choice, setChoice] = useState(() =>
+    ctx.workGroupViewState.expandedEntries.has(groupId)
+      ? true
+      : ctx.workGroupViewState.expandedEntries.has(collapsedGroupId)
+        ? false
+        : null,
   );
   const members = (row.subagents ?? [row.projectedItem]).flatMap(({ item }) =>
     item.type === "subagent" ? [item] : [],
@@ -93,6 +98,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
     };
   });
   const summary = subagentGroupSummary(agents, m);
+  const expanded = choice ?? summary.active;
   const label = gt("{count, plural, one {{count} subagent} other {{count} subagents}}", {
     count: members.length,
   });
@@ -102,9 +108,9 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   );
   const toggleExpanded = (open: boolean) => {
     ctx.onToggleWorkEntry(row.id, expanded);
-    if (open) ctx.workGroupViewState.expandedEntries.add(groupId);
-    else ctx.workGroupViewState.expandedEntries.delete(groupId);
-    setExpanded(open);
+    ctx.workGroupViewState.expandedEntries.delete(open ? collapsedGroupId : groupId);
+    ctx.workGroupViewState.expandedEntries.add(open ? groupId : collapsedGroupId);
+    setChoice(open);
   };
   return (
     <WorkLogBlock continues={row.continuesWorkLog}>
@@ -162,7 +168,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
         {/* Virtualized rows must settle before disclosure scroll anchoring resumes. */}
         <CollapsiblePanel animate={false}>
           {expanded ? (
-            <div className="mt-1 mb-1 rounded-lg border border-border/60 bg-card/30 p-1">
+            <div className="my-1 flex flex-col gap-1.5">
               {members.map((item) => (
                 <V2LifecycleRow
                   environmentId={ctx.activeThreadEnvironmentId}
