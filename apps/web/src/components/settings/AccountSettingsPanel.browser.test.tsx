@@ -98,7 +98,7 @@ function resetAccount(entries: Entry[]) {
             {
               deviceId: THIS_DEVICE,
               platform: "desktop",
-              os: "Windows",
+              os: "darwin",
               appVersion: "0.1.12",
               lastSeen: new Date().toISOString(),
             },
@@ -108,6 +108,13 @@ function resetAccount(entries: Entry[]) {
               os: "iOS 19",
               appVersion: "0.1.11",
               lastSeen: new Date(Date.now() - 3 * 60_000).toISOString(),
+            },
+            {
+              deviceId: "device-windows",
+              platform: "desktop",
+              os: "win32",
+              appVersion: "0.1.12",
+              lastSeen: new Date(Date.now() - 60_000).toISOString(),
             },
           ],
         } satisfies AccountResult;
@@ -139,6 +146,10 @@ describe("AccountSettingsPanel", () => {
 
     await expect.element(page.getByText("This device")).toBeVisible();
     await expect.element(page.getByText("iOS · iOS 19")).toBeVisible();
+    await expect.element(page.getByText("Desktop · macOS")).toBeVisible();
+    await expect.element(page.getByText("Desktop · Windows")).toBeVisible();
+    expect(document.body.textContent).not.toContain("win32");
+    expect(document.body.textContent).not.toContain("darwin");
     await expect.element(page.getByText("No secrets yet")).toBeVisible();
     expect(state.accountAction).toHaveBeenCalledWith({ _tag: "devices" });
     expect(state.accountAction).toHaveBeenCalledWith({ _tag: "vaultList" });

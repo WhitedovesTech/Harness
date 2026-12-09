@@ -3408,7 +3408,15 @@
   "0b68e8da5bc715ab": "已取消",
   "c307c2e9e0cba819": "已停止",
   "ba2cf3dd6de0d1a6": "无法停止子智能体",
-  "858b2ac923cc5a83": ["工具调用（", { "i": 1, "k": "_gt_value_1", "v": "v" }, "?"],
+  "858b2ac923cc5a83": [
+    "工具调用（",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "?"
+  ],
   "0be6b2546df12f66": "停止",
   "f389254cdfc8c0e7": "Details for {title}",
   "e2f5a3551c85ac34": "You",
@@ -12538,7 +12546,8 @@
   "4cef3b2941174db4": "Edit quota for {model}",
   "6515a11b01527bc5": "Set quota for {model}",
   "c2e3c47bd3aaa4f6": "HTTP source",
-  "fa5f428c5277d09e": "Local usage is unavailable or still loading.",
+  "e5e42c23f6fabcda": "Scanning local history…",
+  "48397b5313cb428d": "No local usage yet",
   "cc80f3e43fb445bb": "Models · 30 days",
   "c00cb50f1d7c0404": "会话",
   "ec269e573b854671": "一",
@@ -12551,7 +12560,8 @@
   "11a51ef661d0fd36": "当前时段",
   "15d67974da315b29": "此账户未报告远程配额窗口。令牌和费用历史记录在“用量”中。",
   "4bd94f74a0f9409c": "{remaining}% left · {used} used of {limit}",
-  "17097b3160a2a6f9": "Local usage is unavailable or still loading.",
+  "38eef80ae6b148b7": "Scanning local history…",
+  "f89ae288cab1ed3c": "No local usage yet",
   "a99f497bd86171f4": "24h: {tokens} tokens · {cost}",
   "312442a4352095eb": "配额与子智能体节奏",
   "ed9036bba5a2e75b": "打开用量",

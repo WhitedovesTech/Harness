@@ -23,13 +23,14 @@ import { useState } from "react";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import type { EnvironmentUsageStatus } from "../../state/usage";
-import { useUsage } from "../../state/usage";
+import { localUsagePhase, useUsage } from "../../state/usage";
 import { cn } from "../../lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { AddUsageLimitSourceDialog } from "../settings/AddUsageLimitSourceDialog";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Skeleton } from "../ui/skeleton";
 import { PaceIcon, barColor } from "./UsageLimits";
 import { UsageBudgetDialog } from "./UsageBudgetDialog";
 import { isSubscriptionProviderSnapshot } from "./ProviderQuotaStrip";
@@ -244,6 +245,10 @@ function LocalProviderCard({
   const providerBudget = budgets[usageBudgetTargetId(provider.driver)];
   const supportsBudgets = settings !== null;
   const maxModelTokens = Math.max(1, ...month.models.map((model) => model.totalTokens));
+  const phase = localUsagePhase(
+    [...dailyUsage, ...hourlyUsage].filter((entry) => entry.environmentId === environmentId),
+    month.totalTokens > 0 || month.costUsd > 0,
+  );
   const authLabel =
     provider.driver === "acpRegistry"
       ? gt("Local / ACP")
@@ -301,9 +306,20 @@ function LocalProviderCard({
         />
       ) : null}
 
-      {dailySummaries.length === 0 || hourlySummaries.length === 0 ? (
+      {phase === "loading" ? (
+        <div className="grid gap-2" aria-live="polite">
+          <p className="text-xs text-muted-foreground">
+            <T>Scanning local history…</T>
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+        </div>
+      ) : phase === "empty" ? (
         <p className="text-xs text-muted-foreground">
-          <T>Local usage is unavailable or still loading.</T>
+          <T>No local usage yet</T>
         </p>
       ) : (
         <>
