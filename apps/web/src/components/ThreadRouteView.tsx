@@ -105,6 +105,14 @@ export function ThreadRouteView({
   if (nextHandoffKey !== handoffKey) {
     setHandoffKey(nextHandoffKey);
   }
+  // The last thread view that rendered, kept on screen while the next target loads (below,
+  // once this render's view is known) instead of blanking the content area in between.
+  const [retainedView, setRetainedView] = useState<{
+    targetKey: string;
+    view: React.ReactNode;
+  } | null>(null);
+  const targetKey =
+    target.kind === "server" ? scopedThreadKey(target.threadRef) : `draft:${target.draftId}`;
   const environmentHasDraftThreads = useComposerDraftStore((store) =>
     serverThreadRef ? store.hasDraftThreadsInEnvironment(serverThreadRef.environmentId) : false,
   );
@@ -246,13 +254,22 @@ export function ThreadRouteView({
     );
   }
 
+  if (view !== null && retainedView?.targetKey !== targetKey) {
+    setRetainedView({ targetKey, view });
+  }
+  const shownView =
+    view ??
+    (redirect === null && target.kind === "server" && renderState === "loading"
+      ? (retainedView?.view ?? null)
+      : null);
+
   return (
     <SidebarInset
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
       inert={background}
     >
       <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        <HiddenThreadContext value={background}>{shownView}</HiddenThreadContext>
       </BackgroundThreadContext>
       {background ? null : redirect}
     </SidebarInset>
