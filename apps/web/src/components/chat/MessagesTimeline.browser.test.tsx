@@ -863,7 +863,7 @@ describe("MessagesTimeline messages", () => {
     const laneWidth = lane.getBoundingClientRect().width;
 
     // Opening the details card on a wide canvas moves the lane left at full width.
-    canvas.style.setProperty("--chat-lane-inset-end", "740px");
+    canvas.style.setProperty("--chat-lane-inset-end", "600px");
     const jump = screen.buttons(/^Jump to message/)[0]!;
     await vi.waitFor(() => {
       expect(lane.getBoundingClientRect().width).toBe(laneWidth);

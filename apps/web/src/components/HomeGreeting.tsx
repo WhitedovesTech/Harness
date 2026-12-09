@@ -7,7 +7,7 @@ import { useAccountProfile } from "../account/accountSession";
 export function HomeGreeting(props: { readonly className?: string }) {
   const gt = useGT();
   const profile = useAccountProfile();
-  const name = profile?.displayName?.trim() || null;
+  const name = profile?.displayName?.trim() || profile?.email?.split("@")[0]?.trim() || null;
   const [hour] = useState(() => new Date().getHours());
   const label =
     hour < 12

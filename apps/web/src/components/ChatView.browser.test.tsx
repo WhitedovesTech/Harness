@@ -980,7 +980,13 @@ it("applies agent panel commands in the active thread and acknowledges them", as
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
   await apply("workflow", { action: "select_tab", tab: "workflow" });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect.element(screen.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
+  await expect
+    .element(
+      screen
+        .getByRole("region", { name: "Inspector: Agents" })
+        .getByRole("button", { name: "Agents", exact: true }),
+    )
+    .toBeVisible();
   await expectAcknowledgment("workflow");
   await apply("close", { action: "close" });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
