@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CircleDotIcon, GitPullRequestIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { memo } from "react";
@@ -33,6 +33,8 @@ import {
   useSidebar,
 } from "../ui/sidebar";
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
+import { IssueGlyph } from "../issue/issuePresentation";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
@@ -254,7 +256,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   return (
-    <SidebarMenu className="flex-row items-center border-t border-sidebar-border/70 pt-2">
+    <SidebarMenu className="flex-row items-center">
       <SidebarMenuItem className="min-w-0 flex-1">
         <SidebarProfileMenu />
       </SidebarMenuItem>
@@ -264,14 +266,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         <>
           {pullRequestsSupported ? (
             <SidebarUtilityItem
-              icon={<GitPullRequestIcon />}
+              icon={<PullRequestGlyph.pullRequest />}
               label={gt("Pull requests")}
               onClick={handlePullRequestsClick}
             />
           ) : null}
           {issuesSupported ? (
             <SidebarUtilityItem
-              icon={<CircleDotIcon />}
+              icon={<IssueGlyph.issue />}
               label={gt("Issues", { $context: "sidebar link to the list of issues" })}
               onClick={handleIssuesClick}
             />
@@ -289,7 +291,9 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
-      <SidebarUtilityMenu />
+      <div className="border-t border-sidebar-border/70 pt-2">
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });
