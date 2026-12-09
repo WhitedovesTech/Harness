@@ -15,6 +15,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { formatRelativeTime } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { deviceOsLabel } from "./AccountSettingsPanel.logic";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -164,7 +165,7 @@ function AccountSettings() {
               devices.map((device) => (
                 <SettingsRow
                   key={device.deviceId}
-                  title={`${devicePlatformLabel(device.platform, gt)} · ${device.os}`}
+                  title={`${devicePlatformLabel(device.platform, gt)} · ${deviceOsLabel(device.os)}`}
                   description={gt("App {version} · Last seen {time}", {
                     version: device.appVersion,
                     time: lastSeenLabel(device.lastSeen),
