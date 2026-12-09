@@ -8,7 +8,7 @@ import {
 } from "@ocean/shared/usageBudgets";
 import { formatTokens, formatUsd, makeWindow } from "@ocean/shared/usageFormat";
 import { useState } from "react";
-import { useUsage } from "../../state/usage";
+import { localUsagePhase, useUsage } from "../../state/usage";
 import { serverEnvironment } from "../../state/server";
 import {
   type LimitPace,
@@ -420,6 +420,12 @@ function LocalQuotaStrip({
   );
   const kind = usageProviderKindForDriver(provider.driver);
   const usage = kind === null ? null : summarizeLocalUsage(hours, { provider: kind });
+  const phase = localUsagePhase(
+    [...daily.environments, ...hourly.environments].filter(
+      (entry) => entry.environmentId === environmentId,
+    ),
+    (usage?.totalTokens ?? 0) > 0 || (usage?.costUsd ?? 0) > 0,
+  );
   const modelBudget = model
     ? settings?.usageBudgets?.[usageBudgetTargetId(provider.driver, model)]
     : undefined;
@@ -455,13 +461,21 @@ function LocalQuotaStrip({
               used: amount(progress.used),
               limit: amount(progress.limit),
             })
-          : hours.length === 0
-            ? gt("Local usage is unavailable or still loading.")
-            : gt("24h: {tokens} tokens · {cost}", {
-                tokens: formatTokens(usage?.totalTokens ?? 0),
-                cost: formatUsd(usage?.costUsd ?? 0),
-              })}
+          : phase === "loading"
+            ? gt("Scanning local history…")
+            : phase === "empty"
+              ? gt("No local usage yet")
+              : gt("24h: {tokens} tokens · {cost}", {
+                  tokens: formatTokens(usage?.totalTokens ?? 0),
+                  cost: formatUsd(usage?.costUsd ?? 0),
+                })}
       </span>
+      {phase === "loading" && !progress ? (
+        <span
+          aria-hidden
+          className="h-1.5 w-16 shrink-0 rounded-full bg-muted-foreground/15 motion-safe:animate-skeleton"
+        />
+      ) : null}
       {progress ? (
         <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
           <span
