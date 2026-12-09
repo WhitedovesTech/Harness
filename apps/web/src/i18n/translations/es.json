@@ -2611,6 +2611,7 @@
   "4e5b7363441a3831": "necesita respuesta",
   "97af4e74a5f95e5e": "en curso",
   "2e8e21ecc6d1654e": "Open a tool",
+  "8fcd54ccbde728bd": "Contexto",
   "c4b6840ff21311a0": "Abrir el navegador en un perfil",
   "c3c740f0509a6666": "Cerrar {title}",
   "b677d9ec2142dfde": "Activar sonido de {title}",
@@ -2629,6 +2630,7 @@
   "593b58b17a21b0e4": "Desplazar pestañas del panel",
   "0a1b6c54600153e9": "Desplazar pestañas a la izquierda",
   "833a0019bb0112c3": "Desplazar pestañas a la derecha",
+  "4f297931fa124558": "Inspector tools",
   "2e0c62a68c809676": "Host de dispositivos",
   "6d782ebf10bfadb3": "Open a tool",
   "15c3625e1fb38d6f": "Desplazar pestañas a la izquierda",
@@ -4506,7 +4508,6 @@
       "v": "v"
     }
   ],
-  "8fcd54ccbde728bd": "Contexto",
   "43c5fbd02c6f330a": "Mostrar menos",
   "02d9667ff2c8e0b8": "Issue {key}: {title}",
   "4276743ee60a3c62": "{count, plural, one {{count} comentario} other {{count} comentarios}}",
