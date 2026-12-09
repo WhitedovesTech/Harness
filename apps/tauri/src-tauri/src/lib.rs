@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -274,7 +274,7 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
     });
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct StartupStatePayload {
     status: String,
     url: Option<String>,
@@ -301,6 +301,20 @@ fn authorize_window(
     } else {
         Err("Unauthorized webview origin".into())
     }
+}
+
+fn emit_startup_state(app: &AppHandle, event: &str, state: &AppState) {
+    let payload = StartupStatePayload {
+        status: state
+            .status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| "Starting Ocean…".to_string()),
+        url: state.url.lock().ok().and_then(|u| u.clone()),
+        error: state.error.lock().ok().and_then(|e| e.clone()),
+        logs: state.logs.lock().map(|l| l.clone()).unwrap_or_default(),
+    };
+    let _ = app.emit_to("main", event, payload);
 }
 
 #[tauri::command]
@@ -375,6 +389,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 if let Ok(mut l) = state.logs.lock() {
                     *l = logs;
                 }
+                emit_startup_state(&app, "startup-ready", &state);
             }
             Err(message) => {
                 if let Ok(mut s) = state.status.lock() {
@@ -383,6 +398,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 if let Ok(mut e) = state.error.lock() {
                     *e = Some(message);
                 }
+                emit_startup_state(&app, "startup-error", &state);
             }
         }
     });

@@ -13,6 +13,7 @@
   },
   "permissions": [
     "core:default",
+    "core:event:allow-listen",
     "core:webview:deny-internal-toggle-devtools",
     "allow-pick-folder",
     "allow-open-external-url",
