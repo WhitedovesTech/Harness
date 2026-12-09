@@ -128,14 +128,14 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               data-sidebar-action-for={rowId}
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("New thread in {project}", { project: group.displayName })}
+              aria-label={gt("New session in {project}", { project: group.displayName })}
               onClick={() => props.onNewThread(group)}
             />
           }
           label={
             <>
               <T>
-                New thread in <Var>{group.displayName}</Var>
+                New session in <Var>{group.displayName}</Var>
               </T>
             </>
           }

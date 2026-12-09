@@ -16,6 +16,47 @@
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
+/* Tauri frameless window: our own 36px title bar replaces the native frame. */
+@custom-variant tauri-frame (&:is([data-tauri-frame] *));
+
+html[data-tauri] {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+html[data-tauri-frame] {
+  --native-titlebar-height: 36px;
+  --workspace-native-controls-inset: calc(3 * 46px);
+}
+
+html[data-tauri-frame] :where(header, .drag-region) {
+  cursor: default;
+}
+
+html[data-tauri-mica],
+html[data-tauri-mica] body {
+  background-color: transparent;
+}
+
+html[data-tauri-mica] [data-app-rail],
+html[data-tauri-mica] [data-app-navigator] [data-slot="sidebar-inner"] {
+  background-color: color-mix(in srgb, var(--sidebar) 72%, transparent);
+}
+
+html[data-tauri-mica] [data-slot="sidebar-inset"] {
+  background-color: transparent;
+}
+
+html[data-tauri-mica] [data-chat-header] {
+  background-color: color-mix(in srgb, var(--app-chrome-background) 74%, transparent);
+}
+
+/* The 36px app title bar sits above the shell, so the fixed toggle that aligns
+   with the Navigator/workspace headers drops below it on desktop widths. */
+@media (min-width: 48rem) {
+  [data-sidebar-control] {
+    top: calc(2.25rem + var(--workspace-controls-top));
+  }
+}
 
 /* Secondary hovering pointers reveal sidebar actions on touch-primary devices. */
 @custom-variant any-hover {

@@ -1,6 +1,8 @@
 mod server;
 #[cfg(windows)]
 mod webview;
+#[cfg(windows)]
+mod window_chrome;
 
 use serde::{Deserialize, Serialize};
 use server::{is_local_app_url, stop_child, ManagedServer};
@@ -510,9 +512,19 @@ fn show_main_window(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<AppState>>,
+    custom_frame: Option<bool>,
 ) -> Result<(), String> {
     authorize_window(&window, &state, true)?;
     if !state.window_ready.swap(true, Ordering::SeqCst) {
+        #[cfg(windows)]
+        if custom_frame == Some(true) {
+            if let Err(error) = window
+                .set_decorations(false)
+                .and_then(|_| window_chrome::install(&window))
+            {
+                eprintln!("Could not initialize the Windows title bar: {error}");
+            }
+        }
         focus_main_window(&app);
     }
     Ok(())
@@ -521,6 +533,10 @@ fn show_main_window(
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
     spawn_server_async(app.clone(), Arc::clone(state));
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        if let Err(error) = window_chrome::uninstall(&window) {
+            eprintln!("Could not restore the startup window frame: {error}");
+        }
         if let Ok(splash) = "tauri://localhost/index.html".parse() {
             let _ = window.navigate(splash);
         }
@@ -643,7 +659,11 @@ pub fn run() {
             let new_win_app = app_handle.clone();
             let window = WebviewWindowBuilder::from_config(&app_handle, &window_config)?
                 .browser_accelerator_keys(false)
-                .initialization_script("window.__OCEAN_TAURI__ = true;")
+                .initialization_script(if cfg!(windows) {
+                    "window.__OCEAN_TAURI__ = true; window.__OCEAN_TAURI_FRAME__ = true;"
+                } else {
+                    "window.__OCEAN_TAURI__ = true;"
+                })
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
                     if is_local_app_url(url, port) {

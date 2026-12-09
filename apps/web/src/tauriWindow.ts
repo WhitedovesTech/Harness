@@ -1,5 +1,23 @@
 import { isTauri } from "./env";
 
+type WindowCommand = "close" | "is_maximized" | "minimize" | "start_dragging" | "toggle_maximize";
+
+const tauriHost = () =>
+  window as Window & {
+    __OCEAN_TAURI_FRAME__?: boolean;
+    __TAURI_INTERNALS__?: {
+      invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+    };
+  };
+
+export function hasTauriFrame(): boolean {
+  return isTauri() && tauriHost().__OCEAN_TAURI_FRAME__ === true;
+}
+
+export function invokeTauriWindow(command: WindowCommand) {
+  return tauriHost().__TAURI_INTERNALS__?.invoke(`plugin:window|${command}`);
+}
+
 function isEditable(event: Event): boolean {
   return event
     .composedPath()
@@ -14,6 +32,31 @@ export function initializeTauriWindow(): void {
   if (!isTauri()) return;
 
   document.documentElement.dataset.tauri = "true";
+  if (hasTauriFrame()) {
+    const root = document.documentElement;
+    root.dataset.tauriFrame = "true";
+    let pendingResize = 0;
+    const updateMaximized = () => {
+      void invokeTauriWindow("is_maximized")?.then((maximized) => {
+        root.toggleAttribute("data-tauri-maximized", maximized === true);
+      });
+    };
+    updateMaximized();
+    window.addEventListener("resize", () => {
+      window.clearTimeout(pendingResize);
+      pendingResize = window.setTimeout(updateMaximized, 80);
+    });
+    window.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.clientY >= 36 || !(event.target instanceof Element)) return;
+      if (event.target.closest("button, a, input, [role=button], [role=tab], [contenteditable]")) {
+        return;
+      }
+      const header = event.target.closest("header, .drag-region, [data-tauri-drag]");
+      if (!header || header.getBoundingClientRect().top > 4) return;
+      event.preventDefault();
+      void invokeTauriWindow(event.detail === 2 ? "toggle_maximize" : "start_dragging");
+    });
+  }
   window.addEventListener("contextmenu", (event) => event.preventDefault());
   window.addEventListener("keydown", (event) => {
     if (
@@ -46,12 +89,15 @@ export function initializeTauriWindow(): void {
   if (!root) return;
   const observer = new MutationObserver(() => {
     // The first React commit can be empty while the first-run gate resolves.
-    if (!root.querySelector("#boot-error, main, h1, button")) return;
+    if (!root.querySelector("#boot-error, main, h1, button:not([data-tauri-caption-button])"))
+      return;
     observer.disconnect();
-    const { __TAURI_INTERNALS__: bridge } = window as Window & {
-      __TAURI_INTERNALS__?: { invoke(command: string): Promise<unknown> };
-    };
-    void bridge?.invoke("show_main_window");
+    const bridge = tauriHost().__TAURI_INTERNALS__;
+    if (hasTauriFrame() && root.querySelector("[data-tauri-caption-button]")) {
+      void bridge?.invoke("show_main_window", { customFrame: true });
+    } else {
+      void bridge?.invoke("show_main_window");
+    }
   });
   observer.observe(root, { childList: true, subtree: true });
 }
