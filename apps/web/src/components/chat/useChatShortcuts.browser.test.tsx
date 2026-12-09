@@ -46,7 +46,7 @@ function Launcher(props: { keys: string; received: string[] }) {
     <div
       ref={focusOnMount}
       tabIndex={0}
-      aria-label="Open a surface"
+      aria-label="Open a tool"
       data-surface-launcher-keys={props.keys}
     />
   );

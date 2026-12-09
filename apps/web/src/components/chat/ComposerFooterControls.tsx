@@ -45,7 +45,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
     resolveRuntimeModeOption("approval-required", messages);
   const RuntimeModeIcon = runtimeModeOption.icon;
   // The chip opens the same Permissions toggle used in the model picker and the overflow menu.
-  const permissionsTooltip = gt("Permissions: {mode}. {description}", {
+  const permissionsTooltip = gt("Autonomy: {mode}. {description}", {
     mode: runtimeModeOption.label,
     description: runtimeModeOption.description,
   });
@@ -68,7 +68,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
                   size={size}
                   // Mirrors the model trigger's trailing pe-1 so the gaps on both sides of the chip match.
                   className="ps-1.5"
-                  aria-label={gt("Permissions: {mode}", { mode: runtimeModeOption.label })}
+                  aria-label={gt("Autonomy: {mode}", { mode: runtimeModeOption.label })}
                 />
               }
             />
@@ -84,7 +84,7 @@ export const ComposerFooterModeControls = memo(function ComposerFooterModeContro
             data-composer-control-label
             className={accessDisplay === "icon" ? "sr-only" : undefined}
           >
-            {runtimeModeOption.label}
+            {gt("Autonomy: {mode}", { mode: runtimeModeOption.label })}
           </span>
         </TooltipTrigger>
         <TooltipPopup side="top">{permissionsTooltip}</TooltipPopup>
@@ -127,10 +127,10 @@ export function ComposerPermissionsSection(props: {
   return (
     <div data-composer-permissions className="grid w-72 gap-1.5 px-2 py-1.5">
       <div className="font-medium text-muted-foreground text-xs">
-        <T>Permissions</T>
+        <T>Autonomy</T>
       </div>
       <MenuPrimitive.RadioGroup
-        aria-label={gt("Permissions")}
+        aria-label={gt("Autonomy")}
         value={props.runtimeMode}
         onValueChange={(value: RuntimeMode) => {
           if (value !== props.runtimeMode) props.onRuntimeModeChange(value);

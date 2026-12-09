@@ -347,7 +347,7 @@ describe("MessagesTimeline work rows", () => {
       />,
       { container },
     );
-    const heading = screen.getByRole("button", { name: /^Worked for/ });
+    const heading = screen.getByRole("button", { name: /^Activity ·/ });
     // LegendList keeps rows click-through until its initial scroll settles on animation
     // frames, which the fake clock below would freeze.
     await expect.element(heading).toHaveStyle({ pointerEvents: "auto" });
@@ -388,7 +388,7 @@ describe("MessagesTimeline work rows", () => {
     await using screen = await render(<MessagesTimeline {...props} timelineEntries={entries} />, {
       container,
     });
-    const heading = screen.getByRole("button", { name: /^Worked for/ });
+    const heading = screen.getByRole("button", { name: /^Activity ·/ });
     await expect.element(heading).toHaveStyle({ pointerEvents: "auto" });
     const viewport = props.listRef.current!.getScrollableNode()!;
     const distanceFromEnd = () =>
@@ -863,7 +863,7 @@ describe("MessagesTimeline messages", () => {
     const laneWidth = lane.getBoundingClientRect().width;
 
     // Opening the details card on a wide canvas moves the lane left at full width.
-    canvas.style.setProperty("--chat-lane-inset-end", "740px");
+    canvas.style.setProperty("--chat-lane-inset-end", "600px");
     const jump = screen.buttons(/^Jump to message/)[0]!;
     await vi.waitFor(() => {
       expect(lane.getBoundingClientRect().width).toBe(laneWidth);

@@ -163,7 +163,7 @@ describe("CommandPalette open intents", () => {
       .toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect
-      .element(page.getByRole("option", { name: /^New thread in\.\.\./ }))
+      .element(page.getByRole("option", { name: /^New session in\.\.\./ }))
       .toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
 
@@ -318,7 +318,7 @@ describe("CommandPalette open intents", () => {
     await expect.element(rootInput).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     await expect
-      .element(page.getByRole("option", { name: /^New thread in\.\.\./ }))
+      .element(page.getByRole("option", { name: /^New session in\.\.\./ }))
       .toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
 

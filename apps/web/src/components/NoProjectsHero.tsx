@@ -6,8 +6,9 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { HomeGreeting } from "./HomeGreeting";
 import { Button } from "./ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { Empty, EmptyDescription, EmptyHeader } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
@@ -36,12 +37,12 @@ export function NoProjectsHero() {
               >
                 <FolderOpenIcon className="size-6" />
               </div>
-              <EmptyTitle>
-                <T>What should we work on?</T>
-              </EmptyTitle>
+              <p className="text-center font-semibold text-3xl text-foreground tracking-tight">
+                <HomeGreeting />
+              </p>
               <EmptyDescription>
                 {scratchTargetEnvironmentId === null
-                  ? gt("Add a project to start your first thread.")
+                  ? gt("Add a project to start your first session.")
                   : gt("Add a project, or start without one.")}
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
@@ -56,7 +57,7 @@ export function NoProjectsHero() {
                     onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
                   >
                     <MessageSquarePlusIcon />
-                    <T>Start without a project</T>
+                    <T>Start a session without a project</T>
                   </Button>
                 )}
               </div>

@@ -283,7 +283,7 @@ it("shows an agent's permissions and MCP servers in its details", async () => {
   await using screen = await render(<AgentsWorkflowPanel threadRef={threadRef} />);
   await screen.getByRole("button", { name: "Details for Review" }).click();
   const details = screen.getByTestId("agent-details");
-  await expect.element(details.getByText("Supervised")).toBeVisible();
+  await expect.element(details.getByText("Ask first")).toBeVisible();
   await expect.element(details.getByText(/Plan mode/)).toBeVisible();
   await expect.element(details.getByText("Ocean")).toBeVisible();
   await expect.element(details.getByText("Pull requests")).toBeVisible();

@@ -52,6 +52,7 @@ import {
   GlobeIcon,
   MessagesSquare,
   Plus,
+  SlidersHorizontal,
   TerminalSquare,
   Volume2Icon,
   VolumeOffIcon,
@@ -172,6 +173,11 @@ export interface RightPanelTabsProps {
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
+  /** The session Context card, shown in place of the active surface while `contextActive`. */
+  contextContent?: ReactNode;
+  contextActive?: boolean;
+  onSelectContext?: (() => void) | undefined;
+  onAddAgents?: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -351,6 +357,8 @@ function RightPanelEmptyState(props: {
   deviceAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
+  onSelectContext?: (() => void) | undefined;
+  onAddAgents?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -387,7 +395,7 @@ function RightPanelEmptyState(props: {
       onClick: props.onAddFiles,
     },
     {
-      label: msg("Diff"),
+      label: msg("Changes"),
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -501,18 +509,38 @@ function RightPanelEmptyState(props: {
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      aria-label={gt("Open a surface")}
+      aria-label={gt("Open a tool")}
       data-surface-launcher-keys={availableActions.map((action) => action.shortcut).join("")}
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
         "pb-(--workspace-topbar-height)",
       )}
     >
-      <div className="w-full max-w-xs py-6">
+      <div className="w-full max-w-sm py-6">
         <h3 className="mb-3 text-center font-medium text-foreground text-sm">
-          <T>Open a surface</T>
+          <T>Open a tool</T>
         </h3>
-        <div className="flex flex-col gap-0.5">
+        <div className="grid grid-cols-2 gap-2">
+          {props.onSelectContext ? (
+            <button
+              type="button"
+              onClick={props.onSelectContext}
+              className="flex min-h-16 w-full cursor-pointer flex-col items-start justify-center gap-1.5 rounded-xl border border-border/60 bg-muted/30 p-3 text-left text-sm transition-colors duration-150 hover:bg-accent/60"
+            >
+              <SlidersHorizontal className="size-4" />
+              <span>{gt("Context")}</span>
+            </button>
+          ) : null}
+          {props.onAddAgents ? (
+            <button
+              type="button"
+              onClick={props.onAddAgents}
+              className="flex min-h-16 w-full cursor-pointer flex-col items-start justify-center gap-1.5 rounded-xl border border-border/60 bg-muted/30 p-3 text-left text-sm transition-colors duration-150 hover:bg-accent/60"
+            >
+              <Workflow className="size-4" />
+              <span>{gt("Agents")}</span>
+            </button>
+          ) : null}
           {actions.map((action) =>
             action.available ? (
               <div
@@ -529,7 +557,7 @@ function RightPanelEmptyState(props: {
                   type="button"
                   onClick={action.onClick}
                   className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
+                    "flex min-h-16 w-full cursor-pointer flex-col items-start justify-center gap-1.5 rounded-xl border border-border/60 bg-muted/30 p-3 text-left text-sm transition-colors duration-150 group-hover:bg-accent/60",
                     isHighlighted(action) && "bg-accent/60",
                   )}
                 >
@@ -579,7 +607,7 @@ function RightPanelEmptyState(props: {
                   <div
                     tabIndex={0}
                     aria-disabled="true"
-                    className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
+                    className="flex min-h-16 w-full cursor-default flex-col items-start justify-center gap-1.5 rounded-xl border border-border/60 bg-muted/30 p-3 text-left text-sm opacity-50"
                   >
                     {actionIcon(action, "size-4")}
                     <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
@@ -603,7 +631,7 @@ function surfaceTitle(
 ): string {
   switch (surface.kind) {
     case "diff":
-      return resolve(msg("Diff"));
+      return resolve(msg("Changes"));
     case "files":
       return resolve(msg("Files"));
     case "file":
@@ -1197,7 +1225,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       onClick: props.onAddFiles,
     },
     {
-      label: msg("Diff"),
+      label: msg("Changes"),
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -1458,13 +1486,89 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     };
   };
 
+  const workflowSurface = props.surfaces.find((surface) => surface.kind === "workflow");
+  const previewSurface = props.surfaces.find((surface) => surface.kind === "preview");
+  const filesSurface = props.surfaces.find(
+    (surface) => surface.kind === "files" || surface.kind === "file",
+  );
+  const diffSurface = props.surfaces.find((surface) => surface.kind === "diff");
+  const terminalSurface = props.surfaces.find((surface) => surface.kind === "terminal");
+  const inspectorTools = [
+    {
+      id: "context",
+      label: gt("Context"),
+      icon: SlidersHorizontal,
+      active: props.contextActive === true,
+      available: props.onSelectContext !== undefined,
+      onClick: () => props.onSelectContext?.(),
+    },
+    {
+      id: "agents",
+      label: gt("Agents"),
+      icon: Workflow,
+      active: focusedSurface?.kind === "workflow" && props.contextActive !== true,
+      available: workflowSurface !== undefined || props.onAddAgents !== undefined,
+      onClick: () => {
+        if (workflowSurface) props.onActivate(workflowSurface);
+        else props.onAddAgents?.();
+      },
+    },
+    {
+      id: "browser",
+      label: gt("Browser"),
+      icon: GlobeIcon,
+      active: focusedSurface?.kind === "preview" && props.contextActive !== true,
+      available: previewSurface !== undefined || props.browserAvailable,
+      onClick: () => {
+        if (previewSurface) props.onActivate(previewSurface);
+        else props.onAddBrowser();
+      },
+    },
+    {
+      id: "files",
+      label: gt("Files"),
+      icon: Files,
+      active:
+        (focusedSurface?.kind === "files" || focusedSurface?.kind === "file") &&
+        props.contextActive !== true,
+      available: filesSurface !== undefined || props.filesAvailable,
+      onClick: () => {
+        if (filesSurface) props.onActivate(filesSurface);
+        else props.onAddFiles();
+      },
+    },
+    {
+      id: "changes",
+      label: gt("Changes"),
+      icon: FileDiff,
+      active: focusedSurface?.kind === "diff" && props.contextActive !== true,
+      available: diffSurface !== undefined || props.diffAvailable,
+      onClick: () => {
+        if (diffSurface) props.onActivate(diffSurface);
+        else props.onAddDiff();
+      },
+    },
+    {
+      id: "terminal",
+      label: gt("Terminal"),
+      icon: TerminalSquare,
+      active: focusedSurface?.kind === "terminal" && props.contextActive !== true,
+      available: terminalSurface !== undefined || props.terminalAvailable,
+      onClick: () => {
+        if (terminalSurface) props.onActivate(terminalSurface);
+        else props.onAddTerminal();
+      },
+    },
+  ];
+  const showInspectorTools = props.contextContent !== undefined || props.onAddAgents !== undefined;
+
   return (
     <PreviewPanelShell
       workspaceArea
       workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? "empty"}`}
       workspaceLabel={
         focusedSurface
-          ? gt("Workspace panel: {title}", {
+          ? gt("Inspector: {title}", {
               title: surfaceTitle(
                 focusedSurface,
                 props.previewSessions,
@@ -1472,7 +1576,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 messages,
               ),
             })
-          : gt("Workspace panel")
+          : gt("Inspector")
       }
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
@@ -1690,8 +1794,41 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           />
         ) : null}
       </div>
+      {showInspectorTools ? (
+        <div
+          data-inspector-tool-tabs=""
+          role="tablist"
+          aria-label={gt("Inspector tools")}
+          className="flex shrink-0 gap-1 overflow-x-auto px-3 pb-2"
+        >
+          {inspectorTools.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                role="tab"
+                aria-selected={tool.active}
+                disabled={!tool.available}
+                onClick={tool.onClick}
+                className={cn(
+                  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-45",
+                  tool.active
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/60",
+                )}
+              >
+                <Icon aria-hidden className="size-3.5" />
+                {tool.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
-        {props.activeSurfaceId === null ? (
+        {props.contextActive && props.contextContent !== undefined ? (
+          props.contextContent
+        ) : props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
@@ -1712,6 +1849,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             deviceAvailable={props.deviceAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            onSelectContext={props.onSelectContext}
+            onAddAgents={props.onAddAgents}
           />
         ) : (
           props.children

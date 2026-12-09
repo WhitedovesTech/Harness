@@ -229,7 +229,7 @@ vi.mock(import("@ocean/client-runtime/state/usage"), async (original) => ({
 import { UsagePage } from "./UsagePage";
 
 describe("UsagePage", () => {
-  it("shows summary and per-model breakdown on Cost and Tokens without live quotas, and keeps quotas in Limits", async () => {
+  it("shows summary and per-model breakdown on Spend and Tokens without live quotas, and keeps quotas in Plans", async () => {
     await page.viewport(1280, 900);
     localStorage.removeItem("ocean:usage-page-preferences:v1");
     using _cleanup = {
@@ -238,15 +238,15 @@ describe("UsagePage", () => {
 
     await using _screen = await render(<UsagePage />, { router: "/usage" });
 
-    // Default Limits view shows the quota/headroom data.
+    // Default Plans view shows the quota/headroom data.
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText("5-hour limit")).toBeVisible();
     await expect.element(dialog.getByText("82%").first()).toBeVisible();
     await expect.element(dialog.getByText("Models · 30 days")).toBeVisible();
     await expect.element(dialog.getByText("gpt-5.3-codex")).toBeVisible();
 
-    // Switch to Cost view: summary + model breakdown, no Live quotas & headroom block.
-    await dialog.getByRole("button", { name: "Cost" }).click();
+    // Switch to Spend view: summary + model breakdown, no Live quotas & headroom block.
+    await dialog.getByRole("button", { name: "Spend" }).click();
     await expect.element(dialog.getByText("Estimated cost").first()).toBeVisible();
     await expect.element(dialog.getByText("gpt-5.3-codex")).toBeVisible();
     await expect.element(dialog.getByText("$12.50").first()).toBeVisible();
