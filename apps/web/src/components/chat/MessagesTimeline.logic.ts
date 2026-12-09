@@ -2861,16 +2861,18 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       );
     }
 
-    case "event":
+    case "event": {
+      const be = b as typeof a;
       return (
-        a.projectedItem === (b as typeof a).projectedItem &&
-        a.resourceSummary === (b as typeof a).resourceSummary &&
-        (a.subagents === (b as typeof a).subagents ||
+        a.projectedItem === be.projectedItem &&
+        a.resourceSummary === be.resourceSummary &&
+        (a.subagents === be.subagents ||
           (a.subagents !== undefined &&
-            (b as typeof a).subagents !== undefined &&
-            (sameEntryReferences(a.subagents, (b as typeof a).subagents) ||
-              Equal.equals(a.subagents, (b as typeof a).subagents))))
+            be.subagents !== undefined &&
+            (sameEntryReferences(a.subagents, be.subagents) ||
+              Equal.equals(a.subagents, be.subagents))))
       );
+    }
 
     case "work": {
       const bw = b as typeof a;
