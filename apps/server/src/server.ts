@@ -1448,8 +1448,16 @@ const layerMakeServer = Layer.unwrap(
             onlyIfUnconfigured: true,
           });
           if (autoEnabled.length > 0) {
-            const registry = yield* ProviderRegistry.ProviderRegistry;
-            yield* registry.refresh().pipe(Effect.ignore);
+            // A full refresh probes every enabled CLI; with no client demanding provider
+            // status yet, the managed first checks probe on demand instead.
+            const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+            const demanded = yield* backgroundPolicy.shouldRunScopeWork({
+              type: "provider-status",
+            });
+            if (demanded) {
+              const registry = yield* ProviderRegistry.ProviderRegistry;
+              yield* registry.refresh().pipe(Effect.ignore);
+            }
           }
         }).pipe(
           Effect.catchCause((cause) =>

@@ -3708,6 +3708,40 @@ it.each([
   ).toBe(next);
 });
 
+it("keeps a work row stable when its group array is rebuilt around the same entries", () => {
+  const runId = RunId.make("stable-work-run");
+  const at = "2026-11-06T00:00:00Z";
+  const tasks: TimelineEntry = {
+    kind: "work",
+    id: "tasks",
+    createdAt: at,
+    entry: {
+      id: "tasks",
+      runId,
+      createdAt: at,
+      itemType: "todo_list",
+      tone: "info",
+      label: "Tasks 0/1 · Inspect the captures",
+      toolLifecycleStatus: "inProgress",
+    },
+  };
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [tasks],
+    runningRunId: runId,
+    isWorking: true,
+    activeTurnStartedAt: at,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+  });
+  const workRow = rows.find((row) => row.kind === "work");
+  expect(workRow).toBeDefined();
+  const previous = computeStableMessagesTimelineRows(rows, { result: [], byId: new Map() });
+  const rebuilt = rows.map((row) =>
+    row.kind === "work" ? { ...row, groupedEntries: [...row.groupedEntries] } : row,
+  );
+  expect(computeStableMessagesTimelineRows(rebuilt, previous)).toBe(previous);
+});
+
 describe("streaming v2 row projection", () => {
   function fixture(text = "") {
     const source = makeStreamingTimelineFixture(text);
