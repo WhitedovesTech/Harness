@@ -8,6 +8,7 @@ export const PanelControlTab = Schema.Literals([
   "files",
   "workflow",
 ]);
+export type PanelControlTab = typeof PanelControlTab.Type;
 
 /** The sidebar's thread filter, mirrored so agents can read and change it. */
 export const NavigatorFilter = Schema.Literals(["all", "running", "attention"]);

@@ -988,6 +988,27 @@ it("applies agent panel commands in the active thread and acknowledges them", as
   await apply("focus", { action: "focus_composer" });
   await expect.element(screen.getByTestId("composer-editor")).toHaveFocus();
   await expectAcknowledgment("focus");
+  await apply("state", { action: "app_state" });
+  const stateResponse = await responses.get("state")?.promise;
+  expect(stateResponse?.applied).toBe(true);
+  expect(stateResponse?.state).toMatchObject({
+    screen: "thread",
+    openThreadId: thread.id,
+    inspectorOpen: false,
+    inspectorTab: null,
+    navigatorFilter: "all",
+  });
+  await apply("inspector-open", { action: "inspector_open" });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await expectAcknowledgment("inspector-open");
+  await apply("toast", { action: "show_toast", message: "Hello from agent", tone: "success" });
+  await expectAcknowledgment("toast");
+  await apply("filter", { action: "set_navigator_filter", filter: "attention" });
+  await expectAcknowledgment("filter");
+  await apply("state-2", { action: "app_state" });
+  expect((await responses.get("state-2")?.promise)?.state).toMatchObject({
+    navigatorFilter: "attention",
+  });
 });
 
 it("selecting a side-chat tab focuses that side chat's composer", async () => {

@@ -16,7 +16,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as PanelControl from "../../PanelControl.ts";
 import * as UiHandlers from "./handlers.ts";
-import { UiToolkit } from "./tools.ts";
+import { UiActionInput, UiToolkit } from "./tools.ts";
 
 const callerId = ThreadId.make("ui-caller-thread");
 const otherId = ThreadId.make("ui-other-thread");
@@ -83,8 +83,11 @@ const setup = Effect.gen(function* () {
     ),
     Effect.forkScoped({ startImmediately: true }),
   );
-  const call = (tool: "ocean_ui" | "ocean_panel_control" | "ocean_app_state", input: object) =>
-    toolkit.handle(tool, input).pipe(
+  const call = (
+    tool: "ocean_ui" | "ocean_panel_control" | "ocean_app_state",
+    input: typeof UiActionInput.Type | Record<string, never>,
+  ) =>
+    toolkit.handle(tool, input as never).pipe(
       Stream.unwrap,
       Stream.runCollect,
       Effect.map((chunks) => chunks.at(-1)?.result),
@@ -108,7 +111,7 @@ it.effect("ocean_app_state returns the viewing client's snapshot", () =>
 it.effect("ocean_ui forwards every action to the client, forgivingly", () =>
   Effect.gen(function* () {
     const { commands, call } = yield* setup;
-    const cases: Array<[object, PanelControlAction]> = [
+    const cases: Array<[typeof UiActionInput.Type, PanelControlAction]> = [
       [
         { action: "inspector_select_tab", value: "FILES" },
         { action: "inspector_select_tab", tab: "files" },

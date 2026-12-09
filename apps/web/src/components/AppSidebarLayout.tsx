@@ -370,9 +370,12 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
       if (action === "sidebar.toggle") toggleSidebar();
     });
+    // Agent UI commands toggle the navigator through the same menu-action bus.
+    const disposeNavigatorToggle = registerMenuAction("ocean.toggleNavigator", toggleSidebar);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       unsubscribe?.();
+      disposeNavigatorToggle();
     };
   }, [keybindings, router, showSidebar, toggleSidebar, usagePageOpen]);
 
