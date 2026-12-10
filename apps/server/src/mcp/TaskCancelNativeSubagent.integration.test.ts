@@ -64,7 +64,7 @@ const provider = {
   enabled: true,
   installed: true,
   status: "ready",
-  auth: { status: "authenticated" },
+  auth: { status: "authenticated", type: "apikey" },
   models: [{ slug: modelSelection.model, name: modelSelection.model, isCustom: false }],
 } as unknown as ServerProvider;
 
