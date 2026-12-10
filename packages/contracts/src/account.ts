@@ -5,6 +5,8 @@ import { VaultDeleteInput, VaultEntry, VaultSetInput } from "./vault.ts";
 
 export const ACCOUNT_PATH = "/api/account";
 export const DESKTOP_UPDATE_ACCESS_PATH = "/api/desktop/update-access";
+/** The desktop shell's global kill switch for Beast Mode: it works signed out and unfocused. */
+export const DESKTOP_BEAST_MODE_STOP_PATH = "/api/desktop/beast-mode/stop";
 /**
  * Ungated, like the descriptor: a paired device needs this to tell a signed-out
  * host from an unreachable one when the host refuses its socket.

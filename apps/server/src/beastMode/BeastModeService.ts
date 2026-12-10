@@ -228,6 +228,7 @@ const make = Effect.gen(function* () {
       supported: platform.supported,
       platform: platform.name,
       pendingApprovals: [...waiting.values()].map((entry) => entry.approval),
+      auditLogPath: audit.file,
       lastAction: yield* Ref.get(lastAction),
     } satisfies BeastModeState;
   });
@@ -449,6 +450,7 @@ const make = Effect.gen(function* () {
         supported: platform.supported,
         platform: platform.name,
         pendingApprovals: [],
+        auditLogPath: audit.file,
         lastAction: null,
       })),
       Effect.tap(() => changed),

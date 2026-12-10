@@ -14,6 +14,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -477,6 +478,84 @@ fn check_for_updates(
     Ok(())
 }
 
+/// The kill switch for Beast Mode. It is pressed while another app has focus, so it is a global
+/// shortcut owned by this process and it reaches the server directly, not through the web view.
+const BEAST_MODE_HOTKEY: &str = "Ctrl+Alt+Shift+Escape";
+
+async fn stop_beast_mode(state: &AppState) {
+    let access = state
+        .server
+        .lock()
+        .ok()
+        .and_then(|server| server.as_ref().map(|s| (s.port, s.update_secret.clone())));
+    let Some((port, secret)) = access else {
+        return;
+    };
+    let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+    else {
+        return;
+    };
+    if let Err(error) = client
+        .post(format!("http://127.0.0.1:{port}/api/desktop/beast-mode/stop"))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+    {
+        eprintln!("Could not stop Beast Mode from the shortcut: {error}");
+    }
+}
+
+/// Armed while Beast Mode is on and released when it is off, so the keys are free the rest of the time.
+#[tauri::command]
+fn set_beast_mode_hotkey(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    enabled: bool,
+) -> Result<(), String> {
+    authorize_window(&window, &state, false)?;
+    let shortcuts = app.global_shortcut();
+    if shortcuts.is_registered(BEAST_MODE_HOTKEY) {
+        shortcuts
+            .unregister(BEAST_MODE_HOTKEY)
+            .map_err(|error| error.to_string())?;
+    }
+    // Shown in the taskbar and the window switcher, so it is visible without Ocean in front.
+    let _ = window.set_title(if enabled {
+        "Ocean - Beast Mode is on"
+    } else {
+        "Ocean"
+    });
+    if !enabled {
+        return Ok(());
+    }
+    let state = Arc::clone(state.inner());
+    shortcuts
+        .on_shortcut(BEAST_MODE_HOTKEY, move |_app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let state = Arc::clone(&state);
+                tauri::async_runtime::spawn(async move { stop_beast_mode(&state).await });
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod beast_mode_hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn kill_switch_shortcut_is_valid() {
+        assert!(BEAST_MODE_HOTKEY
+            .parse::<tauri_plugin_global_shortcut::Shortcut>()
+            .is_ok());
+    }
+}
+
 #[tauri::command]
 async fn pick_folder(
     app: AppHandle,
@@ -633,6 +712,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
@@ -642,7 +722,8 @@ pub fn run() {
             retry_start_server,
             open_external_url,
             pick_folder,
-            check_for_updates
+            check_for_updates,
+            set_beast_mode_hotkey
         ])
         .setup(move |app| {
             let app_handle = app.handle().clone();

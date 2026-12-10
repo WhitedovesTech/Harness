@@ -73,5 +73,5 @@ export const makeAuditLog = Effect.fn("BeastModeAuditLog.make")(function* (
       Effect.map((all) => ({ entries: all.slice(-limit).reverse(), total: all.length })),
     );
 
-  return { append, recent };
+  return { append, recent, file };
 });

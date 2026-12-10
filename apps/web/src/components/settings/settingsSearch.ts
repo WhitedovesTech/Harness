@@ -42,6 +42,7 @@ export type SettingsPath =
   | "/settings/access"
   | "/settings/secrets"
   | "/settings/maintenance"
+  | "/settings/beast-mode"
   | "/settings/temp"
   | "/settings/labs"
   | "/settings/about"
@@ -125,6 +126,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
+  "/settings/beast-mode": msg("Beast Mode"),
   "/settings/temp": msg("Temp"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
@@ -188,6 +190,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("Advanced"),
     paths: [
+      "/settings/beast-mode",
       "/settings/temp",
       "/settings/maintenance",
       "/settings/labs",
@@ -1601,6 +1604,31 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("restore reopen deleted history projects")],
   },
   {
+    id: "beast-mode",
+    title: msg("Beast Mode"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [
+      msg(
+        "beast mode computer control agent screen mouse keyboard click type launch apps approval audit log kill switch stop hotkey",
+      ),
+    ],
+  },
+  {
+    id: "beast-mode-allowed-apps",
+    title: msg("Beast Mode allowed apps"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [msg("beast mode allowed apps allowlist limit which apps agent can use")],
+  },
+  {
+    id: "beast-mode-activity",
+    title: msg("Beast Mode recent activity"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [msg("beast mode audit log recent activity actions history")],
+  },
+  {
     id: "temp-folder",
     title: msg("Temp"),
     to: "/settings/temp",
@@ -1638,6 +1666,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
+  "/settings/beast-mode": null,
   "/settings/temp": null,
   "/settings/labs": null,
   "/settings/about": null,

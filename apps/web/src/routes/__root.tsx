@@ -107,6 +107,11 @@ const SshPasswordPromptDialog = lazy(() =>
     default: module.SshPasswordPromptDialog,
   })),
 );
+const BeastModeCoordinator = lazy(() =>
+  import("../components/beastMode/BeastModeCoordinator").then((module) => ({
+    default: module.BeastModeCoordinator,
+  })),
+);
 const ProjectCloneToastCoordinator = lazy(() =>
   import("../components/ProjectCloneToastCoordinator").then((module) => ({
     default: module.ProjectCloneToastCoordinator,
@@ -310,6 +315,7 @@ function RootRouteBranch() {
         <GuestShareDialogHost />
         <VaultDialogHost />
         <ProjectCloneToastCoordinator />
+        <BeastModeCoordinator />
         <ConnectDeviceApprovalCoordinator />
         <AddProjectToMachineDialogHost />
         <UseInAnotherAppDialogHost />

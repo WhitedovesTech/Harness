@@ -101,3 +101,13 @@ export function initializeTauriWindow(): void {
   });
   observer.observe(root, { childList: true, subtree: true });
 }
+
+/** True when the shell can register a global shortcut, so Beast Mode's kill switch works unfocused. */
+export function hasTauriBeastModeHotkey(): boolean {
+  return isTauri() && tauriHost().__TAURI_INTERNALS__ !== undefined;
+}
+
+/** Arms or disarms the shell's global kill-switch shortcut for the local server's Beast Mode. */
+export function setTauriBeastModeHotkey(enabled: boolean): Promise<unknown> | undefined {
+  return tauriHost().__TAURI_INTERNALS__?.invoke("set_beast_mode_hotkey", { enabled });
+}

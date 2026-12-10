@@ -93,6 +93,8 @@ export const BeastModeState = Schema.Struct({
   supported: Schema.Boolean,
   platform: Schema.String,
   pendingApprovals: Schema.Array(BeastModeApproval),
+  /** Where every action is logged, on the machine the server runs on. */
+  auditLogPath: Schema.String,
   /** The newest action this run, finished or not allowed; null until one happens. */
   lastAction: Schema.NullOr(BeastModeAuditEntry),
 });

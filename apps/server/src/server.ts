@@ -941,6 +941,7 @@ const layerMakeRoutes = Layer.mergeAll(
     Ws.layer,
     speechStreamRouteLayer,
     AccountHttp.layerDesktopUpdates,
+    AccountHttp.layerDesktopBeastModeStop,
     AccountHttp.layerSignInState,
   ),
   McpHttpServer.layer.pipe(

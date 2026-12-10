@@ -8,16 +8,25 @@ import {
 import {
   ACCOUNT_PATH,
   ACCOUNT_SIGN_IN_PATH,
+  DESKTOP_BEAST_MODE_STOP_PATH,
   DESKTOP_UPDATE_ACCESS_PATH,
 } from "@ocean/contracts/account";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as Layer from "effect/Layer";
+import { BeastModeService } from "../beastMode/BeastModeService.ts";
 import { Account } from "./Account.ts";
 
 const updateSecret = process.env.OCEAN_TAURI_UPDATE_SECRET;
 delete process.env.OCEAN_TAURI_UPDATE_SECRET;
+
+const isDesktopShell = (presented: string | undefined) =>
+  updateSecret !== undefined &&
+  updateSecret !== "" &&
+  presented !== undefined &&
+  /^[a-f0-9]{64}$/.test(presented) &&
+  NodeCrypto.timingSafeEqual(Buffer.from(updateSecret), Buffer.from(presented));
 
 export const layer = HttpApiBuilder.group(EnvironmentHttpApi, "account", (handlers) =>
   Effect.gen(function* () {
@@ -69,6 +78,8 @@ const bootstrapPaths = new Set(
   [
     ACCOUNT_PATH,
     DESKTOP_UPDATE_ACCESS_PATH,
+    // The kill switch must work whatever the account state, or it is not a kill switch.
+    DESKTOP_BEAST_MODE_STOP_PATH,
     "/api/auth/session",
     "/api/auth/browser-session",
     "/api/auth/websocket-ticket",
@@ -121,18 +132,27 @@ export const layerDesktopUpdates = HttpRouter.add(
   Effect.gen(function* () {
     const account = yield* Account;
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const presented = request.headers["x-ocean-update-secret"];
-    if (
-      !updateSecret ||
-      !presented ||
-      !/^[a-f0-9]{64}$/.test(presented) ||
-      !NodeCrypto.timingSafeEqual(Buffer.from(updateSecret), Buffer.from(presented))
-    ) {
+    if (!isDesktopShell(request.headers["x-ocean-update-secret"])) {
       return HttpServerResponse.empty({ status: 404 });
     }
     const access = yield* account.updateAccess;
     return access === null
       ? HttpServerResponse.empty({ status: 204 })
       : HttpServerResponse.jsonUnsafe(access, { headers: { "cache-control": "no-store" } });
+  }).pipe(Effect.withTracerEnabled(false)),
+);
+
+// Stops Beast Mode for the shell's global hotkey. The shell holds the launch secret, so this needs
+// no sign-in and works even when the app's window is hung or unfocused.
+export const layerDesktopBeastModeStop = HttpRouter.add(
+  "POST",
+  DESKTOP_BEAST_MODE_STOP_PATH,
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (!isDesktopShell(request.headers["x-ocean-update-secret"])) {
+      return HttpServerResponse.empty({ status: 404 });
+    }
+    yield* (yield* BeastModeService).stop;
+    return HttpServerResponse.empty({ status: 204 });
   }).pipe(Effect.withTracerEnabled(false)),
 );
