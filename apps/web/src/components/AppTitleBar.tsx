@@ -9,6 +9,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";
 import { hasTauriFrame } from "../tauriWindow";
 import { OceanWordmark } from "./OceanWordmark";
+import { UpdateChip } from "./UpdateChip";
 
 /**
  * The 36px app title bar spanning the window: app mark + workspace on the left,
@@ -61,6 +62,7 @@ export function AppTitleBar() {
             </kbd>
           ) : null}
         </button>
+        <UpdateChip />
       </div>
       {/* Reserve the fixed native caption buttons; Electron WCO insets its own controls. */}
       {tauriFrame ? <div aria-hidden className="w-[138px] shrink-0" /> : null}
