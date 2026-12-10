@@ -61,6 +61,26 @@ layer("ProjectNotebookService", (it) => {
     }),
   );
 
+  it.effect("limits UTF-8 content for save, append, and replace", () =>
+    Effect.gen(function* () {
+      const projectId = ProjectId.make("project-notebook-size");
+      yield* runMigrations();
+      const notebooks = yield* ProjectNotebookService.ProjectNotebookService;
+      yield* notebooks.save({ projectId, content: "x", expectedRevision: 0 });
+      const oversized = "\u00e9".repeat(524289);
+      for (const operation of [
+        notebooks.save({ projectId, content: oversized, expectedRevision: 1 }),
+        notebooks.append({ projectId, content: oversized }),
+        notebooks.replace({ projectId, find: "x", replacement: oversized }),
+      ]) {
+        const result = yield* operation.pipe(Effect.flip);
+        assert.equal(result._tag, "ProjectNotebookTooLargeError");
+      }
+      const current = yield* notebooks.get(projectId);
+      if (Option.isSome(current)) assert.equal(current.value.content, "x");
+    }),
+  );
+
   it.effect("rejects a stale expectedRevision with a conflict", () =>
     Effect.gen(function* () {
       const projectId = ProjectId.make("project-notebook-conflict");

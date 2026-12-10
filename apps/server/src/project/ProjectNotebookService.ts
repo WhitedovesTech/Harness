@@ -1,5 +1,7 @@
 import {
   ProjectId,
+  PROJECT_NOTEBOOK_MAX_BYTES,
+  ProjectNotebookTooLargeError,
   ProjectNotebookConflictError,
   ProjectNotebookMatchNotFoundError,
   ProjectNotebookOperationError,
@@ -28,6 +30,7 @@ interface NotebookRow {
 
 type NotebookOperation = ProjectNotebookOperationError["operation"];
 type NotebookError =
+  | ProjectNotebookTooLargeError
   | ProjectNotebookConflictError
   | ProjectNotebookRevisionNotFoundError
   | ProjectNotebookMatchNotFoundError
@@ -127,6 +130,9 @@ const make = Effect.gen(function* () {
     readonly content: string;
     readonly expectedRevision: number;
   }) {
+    if (byteSize(input.content) > PROJECT_NOTEBOOK_MAX_BYTES) {
+      return yield* new ProjectNotebookTooLargeError({ projectId: input.projectId });
+    }
     const saved = yield* sql
       .withTransaction(
         Effect.gen(function* () {

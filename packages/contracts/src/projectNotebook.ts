@@ -60,6 +60,17 @@ export const ProjectNotebookRestoreRevisionInput = Schema.Struct({
 });
 export type ProjectNotebookRestoreRevisionInput = typeof ProjectNotebookRestoreRevisionInput.Type;
 
+export const PROJECT_NOTEBOOK_MAX_BYTES = 1_048_576;
+
+export class ProjectNotebookTooLargeError extends Schema.TaggedError<ProjectNotebookTooLargeError>()(
+  "ProjectNotebookTooLargeError",
+  { projectId: ProjectId },
+) {
+  override get message(): string {
+    return `Notebook content exceeds ${PROJECT_NOTEBOOK_MAX_BYTES} bytes.`;
+  }
+}
+
 export class ProjectNotebookConflictError extends Schema.TaggedError<ProjectNotebookConflictError>()(
   "ProjectNotebookConflictError",
   {
@@ -118,6 +129,7 @@ export class ProjectNotebookOperationError extends Schema.TaggedError<ProjectNot
 }
 
 export type ProjectNotebookError =
+  | ProjectNotebookTooLargeError
   | ProjectNotebookConflictError
   | ProjectNotebookRevisionNotFoundError
   | ProjectNotebookMatchNotFoundError
