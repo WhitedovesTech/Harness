@@ -4053,7 +4053,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           commandId: CommandId.make(`branch-pr-link-${index}`),
           threadId,
           host: "GitHub.com",
-          repository: "Pingdotgg/T3code",
+          repository: "Ocean-App/Ocean",
           number,
           url: `https://github.com/ocean-app/ocean/pull/${number}`,
           source: "manual",
@@ -4204,7 +4204,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         branch: null,
         worktreePath: null,
       });
-      const key = { host: "GitHub.com", repository: "Pingdotgg/T3code" };
+      const key = { host: "GitHub.com", repository: "Ocean-App/Ocean" };
       for (const number of [1, 2]) {
         yield* orchestrator.dispatch({
           type: "thread.pull-request.link",
@@ -4299,7 +4299,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       const key = {
         tracker: IssueTrackerKind.make("github"),
         host: "GitHub.com",
-        scope: "Pingdotgg/T3code",
+        scope: "Ocean-App/Ocean",
         key: "42",
       };
       yield* orchestrator.dispatch({
@@ -4340,7 +4340,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         [
           {
             host: "github.com",
-            scope: "Pingdotgg/T3code",
+            scope: "Ocean-App/Ocean",
             key: "42",
             source: "manual",
             title: "Issue links",
@@ -11580,7 +11580,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         for (const [index, run] of queued.entries()) {
           assert.deepEqual(
             held.runs.find((row) => row.id === run.id),
-            { ...run, queueHeld: true, ...(started ? {} : { queuePosition: index + 2 }) },
+            {
+              ...run,
+              queueHeld: true,
+              ...(started ? {} : { queuePosition: index + 2, queueBlockedByBackgroundWork: null }),
+            },
           );
           assert.deepEqual(
             held.messages.find((row) => row.id === run.userMessageId),

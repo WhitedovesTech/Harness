@@ -3228,6 +3228,7 @@ describe("ClaudeAdapterV2 native fork", () => {
       const providerSessionId = ProviderSessionId.make("provider-session-claude-fork");
       const sourceThreadId = ThreadId.make("thread-claude-fork-source");
       const targetThreadId = ThreadId.make("thread-claude-fork-target");
+      const currentWorkspace = NodePath.resolve("/workspace");
       const runtime = yield* adapter.openSession({
         threadId: sourceThreadId,
         providerSessionId,
@@ -3238,7 +3239,7 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
       const sourceProviderThread = yield* runtime.ensureThread({
@@ -3250,7 +3251,7 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
       const now = yield* DateTime.now;
@@ -3351,13 +3352,13 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
 
       assert.equal(openedQueries[0]?.options.resume, forkedSessionId);
       assert.equal(openedQueries[0]?.options.sessionId, undefined);
-      assert.equal(openedQueries[0]?.options.cwd, NodePath.resolve("/workspace"));
+      assert.equal(openedQueries[0]?.options.cwd, currentWorkspace);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
