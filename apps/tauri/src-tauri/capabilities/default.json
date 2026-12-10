@@ -24,6 +24,7 @@
     "allow-get-startup-state",
     "allow-show-main-window",
     "allow-retry-start-server",
-    "allow-check-for-updates"
+    "allow-check-for-updates",
+    "allow-set-beast-mode-hotkey"
   ]
 }

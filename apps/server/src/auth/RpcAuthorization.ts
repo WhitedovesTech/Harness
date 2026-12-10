@@ -195,6 +195,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.tempKeep]: AuthSettingsWriteScope,
   [WS_METHODS.tempRemove]: AuthSettingsWriteScope,
   [WS_METHODS.beastModeGetState]: AuthOrchestrationReadScope,
+  [WS_METHODS.beastModeSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.beastModeGetAudit]: AuthSettingsWriteScope,
   [WS_METHODS.projectsEnsureScratch]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateNew]: AuthOrchestrationOperateScope,

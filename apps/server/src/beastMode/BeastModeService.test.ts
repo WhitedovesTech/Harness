@@ -1,7 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { BeastModeIntent, ThreadId, type BeastModeButton } from "@ocean/contracts";
+import {
+  BeastModeIntent,
+  ThreadId,
+  type BeastModeButton,
+  type BeastModeState,
+} from "@ocean/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,6 +14,8 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -99,6 +106,8 @@ const withService = <A, E>(
     service: BeastModeService.BeastModeService["Service"],
     desktop: Desktop,
   ) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig.ServerConfig>,
+  /** A restart leaves it off; tests that act first turn it on, as the user would. */
+  options: { readonly enableFromSettings?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const { desktop, platform } = yield* makeDesktop();
@@ -109,6 +118,9 @@ const withService = <A, E>(
     );
     return yield* Effect.gen(function* () {
       const service = yield* BeastModeService.BeastModeService;
+      if (options.enableFromSettings !== false && settings?.beastMode?.enabled === true) {
+        yield* service.enable;
+      }
       return yield* body(service, desktop);
     }).pipe(Effect.provide(layer));
   });
@@ -414,6 +426,84 @@ describe("BeastModeService", () => {
       );
       assert.equal(error.reason, "unsupported_platform");
     }),
+  );
+});
+
+describe("restart", () => {
+  it.effect("starts off even when it was saved as on", () =>
+    withService(
+      enabled,
+      (service, desktop) =>
+        Effect.gen(function* () {
+          assert.isFalse((yield* service.getState).enabled);
+          assert.isFalse(yield* service.isActive);
+          const error = yield* Effect.flip(service.screenshot(caller));
+          assert.equal(error.reason, "disabled");
+          assert.deepEqual(desktop.calls, []);
+
+          assert.isTrue((yield* service.enable).enabled);
+          assert.isTrue(yield* service.isActive);
+        }),
+      { enableFromSettings: false },
+    ),
+  );
+});
+
+describe("subscribe", () => {
+  it.effect("sends the state first, then every change", () =>
+    withService({}, (service, desktop) =>
+      Effect.gen(function* () {
+        const seen = yield* Queue.unbounded<BeastModeState>();
+        yield* service.subscribe.pipe(
+          Stream.runForEach((next) => Queue.offer(seen, next)),
+          Effect.forkChild,
+        );
+
+        const first = yield* Queue.take(seen);
+        assert.isFalse(first.enabled);
+        assert.isNull(first.lastAction);
+
+        yield* service.enable;
+        assert.isTrue((yield* Queue.take(seen)).enabled);
+
+        const running = yield* service
+          .launchApp(caller, { app: "notepad", intent: "system" })
+          .pipe(Effect.forkChild);
+        const asked = yield* Queue.take(seen);
+        assert.equal(asked.pendingApprovals.length, 1);
+        assert.equal(asked.pendingApprovals[0]?.intent, "system");
+
+        yield* service.answerApproval({ id: asked.pendingApprovals[0]!.id, decision: "approve" });
+        yield* Fiber.join(running);
+        const answered = yield* Queue.take(seen);
+        assert.deepEqual(answered.pendingApprovals, []);
+        const done = yield* Queue.take(seen);
+        assert.equal(done.lastAction?.tool, "launch");
+        assert.equal(done.lastAction?.result, "ok");
+        assert.deepEqual(desktop.calls, ["launch notepad"]);
+
+        yield* service.stop;
+        const stopped = yield* Queue.take(seen);
+        assert.isFalse(stopped.enabled);
+      }),
+    ),
+  );
+
+  it.effect("never carries typed text", () =>
+    withService(enabled, (service) =>
+      Effect.gen(function* () {
+        const seen = yield* Queue.unbounded<BeastModeState>();
+        yield* service.subscribe.pipe(
+          Stream.runForEach((next) => Queue.offer(seen, next)),
+          Effect.forkChild,
+        );
+        yield* Queue.take(seen);
+        yield* service.typeText(caller, { text: "hunter2-secret", intent: "edit" });
+        const done = yield* Queue.take(seen);
+        assert.deepEqual(done.lastAction?.args, { length: 14 });
+        assert.notInclude(JSON.stringify(done), "hunter2");
+      }),
+    ),
   );
 });
 

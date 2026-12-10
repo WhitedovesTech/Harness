@@ -37,6 +37,7 @@ import {
   SmartphoneIcon,
   WrenchIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@ocean/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -122,6 +123,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/access": ShieldCheckIcon,
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
+  "/settings/beast-mode": ZapIcon,
   "/settings/temp": FolderIcon,
   "/settings/labs": FlaskConicalIcon,
   "/settings/about": InfoIcon,

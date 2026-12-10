@@ -3273,6 +3273,7 @@ export const layerWsRpc = (
         [WS_METHODS.tempKeep]: (input) => tempStore.markKept(input.id),
         [WS_METHODS.tempRemove]: (input) => tempStore.remove(input.id),
         [WS_METHODS.beastModeGetState]: () => beastMode.getState,
+        [WS_METHODS.beastModeSubscribe]: () => beastMode.subscribe,
         [WS_METHODS.beastModeEnable]: () => beastMode.enable,
         [WS_METHODS.beastModeStop]: () => beastMode.stop,
         [WS_METHODS.beastModeAnswerApproval]: (input) => beastMode.answerApproval(input),

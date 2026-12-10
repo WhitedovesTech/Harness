@@ -11,6 +11,7 @@ fn main() {
             "show_main_window",
             "retry_start_server",
             "check_for_updates",
+            "set_beast_mode_hotkey",
         ]),
     ))
     .expect("failed to build Tauri application")

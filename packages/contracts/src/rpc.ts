@@ -341,6 +341,7 @@ import {
   BeastModeGetStateInput,
   BeastModeState,
   BeastModeStopInput,
+  BeastModeSubscribeInput,
 } from "./beastMode.ts";
 import {
   TempItem,
@@ -557,6 +558,7 @@ export const WS_METHODS = {
   tempKeep: "temp.keep",
   tempRemove: "temp.remove",
   beastModeGetState: "beastMode.getState",
+  beastModeSubscribe: "beastMode.subscribe",
   beastModeEnable: "beastMode.enable",
   beastModeStop: "beastMode.stop",
   beastModeAnswerApproval: "beastMode.answerApproval",
@@ -1849,6 +1851,13 @@ const WsBeastModeGetStateRpc = Rpc.make(WS_METHODS.beastModeGetState, {
   error: BeastModeRpcError,
 });
 
+const WsBeastModeSubscribeRpc = Rpc.make(WS_METHODS.beastModeSubscribe, {
+  payload: BeastModeSubscribeInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+  stream: true,
+});
+
 const WsBeastModeEnableRpc = Rpc.make(WS_METHODS.beastModeEnable, {
   payload: BeastModeEnableInput,
   success: BeastModeState,
@@ -2881,6 +2890,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsTempKeepRpc,
   WsTempRemoveRpc,
   WsBeastModeGetStateRpc,
+  WsBeastModeSubscribeRpc,
   WsBeastModeEnableRpc,
   WsBeastModeStopRpc,
   WsBeastModeAnswerApprovalRpc,
