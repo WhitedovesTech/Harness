@@ -99,7 +99,7 @@ function watchGuideRun(
     const open = () => {
       useGuideRunStore.getState().showPageDetailTab(runKey, "guide");
       void router.navigate({
-        to: "/pull-requests",
+        to: "/settings/pull-requests",
         search: {
           ...readPullRequestListPreferences(),
           repository: watch.reference.repository,

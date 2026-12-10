@@ -192,8 +192,8 @@ function hostOptionsFor(
 export function IssuesPage() {
   const gt = useGT();
   const resolve = useMessages();
-  const navigate = useNavigate({ from: "/issues" });
-  const search = useSearch({ from: "/_chat/issues" });
+  const navigate = useNavigate({ from: "/settings/issues" });
+  const search = useSearch({ from: "/_chat/settings/issues" });
   const { environments } = useEnvironments();
   const projects = useProjects();
   const issuesSupported = useIssuesSupported();
@@ -662,7 +662,7 @@ export function IssuesPage() {
   );
 
   return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+    <SidebarInset className="h-full min-h-0 overflow-hidden overscroll-y-none">
       <div className="relative flex min-h-0 flex-1">
         <div className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
           <WorkspacePageHeader

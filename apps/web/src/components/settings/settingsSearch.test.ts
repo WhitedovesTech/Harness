@@ -54,6 +54,16 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
+  it("lists repository pages in navigation and search", () => {
+    expect(
+      settingsNavGroups(false).find((group) => group.paths.includes("/settings/issues"))?.paths,
+    ).toEqual(["/settings/pull-requests", "/settings/issues"]);
+    expect(
+      searchSettings("pull requests").some((item) => item.to === "/settings/pull-requests"),
+    ).toBe(true);
+    expect(searchSettings("issues").some((item) => item.to === "/settings/issues")).toBe(true);
+  });
+
   it("matches titles, sections, and remembered setting details", () => {
     expect(searchSettings("word", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("network", ITEMS).map((item) => item.id)).toEqual(["network-access"]);

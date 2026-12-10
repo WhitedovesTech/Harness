@@ -117,7 +117,7 @@ export function useOpenReferencePage(
           ...(reference.url === null ? {} : { url: reference.url }),
         });
         void navigate({
-          to: "/issues",
+          to: "/settings/issues",
           search: {
             ...readIssueListPreferences(),
             selectedEnvironmentId: environmentId,
@@ -134,7 +134,7 @@ export function useOpenReferencePage(
     if (pullRequest !== null) {
       return () =>
         void navigate({
-          to: "/pull-requests",
+          to: "/settings/pull-requests",
           search: {
             involvement: "all",
             state: "all",

@@ -1,4 +1,6 @@
 import { AgentIcon } from "~/components/Icons";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { IssueGlyph } from "../issue/issuePresentation";
 import {
   lazy,
   Suspense,
@@ -107,6 +109,8 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": AgentIcon,
   "/settings/threads": MessagesSquareIcon,
+  "/settings/pull-requests": PullRequestGlyph.pullRequest,
+  "/settings/issues": IssueGlyph.issue,
   "/settings/subagents": BotIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,

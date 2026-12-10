@@ -1,8 +1,4 @@
-import type {
-  EnvironmentId,
-  IssueTrackerConnectionList,
-  ScopedThreadRef,
-} from "@ocean/contracts";
+import type { EnvironmentId, IssueTrackerConnectionList, ScopedThreadRef } from "@ocean/contracts";
 import { resolveIssueLinkTarget } from "@ocean/client-runtime/issue-links";
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
@@ -69,14 +65,17 @@ export function useOpenIssueLink(
         key: target.ref.key,
       };
       // Already on the Issues page, the list keeps the filters it is showing.
-      if (window.location.pathname === "/issues") {
+      if (window.location.pathname === "/settings/issues") {
         void navigate({
-          from: "/issues",
-          to: "/issues",
+          from: "/settings/issues",
+          to: "/settings/issues",
           search: (previous) => ({ ...previous, ...selection }),
         });
       } else {
-        void navigate({ to: "/issues", search: { ...readIssueListPreferences(), ...selection } });
+        void navigate({
+          to: "/settings/issues",
+          search: { ...readIssueListPreferences(), ...selection },
+        });
       }
       return true;
     }
