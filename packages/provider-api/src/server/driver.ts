@@ -213,6 +213,7 @@ export const ApiDriver: ProviderDriver<ApiSettings, ApiDriverEnv> = {
   driverKind: ProviderDriverKind.make("api"),
   metadata: {
     displayName: "API",
+    hasDefaultInstance: false,
     supportsMultipleInstances: true,
   },
   configSchema: ApiSettings,

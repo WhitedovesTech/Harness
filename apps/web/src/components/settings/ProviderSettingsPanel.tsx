@@ -23,6 +23,7 @@ import {
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   PROVIDER_DISPLAY_NAMES,
+  isManagedDriverAllowed,
   ProviderDriverKind,
   type ProjectId,
   type ProviderInstanceConfig,
@@ -56,6 +57,7 @@ import {
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { OceanWordmark } from "../OceanWordmark";
 import { cn } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
@@ -612,6 +614,11 @@ export function EnvironmentProviderSettings({
   });
   const [isRefreshingProviders, setIsRefreshingProviders] = useState(false);
   const [isAddInstanceDialogOpen, setIsAddInstanceDialogOpen] = useState(false);
+  const [providerTab, setProviderTab] = useState<"all" | "api">(() =>
+    targetInstanceId && settings.providerInstances?.[targetInstanceId]?.driver === "api"
+      ? "api"
+      : "all",
+  );
   const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | null>(
     targetInstanceId ?? null,
   );
@@ -762,9 +769,9 @@ export function EnvironmentProviderSettings({
   }
 
   const defaultSlotIdsBySource = new Set<string>(
-    visibleProviderSettings.map((providerSettings) =>
-      String(defaultInstanceIdForDriver(providerSettings.provider)),
-    ),
+    visibleProviderSettings
+      .filter((providerSettings) => providerSettings.hasDefaultInstance)
+      .map((providerSettings) => String(defaultInstanceIdForDriver(providerSettings.provider))),
   );
 
   const rows: InstanceRow[] = [];
@@ -777,7 +784,7 @@ export function EnvironmentProviderSettings({
     const defaultInstanceId = defaultInstanceIdForDriver(driver);
     const explicitInstance = settings.providerInstances?.[defaultInstanceId];
     const isDirty = explicitInstance !== undefined;
-    const hasDefaultSlot = providerSettings.hasDefaultInstance || explicitInstance !== undefined;
+    const hasDefaultSlot = providerSettings.hasDefaultInstance;
     if (
       hasDefaultSlot &&
       (driver === "codex" ||
@@ -795,7 +802,7 @@ export function EnvironmentProviderSettings({
       });
     }
     for (const [id, instance] of instancesByDriver.get(providerSettings.provider) ?? []) {
-      if (id === defaultInstanceId) continue;
+      if (hasDefaultSlot && id === defaultInstanceId) continue;
       rows.push({
         instanceId: id,
         explicitInstance: instance,
@@ -820,9 +827,17 @@ export function EnvironmentProviderSettings({
     targetInstanceId !== undefined &&
     selectedInstanceId === targetInstanceId &&
     !rows.some((row) => row.instanceId === targetInstanceId);
+  const apiDriver = ProviderDriverKind.make("api");
+  const showApiTab =
+    isManagedDriverAllowed(managedPolicy, apiDriver) ||
+    rows.some((row) => row.driver === apiDriver);
+  const isApiTab = showApiTab && providerTab === "api";
+  const visibleRows = isApiTab ? rows.filter((row) => row.driver === apiDriver) : rows;
   const selectedRow =
-    rows.find((row) => row.instanceId === selectedInstanceId) ??
-    (targetInstanceMissing ? null : (rows[0] ?? null));
+    visibleRows.find((row) => row.instanceId === selectedInstanceId) ??
+    (targetInstanceMissing ? null : (visibleRows[0] ?? null));
+  const canAddToTab =
+    canAddProvider && (!isApiTab || isManagedDriverAllowed(managedPolicy, apiDriver));
 
   const persistInstance = async (
     instanceId: ProviderInstanceId,
@@ -1069,7 +1084,7 @@ export function EnvironmentProviderSettings({
         {...searchableSetting("providers")}
         variant="plain"
         titleAction={
-          canAddProvider ? (
+          canAddToTab ? (
             <SharedTooltipTrigger
               render={
                 <Button
@@ -1137,6 +1152,28 @@ export function EnvironmentProviderSettings({
         {deviceTabs ? (
           <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 sm:px-4">{deviceTabs}</div>
         ) : null}
+        {showApiTab ? (
+          <div className="px-3 py-2 sm:px-4">
+            <ToggleGroup
+              aria-label={gt("Provider categories")}
+              value={[isApiTab ? "api" : "all"]}
+              onValueChange={([next]) => {
+                if (next === "all" || next === "api") {
+                  setProviderTab(next);
+                  setSelectedInstanceId(null);
+                }
+              }}
+            >
+              <Toggle value="all">
+                <T>All providers</T>
+              </Toggle>
+              <Toggle value="api">
+                <OceanWordmark aria-hidden />
+                API
+              </Toggle>
+            </ToggleGroup>
+          </div>
+        ) : null}
         {readOnly ? (
           <SettingsGroup divided={false} className="overflow-hidden">
             <SettingsRow
@@ -1162,8 +1199,8 @@ export function EnvironmentProviderSettings({
               className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
             >
               <div className="divide-y divide-border/50">
-                {rows.map((row) => renderProviderInstance(row, "list"))}
-                {canAddProvider ? (
+                {visibleRows.map((row) => renderProviderInstance(row, "list"))}
+                {canAddToTab ? (
                   <button
                     type="button"
                     className="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted/25 hover:text-foreground focus-visible:bg-muted/25 focus-visible:text-foreground sm:px-4"
@@ -1189,7 +1226,9 @@ export function EnvironmentProviderSettings({
               <div className="p-6 text-sm text-muted-foreground">
                 {targetInstanceMissing
                   ? gt("This provider instance is no longer available on this device.")
-                  : gt("No providers configured.")}
+                  : isApiTab
+                    ? gt("No API providers configured.")
+                    : gt("No providers configured.")}
               </div>
             )}
           </div>
@@ -1295,8 +1334,12 @@ export function EnvironmentProviderSettings({
           open
           environmentId={environmentId}
           environmentLabel={environmentLabel}
+          initialDriver={isApiTab ? apiDriver : undefined}
           onOpenChange={setIsAddInstanceDialogOpen}
-          onCreated={setSelectedInstanceId}
+          onCreated={(instanceId, driver) => {
+            setSelectedInstanceId(instanceId);
+            setProviderTab(driver === apiDriver ? "api" : "all");
+          }}
         />
       ) : null}
     </>

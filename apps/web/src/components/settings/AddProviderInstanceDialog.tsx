@@ -206,6 +206,7 @@ interface AddProviderInstanceDialogProps {
   readonly open: boolean;
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
+  readonly initialDriver?: ProviderDriverKind | undefined;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated?: (instanceId: ProviderInstanceId, driver: ProviderDriverKind) => void;
 }
@@ -214,6 +215,7 @@ export function AddProviderInstanceDialog({
   open,
   environmentId,
   environmentLabel,
+  initialDriver,
   onOpenChange,
   onCreated,
 }: AddProviderInstanceDialogProps) {
@@ -238,7 +240,11 @@ export function AddProviderInstanceDialog({
     isManagedDriverAllowed(managedPolicy, option.driver),
   );
   const [selectionKey, setSelectionKey] = useState<string>(
-    () => featuredDriverOptions[0]?.driverKind ?? otherAiSubOptions[0]?.id ?? DEFAULT_DRIVER_KIND,
+    () =>
+      featuredDriverOptions.find((option) => option.driverKind === initialDriver)?.driverKind ??
+      featuredDriverOptions[0]?.driverKind ??
+      otherAiSubOptions[0]?.id ??
+      DEFAULT_DRIVER_KIND,
   );
   const [identityByOption, setIdentityByOption] = useState<Record<string, ProviderIdentityDraft>>(
     {},

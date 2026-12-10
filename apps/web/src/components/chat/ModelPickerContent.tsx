@@ -586,6 +586,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     return instanceIds.size > 0 ? instanceIds : undefined;
   })();
+  const visibleInstanceEntries = instanceEntries.filter(isProviderInstancePickerVisible);
+  const apiEntries = visibleInstanceEntries.filter((entry) => entry.driverKind === "api");
+  const matchingApiEntries = apiEntries.filter(matchesLockedProvider);
+  const apiRailEntry =
+    matchingApiEntries.find(isProviderInstancePickerReady) ??
+    matchingApiEntries.find((entry) => selectableUnavailableInstanceIds?.has(entry.instanceId)) ??
+    matchingApiEntries[0] ??
+    apiEntries[0];
+  const isApiSelected =
+    selectedInstanceId !== "favorites" &&
+    entryByInstanceId.get(selectedInstanceId)?.driverKind === "api";
+  const selectedRailId = isApiSelected
+    ? (apiRailEntry?.instanceId ?? selectedInstanceId)
+    : selectedInstanceId;
 
   const flatModels = (() => {
     const out: ModelPickerItem[] = [];
@@ -659,7 +673,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       if (model.isLegacy && !isFavorite) {
         tabsWithLegacyRow.add(model.instanceId);
       } else {
-        addRow(model.instanceId);
+        addRow(
+          model.driverKind === "api"
+            ? (apiRailEntry?.instanceId ?? model.instanceId)
+            : model.instanceId,
+        );
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
@@ -681,7 +699,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return disabled;
   })();
   const sidebarInstanceEntries = (() => {
-    const enabledEntries = instanceEntries.filter(isProviderInstancePickerVisible);
+    const enabledEntries = visibleInstanceEntries.flatMap((entry) => {
+      if (entry.driverKind !== "api") return [entry];
+      if (entry !== apiEntries[0] || !apiRailEntry) return [];
+      return [{ ...apiRailEntry, displayName: "API", accentColor: undefined }];
+    });
     if (!isLocked) {
       return enabledEntries;
     }
@@ -716,15 +738,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }));
     }
 
-    if (lockedProvider !== null) {
-      result = result.filter((m) => matchesLockedProvider(m));
-      if (selectedInstanceId === "favorites") {
-        result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
-      } else {
-        result = result.filter((m) => m.instanceId === selectedInstanceId);
-      }
-    } else if (selectedInstanceId === "favorites") {
+    if (lockedProvider !== null) result = result.filter(matchesLockedProvider);
+    if (selectedInstanceId === "favorites") {
       result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
+    } else if (isApiSelected) {
+      result = result.filter((m) => m.driverKind === "api");
     } else {
       result = result.filter((m) => m.instanceId === selectedInstanceId);
     }
@@ -818,9 +836,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               entry,
               modelOptionsByInstance.get(entry.instanceId) ?? [],
             ) &&
-            (selectedEntry
-              ? entry.instanceId === selectedEntry.instanceId
-              : filteredModels.length === 0),
+            (isApiSelected
+              ? entry.driverKind === "api" && entry.enabled && filteredModels.length === 0
+              : selectedEntry
+                ? entry.instanceId === selectedEntry.instanceId
+                : filteredModels.length === 0),
         )
       : [];
 
@@ -919,7 +939,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       event.stopPropagation();
       const next = adjacentModelPickerProvider({
         entries: sidebarInstanceEntries,
-        selectedInstanceId,
+        selectedInstanceId: selectedRailId,
         direction: command === "modelPicker.nextProvider" ? 1 : -1,
         disabledInstanceIds: lockedDisabledInstanceIds,
         selectableUnavailableInstanceIds,
@@ -927,7 +947,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       setSearchQuery("");
       handleSelectInstance(next);
       announce(
-        next === "favorites" ? gt("Favorites") : (entryByInstanceId.get(next)?.displayName ?? next),
+        next === "favorites"
+          ? gt("Favorites")
+          : (sidebarInstanceEntries.find((entry) => entry.instanceId === next)?.displayName ??
+              next),
         "model-picker",
       );
       return;
@@ -978,7 +1001,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       >
         {showSidebar && (
           <ModelPickerSidebar
-            selectedInstanceId={selectedInstanceId}
+            selectedInstanceId={selectedRailId}
             onSelectInstance={handleSelectInstance}
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}
@@ -1220,6 +1243,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     instanceId={model.instanceId}
                     driverKind={model.driverKind}
                     providerDisplayName={model.instanceDisplayName}
+                    showInstanceName={model.driverKind === "api"}
                     providerAccentColor={model.instanceAccentColor}
                     acpRegistryAgentId={model.acpRegistryAgentId}
                     acpRegistryIconUrl={model.acpRegistryIconUrl}
@@ -1254,6 +1278,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onOpenProviderSetup={onOpenProviderSetup}
             />
             {selectedInstanceId !== "favorites" &&
+            !isApiSelected &&
             !isSearching &&
             entryByInstanceId.get(selectedInstanceId) !== undefined ? (
               <ProviderQuotaStrip

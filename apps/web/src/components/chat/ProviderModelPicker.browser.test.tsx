@@ -1,5 +1,6 @@
 import {
   DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_UNIFIED_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
   type ModelSelection,
@@ -13,8 +14,58 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { getAppModelOptionsForInstance } from "../../modelSelection";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { ProviderModelPicker } from "./ProviderModelPicker";
+
+it("lists API models on one rail tab and selects the owning instance", async () => {
+  const [first, second] = [ProviderInstanceId.make("api"), ProviderInstanceId.make("api_work")];
+  const entries = deriveProviderInstanceEntries(
+    [first, second].map((instanceId, index) => ({
+      instanceId,
+      driver: ProviderDriverKind.make("api"),
+      displayName: index === 0 ? "Personal API" : "Work API",
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: [{ slug: "shared", name: "Shared model", isCustom: false, capabilities: null }],
+      slashCommands: [],
+      skills: [],
+    })),
+  );
+  const selectModel = vi.fn();
+  await using screen = await render(
+    <ProviderModelPicker
+      environmentId={null}
+      activeInstanceId={second}
+      model="shared"
+      triggerAriaLabel="Choose model"
+      lockedProvider={null}
+      instanceEntries={entries}
+      modelOptionsByInstance={
+        new Map(
+          entries.map((entry) => [
+            entry.instanceId,
+            getAppModelOptionsForInstance(DEFAULT_UNIFIED_SETTINGS, entry),
+          ]),
+        )
+      }
+      onInstanceModelChange={selectModel}
+    />,
+  );
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  const apiTab = page.getByRole("button", { name: "API", exact: true });
+  await expect.element(apiTab).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Personal API", exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("option", { name: /Shared model.*Work API/ })).toBeVisible();
+  await page.getByRole("option", { name: /Shared model.*Personal API/ }).click();
+  expect(selectModel).toHaveBeenCalledWith(first, "shared");
+});
 
 it("keeps each registry image when adding a model from another ACP agent", async () => {
   const icons = [

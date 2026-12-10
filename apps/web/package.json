@@ -34,6 +34,7 @@
     "@noble/hashes": "catalog:",
     "@ocean/client-runtime": "workspace:*",
     "@ocean/contracts": "workspace:*",
+    "@ocean/provider-api": "workspace:*",
     "@ocean/provider-core": "workspace:*",
     "@ocean/secret-provider-definitions": "workspace:*",
     "@ocean/secret-provider-onepassword": "workspace:*",

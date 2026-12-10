@@ -18,6 +18,7 @@ import {
 } from "@ocean/contracts";
 import * as Predicate from "effect/Predicate";
 import { apiClient } from "@ocean/provider-api/client";
+import { API_PRESET_IDS, resolveApiBaseUrl } from "@ocean/provider-api/settings";
 import { acpRegistryClient } from "@ocean/provider-acp-registry/client";
 import { cursorClient } from "@ocean/provider-cursor/client";
 import { grokClient } from "@ocean/provider-grok/client";
@@ -311,7 +312,14 @@ const destination = (url: unknown) => {
 /** Per provider driver, the config field holding a secret and the one naming where it is sent. */
 const providerSecretDestinations = new Map<string, readonly [secret: string, url: string]>([
   [openCodeClient.driverKind, ["serverPassword", "serverUrl"]],
+  [apiClient.driverKind, ["apiKey", "baseUrl"]],
 ]);
+
+const apiSecretDestination = (fields: Readonly<Record<string, unknown>>) =>
+  resolveApiBaseUrl({
+    preset: API_PRESET_IDS.find((preset) => preset === fields.preset) ?? "custom",
+    baseUrl: typeof fields.baseUrl === "string" ? fields.baseUrl : "",
+  });
 
 /**
  * `next` with a kept secret cleared when the address it is sent to changed: a saved secret goes
@@ -332,11 +340,12 @@ export function withoutRedirectedSecrets(
     previous: object | null | undefined,
     secret: string,
     url: string,
+    getUrl = (fields: Readonly<Record<string, unknown>>): unknown => fields[url],
   ): T => {
     if (previous === null || previous === undefined) return entry;
     const fields = entry as Readonly<Record<string, unknown>>;
     const saved = previous as Readonly<Record<string, unknown>>;
-    return destination(saved[url]) !== destination(fields[url]) &&
+    return destination(getUrl(saved)) !== destination(getUrl(fields)) &&
       kept(fields[secret], saved[secret])
       ? { ...entry, [secret]: "" }
       : entry;
@@ -354,7 +363,15 @@ export function withoutRedirectedSecrets(
           previous?.driver === instance.driver &&
           Predicate.isObject(instance.config) &&
           Predicate.isObject(previous.config)
-            ? { ...instance, config: rebound(instance.config, previous.config, ...fields) }
+            ? {
+                ...instance,
+                config: rebound(
+                  instance.config,
+                  previous.config,
+                  ...fields,
+                  instance.driver === apiClient.driverKind ? apiSecretDestination : undefined,
+                ),
+              }
             : instance,
         ];
       }),
