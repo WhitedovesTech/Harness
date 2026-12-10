@@ -435,6 +435,13 @@ export async function createControlServer(
             redirect(response, "/admin/users");
             return;
           case "/admin/overview":
+            view = adminView.overview(
+              await run(auth.users(0)),
+              await run(auth.signIns(0)),
+              await run(releases.list(0)),
+              mail.outbox(),
+            );
+            break;
           case "/admin/devices":
           case "/admin/logs":
             view = '<p class="card empty">Coming soon.</p>';

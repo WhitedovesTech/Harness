@@ -253,3 +253,31 @@ export function outbox(messages: ReturnType<Mail["Service"]["outbox"]>) {
     "No pending development email.",
   );
 }
+
+export function overview(
+  users: Effect.Success<ReturnType<Auth["Service"]["users"]>>,
+  signIns: Effect.Success<ReturnType<Auth["Service"]["signIns"]>>,
+  releases: Effect.Success<ReturnType<Releases["Service"]["list"]>>,
+  messages: ReturnType<Mail["Service"]["outbox"]>,
+) {
+  const latest = releases.find((release) => release.latest);
+  return `<div class="stats">
+    <section class="card"><h2>Users</h2><strong>${users.hasNext ? "50+" : users.accounts.length}</strong><p>Accounts</p></section>
+    <section class="card"><h2>Recent sign-ins</h2><strong>${signIns.length > 50 ? "50+" : signIns.length}</strong><p>Recent attempts</p></section>
+    <section class="card"><h2>Latest release</h2><strong>${latest ? escape(latest.version) : "None"}</strong><p>${latest ? escape(latest.target) : "No latest release in recent uploads"}</p></section>
+    <section class="card"><h2>Pending emails</h2><strong>${messages.length}</strong><p>Development outbox</p></section>
+  </div><h2>Recent activity</h2>${
+    signIns.length
+      ? table(
+          ["Time (UTC)", "Email", "Result"],
+          signIns
+            .slice(0, 5)
+            .map(
+              (entry) =>
+                `<tr><td>${date(entry.at)}</td><td>${escape(entry.email)}</td><td>${escape(entry.outcome)}</td></tr>`,
+            ),
+          "",
+        )
+      : '<p class="card empty">No recent sign-in activity.</p>'
+  }`;
+}
