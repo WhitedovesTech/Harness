@@ -207,16 +207,17 @@ const handoffFrom = <A, E>(
           ),
           Effect.orDie,
         ),
-      writeLayout: fileSystem
-        .writeFileString(
+      writeLayout: Effect.gen(function* () {
+        yield* fileSystem.writeFileString(
+          path.join(project, "layout.cjs"),
+          `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");
+require("node:child_process").execFileSync("git", ["worktree", "add", "-q", "-b", process.env.T3_WORKTREE_BRANCH, process.env.T3_WORKTREE_PROJECT_PATH]);`,
+        );
+        yield* fileSystem.writeFileString(
           path.join(project, "ocean.json"),
-          JSON.stringify({
-            worktreeLayout: {
-              create: `touch "${marker}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
-            },
-          }),
-        )
-        .pipe(Effect.orDie),
+          JSON.stringify({ worktreeLayout: { create: "node layout.cjs" } }),
+        );
+      }).pipe(Effect.orDie),
       layoutRan: fileSystem.exists(marker).pipe(Effect.orDie),
       setupScriptRuns,
     });
