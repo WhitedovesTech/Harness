@@ -3,17 +3,37 @@ import { msg, useGT, useMessages } from "gt-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
-import { useResourceTelemetry } from "../../lib/resourceTelemetryState";
+import { useHostResources, useResourceTelemetry } from "../../lib/resourceTelemetryState";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
-import { systemUsageRows, type SystemUsageRow, type SystemUsageRowId } from "./usageSystemRows";
+import {
+  systemProcessRows,
+  systemUsageRows,
+  type SystemProcessLabelId,
+  type SystemProcessRow,
+} from "./usageSystemRows";
 
-const ROW_LABELS: Record<SystemUsageRowId, string> = {
-  total: msg("Ocean total"),
-  server: msg("Server"),
-  agents: msg("Agents and tools"),
-  shell: msg("App window"),
+const PROCESS_LABELS: Record<SystemProcessLabelId, string> = {
+  server: msg("Ocean server"),
+  monitor: msg("Resource monitor"),
+  appWindow: msg("App window"),
+  windowContent: msg("Window content"),
+  gpu: msg("GPU process"),
+  utility: msg("Utility process"),
+  claude: msg("Claude Code"),
+  codex: msg("Codex"),
+  opencode: msg("OpenCode"),
+  cursor: msg("Cursor"),
+  grok: msg("Grok"),
+  antigravity: msg("Antigravity"),
+  kiro: msg("Kiro"),
+  pi: msg("Pi"),
+  muse: msg("Muse"),
+  shell: msg("Terminal / shell"),
+  process: msg("Process"),
 };
+
+const MAX_PROCESS_ROWS = 25;
 
 function subscribeToVisibility(onChange: () => void) {
   document.addEventListener("visibilitychange", onChange);
@@ -37,24 +57,53 @@ function Metric({ label, value }: { readonly label: string; readonly value: stri
   );
 }
 
-function ShareRow({ row, totalRss }: { readonly row: SystemUsageRow; readonly totalRss: number }) {
-  const m = useMessages();
-  const share = totalRss > 0 ? Math.min(1, row.rssBytes / totalRss) : 0;
+function HostMeter({
+  label,
+  value,
+  fraction,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly fraction: number | null;
+}) {
+  const clamped = fraction === null ? 0 : Math.min(1, Math.max(0, fraction));
   return (
     <li className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="min-w-0 truncate text-foreground">{m(ROW_LABELS[row.id])}</span>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {formatCpu(row.cpuPercent)} · {formatBytes(row.rssBytes)}
-        </span>
+        <span className="min-w-0 truncate text-foreground">{label}</span>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{value}</span>
       </div>
       <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted/80">
         <div
           className="h-full origin-left rounded-full bg-foreground/70 transition-transform duration-300 ease-out"
-          style={{ transform: `scaleX(${share})` }}
+          style={{ transform: `scaleX(${clamped})` }}
         />
       </div>
     </li>
+  );
+}
+
+function ProcessRow({ row }: { readonly row: SystemProcessRow }) {
+  const m = useMessages();
+  const label = row.labelId === "process" && row.name ? row.name : m(PROCESS_LABELS[row.labelId]);
+  return (
+    <tr className="border-b border-border/40 last:border-b-0">
+      <td className="py-2.5 pr-4 pl-4 whitespace-normal">
+        <span
+          className="block truncate text-foreground"
+          style={{ paddingLeft: `${Math.min(row.depth, 4) * 12}px` }}
+        >
+          {label}
+          {row.detail ? <span className="text-muted-foreground"> · {row.detail}</span> : null}
+        </span>
+      </td>
+      <td className="py-2.5 pr-4 pl-4 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+        {formatCpu(row.cpuPercent)}
+      </td>
+      <td className="py-2.5 pr-4 pl-4 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+        {formatBytes(row.rssBytes)}
+      </td>
+    </tr>
   );
 }
 
@@ -72,6 +121,7 @@ export function UsageSystem({
   const gt = useGT();
   const visible = useSyncExternalStore(subscribeToVisibility, isDocumentVisible, () => true);
   const telemetry = useResourceTelemetry(visible ? environmentId : null);
+  const host = useHostResources(visible ? environmentId : null);
   const [retrying, setRetrying] = useState(false);
   const snapshot = telemetry.data;
   const monitorStatus = snapshot?.health.native.status ?? null;
@@ -79,7 +129,12 @@ export function UsageSystem({
     monitorStatus === "unavailable" || monitorStatus === "stopped" || monitorStatus === "degraded";
   const rows = snapshot ? systemUsageRows(snapshot) : [];
   const total = rows.find((row) => row.id === "total");
-  const parts = rows.filter((row) => row.id !== "total");
+  const processRows = snapshot ? systemProcessRows(snapshot) : [];
+  const shownProcessRows = processRows.slice(0, MAX_PROCESS_ROWS);
+  const hiddenProcessCount = processRows.length - shownProcessRows.length;
+  const hostCpuPercent =
+    host?.cpuUtilization === null || host === null ? null : host.cpuUtilization * 100;
+  const hostMemoryUsed = host === null ? null : host.totalMemoryBytes - host.availableMemoryBytes;
 
   const retry = () => {
     setRetrying(true);
@@ -117,11 +172,51 @@ export function UsageSystem({
               {gt("100% is one CPU core")}
             </span>
           </div>
-          <ul className="flex flex-col gap-4">
-            {parts.map((row) => (
-              <ShareRow key={row.id} row={row} totalRss={total.rssBytes} />
-            ))}
-          </ul>
+          {host && hostMemoryUsed !== null ? (
+            <ul className="flex flex-col gap-3" aria-label={gt("Whole machine")}>
+              <HostMeter
+                label={gt("Machine CPU")}
+                value={hostCpuPercent === null ? gt("Unknown") : formatCpu(hostCpuPercent)}
+                fraction={host.cpuUtilization}
+              />
+              <HostMeter
+                label={gt("Machine memory")}
+                value={`${formatBytes(hostMemoryUsed)} / ${formatBytes(host.totalMemoryBytes)}`}
+                fraction={host.totalMemoryBytes > 0 ? hostMemoryUsed / host.totalMemoryBytes : null}
+              />
+            </ul>
+          ) : null}
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium text-foreground">{gt("Processes")}</h3>
+            <div className="overflow-x-auto rounded-xl border border-border/60 bg-background/60">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border/60 bg-muted/30 text-right text-xs text-muted-foreground">
+                    <th className="py-2.5 pr-4 pl-4 text-left font-medium">{gt("Process")}</th>
+                    <th className="py-2.5 pr-4 pl-4 font-medium">{gt("CPU")}</th>
+                    <th className="py-2.5 pr-4 pl-4 font-medium">{gt("Memory")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownProcessRows.map((row) => (
+                    <ProcessRow key={row.key} row={row} />
+                  ))}
+                  {hiddenProcessCount > 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-2.5 pr-4 pl-4 text-xs text-muted-foreground">
+                        {gt("+{count} more processes", { count: hiddenProcessCount })}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {gt(
+                "Providers that run in-process, such as api, are part of the Ocean server process.",
+              )}
+            </p>
+          </div>
           {unavailable ? (
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>{gt("The resource monitor is not responding. Figures may be stale.")}</span>
