@@ -107,7 +107,7 @@ export const PROBE_KEYS = ["renders"] as const;
  * Where a tap's latency counts from: the first touch's end, or a native menu item's JS handler
  * (a tap inside a native menu never reaches JS as a touch), else the touch's start.
  */
-export function inputAt(window: Pick<PerfWindow, "inputs">) {
+function inputAt(window: Pick<PerfWindow, "inputs">) {
   const end = window.inputs.find(
     (input) => input.kind === "touch-end" || input.kind === "menu-action",
   );

@@ -19,7 +19,7 @@ import {
 import { CallSite, TraceStep } from "./trace.ts";
 
 /** Thread switches: each case is its own thread, switched to from a small hub thread. */
-export const SWITCH_CASES = [
+const SWITCH_CASES = [
   "short",
   "long",
   "working",
@@ -208,7 +208,7 @@ export function soakLeaks(samples: ReadonlyArray<SoakSample>) {
 }
 
 /** Event Timing reports only paints of 16 ms or more; a null paint is under it, so counts as 16. */
-export const PAINT_THRESHOLD_MS = 16;
+const PAINT_THRESHOLD_MS = 16;
 const censoredPaint = (value: number | null) => value ?? PAINT_THRESHOLD_MS;
 
 /**

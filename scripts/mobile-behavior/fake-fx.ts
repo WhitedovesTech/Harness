@@ -57,7 +57,7 @@ function request(method: string, params: object): Promise<Message> {
 }
 
 /** Paragraphs of plain filler with a heading every fifth paragraph, so the feed lays out like a real reply. */
-export function fillerText(words: number, seed = 0): string {
+function fillerText(words: number, seed = 0): string {
   const vocabulary =
     "the agent reads the file then edits the module and runs the focused test before it writes a short summary of what changed and why the change is safe".split(
       " ",
