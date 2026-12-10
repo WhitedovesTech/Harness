@@ -356,6 +356,37 @@ it("closes an exited terminal on its own thread after navigating to one reusing 
   expect(onCloseTerminal.mock.calls).toEqual([["term-1", original]]);
 });
 
+it("shows existing terminals without session management controls in a detached panel", async () => {
+  const { original } = setup("starting");
+  const panel = (terminalIds: string[]) => (
+    <ThreadTerminalDrawer
+      mode="panel"
+      threadRef={original}
+      threadId={original.threadId}
+      cwd="/repo"
+      height={0}
+      terminalIds={terminalIds}
+      activeTerminalId="term-1"
+      terminalGroups={[{ id: "group-1", terminalIds }]}
+      activeTerminalGroupId="group-1"
+      terminalLabelsById={new Map([["term-2", "Second session"]])}
+      onActiveTerminalChange={() => {}}
+      onHeightChange={() => {}}
+      keybindings={[]}
+    />
+  );
+
+  await using screen = await render(panel(["term-1"]));
+  const sessionAction = screen.getByRole("button", {
+    name: /^(Close |New Terminal|Split Terminal)/,
+  });
+  await expect.element(sessionAction).not.toBeInTheDocument();
+
+  await screen.rerender(panel(["term-1", "term-2"]));
+  await expect.element(screen.getByRole("button", { name: "Second session" })).toBeVisible();
+  await expect.element(sessionAction).not.toBeInTheDocument();
+});
+
 // Thread navigation defaults have no `!terminalFocus`, so they apply in a focused terminal.
 it("hands thread navigation shortcuts from a focused terminal back to the app", async () => {
   const { other: threadRef } = setup();
