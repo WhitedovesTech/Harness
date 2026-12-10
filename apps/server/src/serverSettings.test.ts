@@ -2064,6 +2064,34 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect(
+    "redacts API provider keys and clears the saved key when the preset changes its URL",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const instanceId = ProviderInstanceId.make("api");
+        const driver = ProviderDriverKind.make("api");
+        const update = (config: Record<string, unknown>) =>
+          service.updateSettings({ providerInstances: { [instanceId]: { driver, config } } });
+        const saved = yield* update({ preset: "openai", apiKey: "saved-api-fixture" });
+        const redacted = ServerSettingsModule.redactServerSettingsForClient(saved, {
+          secretReferences: true,
+        });
+        const readKey = (settings: ServerSettings) =>
+          (settings.providerInstances[instanceId]?.config as Record<string, unknown> | undefined)
+            ?.apiKey;
+        assert.equal(readKey(redacted), SECRET_REDACTED);
+        const sameEndpoint = yield* update({
+          preset: "custom",
+          baseUrl: "https://api.openai.com/v1/",
+          apiKey: SECRET_REDACTED,
+        });
+        assert.equal(readKey(sameEndpoint), "saved-api-fixture");
+        const moved = yield* update({ preset: "anthropic", apiKey: SECRET_REDACTED });
+        assert.equal(readKey(moved), "");
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("removing a secret provider unsets every field that read from it", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

@@ -20,6 +20,7 @@ import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
+  providerInstanceConfigEnabledFlag,
   resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
@@ -919,7 +920,15 @@ export function ProviderInstanceCard({
       projectOverride.onChange(value);
       return;
     }
-    onUpdate({ ...instance, enabled: value });
+    onUpdate({
+      ...instance,
+      enabled: value,
+      ...(driverKind === "api" &&
+      value &&
+      providerInstanceConfigEnabledFlag(instance.config) === false
+        ? { config: nextConfigBlobWithValue(instance.config, "enabled", true) }
+        : {}),
+    });
   };
 
   const updateAccentColor = (value: string) => {
@@ -934,7 +943,7 @@ export function ProviderInstanceCard({
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
     const { config: _omit, ...rest } = instance;
-    onUpdate(
+    return onUpdate(
       nextConfig !== undefined
         ? ({ ...rest, config: nextConfig } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
@@ -1495,7 +1504,7 @@ export function ProviderInstanceCard({
               </T>
             </p>
             <ProviderModelsSection
-              canManageCustomModels={!readOnly}
+              canManageCustomModels={!readOnly && driverKind !== "api"}
               canWritePreferences={canWriteSettings}
               instanceId={instanceId}
               driverKind={driverKind}
