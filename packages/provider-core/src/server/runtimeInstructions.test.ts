@@ -13,6 +13,7 @@ describe("resolveContextLevel", () => {
     assert.strictEqual(resolveContextLevel("guided", "codex", "gpt-6-sol"), "guided");
     assert.strictEqual(resolveContextLevel("auto", "claude", "claude-opus-5"), "lean");
     assert.strictEqual(resolveContextLevel("auto", "claude", "claude-fable"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "claudeAgent", "claude-opus-5-5"), "lean");
     assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6.1-terra"), "lean");
     assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6-sol"), "lean");
     assert.strictEqual(resolveContextLevel("auto", "api", "gpt-6-sol"), "guided");

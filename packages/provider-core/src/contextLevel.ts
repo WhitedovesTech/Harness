@@ -7,7 +7,7 @@ export function resolveContextLevel(
   const driver = providerDriverKind.toLowerCase();
   const name = model.toLowerCase();
   if (driver === "api" || /haiku|luna/.test(name)) return "guided";
-  if (driver === "claude" && /opus|fable/.test(name)) return "lean";
+  if (driver.startsWith("claude") && /opus|fable/.test(name)) return "lean";
   if (driver === "codex" && /sol|terra/.test(name)) return "lean";
   return "guided";
 }
