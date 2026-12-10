@@ -1649,6 +1649,9 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:host-resources",
       idleTtlMs: 0,
       staleTimeMs: 5_000,
+      // Only sampled while a reader is mounted (the System view, load balancing):
+      // the interval stops when the last subscriber leaves.
+      refreshIntervalMs: 2_000,
       execute: (input: EnvironmentRpcInput<typeof WS_METHODS.serverGetHostResources>) =>
         request(WS_METHODS.serverGetHostResources, input).pipe(Effect.timeout("5 seconds")),
     }),

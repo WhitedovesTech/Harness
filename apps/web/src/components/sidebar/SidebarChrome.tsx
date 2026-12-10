@@ -1,8 +1,8 @@
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartColumnIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { memo } from "react";
-import { useLocation } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -231,10 +231,35 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
+const SidebarUsageItem = memo(function SidebarUsageItem() {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const active = useLocation({ select: (location) => location.pathname === "/usage" });
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          isActive={active}
+          aria-current={active ? "page" : undefined}
+          onClick={() => {
+            if (isMobile) setOpenMobile(false);
+            void navigate({ to: "/usage" });
+          }}
+        >
+          <ChartColumnIcon />
+          <span>{gt("Usage")}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+});
+
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
       <SidebarUpdateArchitectureWarning />
+      <SidebarUsageItem />
       <div className="border-t border-sidebar-border/70 pt-2">
         <SidebarUtilityMenu />
       </div>
