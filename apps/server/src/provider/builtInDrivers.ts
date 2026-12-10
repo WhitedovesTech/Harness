@@ -1,3 +1,4 @@
+import { ApiDriver, type ApiDriverEnv } from "@ocean/provider-api/server";
 import { AcpRegistryDriver, type AcpRegistryDriverEnv } from "@ocean/provider-acp-registry/server";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
@@ -15,6 +16,7 @@ import { KiroDriver, type KiroDriverEnv } from "@ocean/provider-kiro/server";
 export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv
   | AntigravityDriverEnv
+  | ApiDriverEnv
   | ClaudeDriverEnv
   | CodexDriverEnv
   | CursorDriverEnv
@@ -38,6 +40,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   DeepSeekDriver,
   PiDriver,
   MuseDriver,
+  ApiDriver,
   AcpRegistryDriver,
 ];
 

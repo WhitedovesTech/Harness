@@ -14,6 +14,7 @@ import { cursorClient } from "@ocean/provider-cursor/client";
 import { fxClient } from "@ocean/provider-fx/client";
 import { grokClient } from "@ocean/provider-grok/client";
 import { kiroClient } from "@ocean/provider-kiro/client";
+import { apiClient } from "@ocean/provider-api/client";
 import { museClient } from "@ocean/provider-muse/client";
 import { openCodeClient } from "@ocean/provider-opencode/client";
 import { piClient } from "@ocean/provider-pi/client";
@@ -98,6 +99,7 @@ export const providerClients = makeProviderClientRegistry([
   },
   museClient,
   piClient,
+  apiClient,
   acpRegistryClient,
 ]);
 
