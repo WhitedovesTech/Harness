@@ -2596,6 +2596,8 @@ export function makeClaudeQueryOptions(input: {
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
   readonly subagentLimits?: SubagentLimits;
+  /** Lean leaves Ocean's instruction prose out of the system prompt; the MCP tools stay. */
+  readonly contextLevel?: "lean" | "guided";
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2700,7 +2702,9 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
-  const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const lean = input.contextLevel === "lean";
+  const deviceInstructions =
+    !lean && input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2759,8 +2763,9 @@ export function makeClaudeQueryOptions(input: {
           harness: "Claude Code",
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          contextLevel: input.contextLevel,
         }) +
-          (input.mcpServers === undefined
+          (input.mcpServers === undefined || lean
             ? ""
             : oceanOrchestrationInstructions(input.subagentLimits) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
@@ -14154,6 +14159,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            ...(turnInput.runtimePolicy.contextLevel === undefined
+              ? {}
+              : { contextLevel: turnInput.runtimePolicy.contextLevel }),
             ...(turnInput.subagentLimits === undefined
               ? {}
               : { subagentLimits: turnInput.subagentLimits }),

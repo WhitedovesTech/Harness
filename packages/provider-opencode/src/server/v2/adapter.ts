@@ -4502,13 +4502,15 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           harness: "OpenCode",
           model: turnInput.modelSelection.model,
           runtimePolicy: turnInput.runtimePolicy,
+          contextLevel: turnInput.runtimePolicy.contextLevel,
         }),
         oceanOrchestrationSystemPrompt(
           mcpAvailable,
           mcpSession?.capabilities?.has("device") === true,
           turnInput.subagentLimits,
+          turnInput.runtimePolicy.contextLevel,
         ),
-        mcpAvailable
+        mcpAvailable && turnInput.runtimePolicy.contextLevel !== "lean"
           ? "To wait for a background shell you started (tests, a build), call `ocean_background_wait` with its shell ID before you end your turn. Do not mark work you leave running, or PRs."
           : undefined,
       ]

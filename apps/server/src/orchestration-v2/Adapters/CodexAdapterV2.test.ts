@@ -35,6 +35,7 @@ import {
   type ServerProviderModel,
 } from "@ocean/contracts";
 import { assert, describe, it } from "@effect/vitest";
+import type * as McpProviderSession from "@ocean/provider-core/server/mcpSession";
 import * as CodexClient from "effect-codex-app-server/client";
 import * as CodexReplay from "effect-codex-app-server/replay";
 import * as CodexError from "effect-codex-app-server/errors";
@@ -329,6 +330,52 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
     }),
   );
+});
+
+describe("CodexAdapterV2 context level", () => {
+  const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-sol" };
+  const policy = (contextLevel?: "lean" | "guided") =>
+    ({
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: null,
+      ...(contextLevel === undefined ? {} : { contextLevel }),
+    }) as const;
+  const contextKeys = (contextLevel?: "lean" | "guided") =>
+    CodexAdapterV2.buildCodexTurnStartParams({
+      nativeThreadId: "native-context-level",
+      codexInput: [{ type: "text", text: "test" }],
+      runtimePolicy: policy(contextLevel),
+      modelSelection,
+      hasT3Mcp: true,
+    }).pipe(Effect.map((params) => params.additionalContext ?? {}));
+
+  it.effect("sends Ocean's orchestration prose in Guided and without a level, not in Lean", () =>
+    Effect.gen(function* () {
+      for (const level of [undefined, "guided"] as const) {
+        const context = yield* contextKeys(level);
+        assert.isDefined(context["t3_code_orchestration_01"]);
+        assert.isDefined(context["t3_code_tools"]);
+        assert.include(context["t3_code_runtime"]?.value ?? "", "<pull_request_linking>");
+      }
+      const lean = yield* contextKeys("lean");
+      assert.deepEqual(Object.keys(lean), ["t3_code_runtime"]);
+      assert.include(lean["t3_code_runtime"]?.value ?? "", "<runtime_info>");
+      assert.notInclude(lean["t3_code_runtime"]?.value ?? "", "<pull_request_linking>");
+    }),
+  );
+
+  it("still offers the Ocean MCP tools to a Lean thread", () => {
+    const params = CodexAdapterV2.codexThreadRuntimeParams({
+      threadId: ThreadId.make("thread-lean-mcp"),
+      mcpSession: {
+        endpoint: "http://127.0.0.1:43123/mcp",
+        authorizationHeader: "Bearer test",
+      } as McpProviderSession.McpProviderSessionConfig,
+      runtimePolicy: policy("lean"),
+    });
+    assert.isDefined(params.config["mcp_servers.ocean"]);
+  });
 });
 
 describe("CodexAdapterV2 native protocol logging", () => {
@@ -3127,7 +3174,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         "mcp_servers.extra.command": "cat",
       };
       for (const recordedMcp of [
-        { mcp_servers: { "ocean": recordedServer } },
+        { mcp_servers: { ocean: recordedServer } },
         { "mcp_servers.t3-code": recordedServer, "mcp_servers.extra.command": "echo" },
       ]) {
         const entries = codexReplayPreamble({

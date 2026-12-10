@@ -44,7 +44,16 @@ export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   toolsAvailable: boolean | OceanToolAvailability = true,
   subagentLimits?: SubagentLimits,
+  contextLevel?: "lean" | "guided",
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+  if (contextLevel === "lean") {
+    return {
+      t3_code_runtime: {
+        kind: "application",
+        value: buildRuntimeInstructions({ harness: "Codex", ...runtime, contextLevel }),
+      },
+    };
+  }
   const tools = toolInstructions(toolsAvailable);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {

@@ -88,6 +88,20 @@ describe("Pi orchestration prompt section", () => {
     }
   });
 
+  it("adds no guidance in a Lean session", async () => {
+    const bridge = await loadMcpBridge({ contextLevel: "lean" });
+    const sections: Record<string, string> = {};
+    const hook = bridge.handlers.get("before_agent_start")!;
+    assert.isUndefined(await hook({ systemPrompt: "base" }, { ui: { notify: assert.fail } }));
+    assert.isUndefined(
+      await hook(
+        { systemPrompt: "base", systemPromptOptions: { sections } },
+        { ui: { notify: assert.fail } },
+      ),
+    );
+    assert.deepEqual(sections, {});
+  });
+
   it("sets the guidance section on Pi builds with prompt sections", async () => {
     const bridge = await loadMcpBridge();
     const sections: Record<string, string> = {};

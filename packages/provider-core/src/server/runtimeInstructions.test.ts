@@ -24,6 +24,36 @@ describe("resolveContextLevel", () => {
 });
 
 describe("buildRuntimeInstructions", () => {
+  it("keeps only the runtime facts and the folder list at the Lean level", () => {
+    const folders = {
+      cwd: "/work/api",
+      workspace: {
+        folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+        extraRoots: [],
+      },
+    };
+    const guided = buildRuntimeInstructions({
+      harness: "Codex",
+      agentFeedback: "auto",
+      runtimePolicy: folders,
+      contextLevel: "guided",
+    });
+    const lean = buildRuntimeInstructions({
+      harness: "Codex",
+      agentFeedback: "auto",
+      runtimePolicy: folders,
+      contextLevel: "lean",
+    });
+
+    assert.include(guided, "<pull_request_linking>");
+    assert.include(guided, "ocean_feedback");
+    assert.include(lean, "<runtime_info>");
+    assert.include(lean, "- Your working directory: /work/api");
+    assert.notInclude(lean, "<pull_request_linking>");
+    assert.notInclude(lean, "ocean_feedback");
+    assert.isBelow(lean.length, guided.length / 2);
+  });
+
   it("leaves PR linking to a session that already carries it, and keeps runtime identity", () => {
     const instructions = buildRuntimeInstructions({
       harness: "Antigravity",

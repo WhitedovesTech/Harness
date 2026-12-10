@@ -106,3 +106,9 @@ Traps that have broken multiple adapters:
   available) rather than generic failures.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare
   canonical paths break if cwd handling disagrees.
+- **Context level.** `runtimePolicy.contextLevel` is the thread's Lean/Guided choice with `auto`
+  already resolved for the provider and model. Lean drops Ocean's instruction prose but never the
+  MCP tools; an adapter that injects prose must read it, and absent means Guided. A conversation
+  that has already carried Guided prose cannot take it back, so the thread records
+  `guidedTurnSeen` and refuses Guided to Lean. Adapters whose instructions live in a long-lived
+  process (Claude's system prompt, Pi's launch environment) apply a change on the next session.

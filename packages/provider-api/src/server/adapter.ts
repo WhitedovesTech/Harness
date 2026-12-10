@@ -155,16 +155,27 @@ export const ApiProviderCapabilitiesV2 = {
   },
 } satisfies OrchestrationV2ProviderCapabilities;
 
-export const RUNTIME_DESCRIPTION = `You are a coding agent working in the user's project through Ocean. Work on your own: read the relevant code before changing it, make focused edits, run the project's own checks, and finish by saying what you changed and what you could not verify.
+const RUNTIME_INTRO = `You are a coding agent working in the user's project through Ocean. Work on your own: read the relevant code before changing it, make focused edits, run the project's own checks, and finish by saying what you changed and what you could not verify.`;
 
-Tools:
+const RUNTIME_TOOL_GUIDE = `Tools:
 - bash runs one command in the workspace and returns its output and exit code. Output is truncated, so narrow commands (grep, head) rather than dumping files.
 - read_file reads a text file; use offset and limit for large ones.
 - edit_file replaces an exact string that matches once; prefer it for changes to existing files.
 - write_file creates a file or replaces one entirely.
-- Ocean tools may also be listed. Use them when the task needs them, such as previews or other agents.
+- Ocean tools may also be listed. Use them when the task needs them, such as previews or other agents.`;
 
-Use relative paths. Do not paste large file contents back into your replies; keep them short and plain. If the user declines a tool call, do not retry the same action: choose another route or ask. Never ask for or repeat API keys or other secrets.`;
+const RUNTIME_SAFETY = `Use relative paths. Do not paste large file contents back into your replies; keep them short and plain. If the user declines a tool call, do not retry the same action: choose another route or ask. Never ask for or repeat API keys or other secrets.`;
+
+export const RUNTIME_DESCRIPTION = `${RUNTIME_INTRO}
+
+${RUNTIME_TOOL_GUIDE}
+
+${RUNTIME_SAFETY}`;
+
+/** Lean drops the tool guide: every tool's own description and schema still reaches the model. */
+const LEAN_RUNTIME_DESCRIPTION = `${RUNTIME_INTRO}
+
+${RUNTIME_SAFETY}`;
 
 export interface ApiAdapterOptions {
   readonly instanceId: ProviderInstanceId;
@@ -253,14 +264,16 @@ export const buildSystemPrompt = (input: {
   readonly hasMcp: boolean;
 }): string => {
   const shell = shellFamily(input.platform);
+  const lean = input.runtimePolicy.contextLevel === "lean";
   return [
-    RUNTIME_DESCRIPTION,
+    lean ? LEAN_RUNTIME_DESCRIPTION : RUNTIME_DESCRIPTION,
     `Working directory: ${input.cwd}\nPlatform: ${input.platform} (${shell === "powershell" ? "commands run in PowerShell" : "commands run in bash"})\nToday: ${new Date().toISOString().slice(0, 10)}`,
     buildRuntimeInstructions({
       harness: "API",
       model: input.model,
       agentFeedback: input.hasMcp ? (input.agentFeedback ?? "off") : "off",
       runtimePolicy: input.runtimePolicy,
+      contextLevel: input.runtimePolicy.contextLevel,
     }),
   ].join("\n\n");
 };
