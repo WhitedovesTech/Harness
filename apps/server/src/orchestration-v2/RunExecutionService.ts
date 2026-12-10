@@ -34,6 +34,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -90,6 +91,13 @@ type ProviderTerminalEvent = Extract<
   ProviderAdapter.ProviderAdapterV2Event,
   { readonly type: "turn.terminal" }
 >;
+
+function claudeReplacementBlocked(error: unknown): boolean {
+  return (
+    Predicate.isTagged(error, "ClaudeBackgroundWorkBlocksQueryReplacementError") ||
+    (Predicate.hasProperty(error, "cause") && claudeReplacementBlocked(error.cause))
+  );
+}
 
 function isTerminalProviderTurnStatus(status: OrchestrationV2ProviderTurn["status"]): boolean {
   return (
@@ -2343,6 +2351,57 @@ export const layer: Layer.Layer<
                   }),
                 ))
               : input.session.startTurn(turnInput);
+        const holdForBackgroundWork = threadCommands.withLock(
+          input.run.threadId,
+          Effect.gen(function* () {
+            if (yield* input.hasUnpairedRunInterruptRequest?.() ?? Effect.succeed(false))
+              return false;
+            const { run, rootNode, attempt } = input;
+            const occurredAt = yield* DateTime.now;
+            const updates = [
+              {
+                type: "run.updated",
+                payload: {
+                  ...run,
+                  status: "queued",
+                  queueHeld: true,
+                  queueBlockedByBackgroundWork: [input.providerSessionId],
+                  queuePosition: 1,
+                  startedAt: null,
+                },
+              },
+              {
+                type: "run-attempt.updated",
+                payload: { ...attempt, status: "pending", startedAt: null },
+              },
+              {
+                type: "node.updated",
+                payload: { ...rootNode, status: "pending", startedAt: null },
+              },
+            ] as const;
+            const events = yield* Effect.forEach(updates, (update) =>
+              idAllocator.allocate.event({ threadId: run.threadId }).pipe(
+                Effect.map((id) => ({
+                  ...update,
+                  id,
+                  threadId: run.threadId,
+                  runId: run.id,
+                  nodeId: rootNode.id,
+                  providerInstanceId: run.providerInstanceId,
+                  occurredAt,
+                })),
+              ),
+            );
+            const result = yield* eventSink.writeIfRunCurrent({
+              threadId: run.threadId,
+              runId: run.id,
+              activeAttemptId: attempt.id,
+              expectedStatus: "running",
+              events,
+            });
+            return result.committed;
+          }),
+        );
         yield* Effect.andThen(shouldStart, startTurn).pipe(
           // Wait for acceptance so abandoned startup cannot leave a refresher
           // on the already-detached ingestion fiber.
@@ -2353,42 +2412,54 @@ export const layer: Layer.Layer<
             ),
           ),
           Effect.catchCause((cause) =>
-            Effect.logError("orchestration V2 provider turn start failed", {
-              runId: input.run.id,
-              cause,
-            }).pipe(
-              Effect.andThen(Fiber.interrupt(providerEventFiber)),
-              Effect.andThen(Ref.get(latestProviderThread)),
-              Effect.flatMap((providerThread) =>
-                Ref.get(latestTurnItemOrdinal).pipe(
-                  Effect.flatMap((latestItemOrdinal) =>
-                    Ref.get(openRunOwnedSubagents).pipe(
-                      Effect.flatMap((openSubagents) =>
-                        writeFinalRunEvents({
-                          run: input.run,
-                          rootNode: input.rootNode,
-                          checkpointScope: input.checkpointScope,
-                          providerThread,
-                          attempt: input.attempt,
-                          writeIfRunCurrent: {
-                            activeAttemptId: input.attempt.id,
-                            expectedStatus: "running",
-                          },
-                          openRunOwnedSubagents: openSubagents,
-                          terminal: makeFailedTerminalEvent(
-                            makeProviderFailure({
-                              cause: Cause.squash(cause),
-                              class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
-                            }),
-                            latestItemOrdinal + 1,
+            Fiber.interrupt(providerEventFiber).pipe(
+              Effect.andThen(
+                claudeReplacementBlocked(Cause.squash(cause))
+                  ? holdForBackgroundWork
+                  : Effect.succeed(false),
+              ),
+              Effect.flatMap((held) =>
+                held
+                  ? Effect.void
+                  : Effect.logError("orchestration V2 provider turn start failed", {
+                      runId: input.run.id,
+                      cause,
+                    }).pipe(
+                      Effect.andThen(Ref.get(latestProviderThread)),
+                      Effect.flatMap((providerThread) =>
+                        Ref.get(latestTurnItemOrdinal).pipe(
+                          Effect.flatMap((latestItemOrdinal) =>
+                            Ref.get(openRunOwnedSubagents).pipe(
+                              Effect.flatMap((openSubagents) =>
+                                writeFinalRunEvents({
+                                  run: input.run,
+                                  rootNode: input.rootNode,
+                                  checkpointScope: input.checkpointScope,
+                                  providerThread,
+                                  attempt: input.attempt,
+                                  writeIfRunCurrent: {
+                                    activeAttemptId: input.attempt.id,
+                                    expectedStatus: "running",
+                                  },
+                                  openRunOwnedSubagents: openSubagents,
+                                  terminal: makeFailedTerminalEvent(
+                                    makeProviderFailure({
+                                      cause: Cause.squash(cause),
+                                      class: Exit.isFailure(shouldStart)
+                                        ? "unknown"
+                                        : "provider_error",
+                                    }),
+                                    latestItemOrdinal + 1,
+                                  ),
+                                  failureItemPersisted: false,
+                                  refreshAfterTurn,
+                                }),
+                              ),
+                            ),
                           ),
-                          failureItemPersisted: false,
-                          refreshAfterTurn,
-                        }),
+                        ),
                       ),
                     ),
-                  ),
-                ),
               ),
               Effect.mapError(
                 (writeCause) =>

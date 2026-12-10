@@ -28,6 +28,7 @@ import {
   Clock3Icon,
   MessagesSquareIcon,
   PencilIcon,
+  SquareIcon,
   XIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
@@ -98,6 +99,7 @@ export function QueuedRunsControl({
   readonly editBlockedReason: string | null;
   readonly onEditQueuedRun: (request: EditQueuedRunRequest) => void;
   readonly onCancelEdit: () => void;
+  readonly onStop?: () => void;
   readonly timestampFormat: TimestampFormat;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
@@ -125,8 +127,8 @@ export function QueuedRunsControl({
   const queued = workflow?.queuedRuns ?? [];
   const activeRun = workflow?.activeRun ?? null;
   // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
-  const canSendRun = (freshContext: boolean) =>
-    workflow?.canSendNow === true ||
+  const canSendRun = (freshContext: boolean, waitingForBackgroundWork: boolean) =>
+    (workflow?.canSendNow === true && !waitingForBackgroundWork) ||
     (workflow?.canPromoteToSteer === true &&
       (!freshContext || workflow.promoteSkipsCompaction === true));
   const queuedImageUrlById = new Map(
@@ -145,6 +147,7 @@ export function QueuedRunsControl({
       runId: run.id,
       messageId: run.userMessageId,
       freshContext: run.freshContext === true,
+      waitingForBackgroundWork: run.queueBlockedByBackgroundWork != null,
       serverIndex,
       text,
       // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
@@ -166,6 +169,7 @@ export function QueuedRunsControl({
       runId: null,
       messageId: null,
       freshContext: false,
+      waitingForBackgroundWork: false,
       serverIndex: null,
       text: message.text,
       editable: true,
@@ -176,10 +180,13 @@ export function QueuedRunsControl({
   ];
 
   const sendQueuedMessage = async (queuedRunId: RunId) => {
-    const freshContext = queued.some(
-      ({ run }) => run.id === queuedRunId && run.freshContext === true,
-    );
-    if (!canSendRun(freshContext) || steerInFlightRef.current) return;
+    const run = queued.find(({ run }) => run.id === queuedRunId)?.run;
+    if (
+      !run ||
+      !canSendRun(run.freshContext === true, run.queueBlockedByBackgroundWork != null) ||
+      steerInFlightRef.current
+    )
+      return;
     steerInFlightRef.current = true;
     setBusyRunId(queuedRunId);
     const result = workflow?.canSendNow
@@ -211,7 +218,11 @@ export function QueuedRunsControl({
   useImperativeHandle(ref, () => ({
     steerNext(repeat) {
       const next = queued[0];
-      if (!next || !canSendRun(next.run.freshContext === true)) return false;
+      if (
+        !next ||
+        !canSendRun(next.run.freshContext === true, next.run.queueBlockedByBackgroundWork != null)
+      )
+        return false;
       if (!repeat && busyRunId === null) void sendQueuedMessage(next.run.id);
       return true;
     },
@@ -304,7 +315,12 @@ export function QueuedRunsControl({
                 onOpenThread={props.onOpenThread}
                 onImageExpand={props.onImageExpand}
               >
-                {canSendRun(item.freshContext) && !isEditing ? (
+                {item.waitingForBackgroundWork ? (
+                  <span className="px-1" role="status">
+                    <T>Waiting for background work</T>
+                  </span>
+                ) : null}
+                {canSendRun(item.freshContext, item.waitingForBackgroundWork) && !isEditing ? (
                   <>
                     <SharedTooltipTrigger
                       render={<span className="flex shrink-0" />}
@@ -345,10 +361,16 @@ export function QueuedRunsControl({
                         }}
                       >
                         <ArrowUpIcon />
-                        <T>Send now</T>
+                        {activeRun === null ? <T>Send now</T> : <T>Steer</T>}
                       </Button>
                     </SharedTooltipTrigger>
                   </>
+                ) : null}
+                {activeRun !== null && props.onStop && !item.pending && !isEditing ? (
+                  <Button size="xs" variant="ghost-muted" onClick={props.onStop}>
+                    <SquareIcon />
+                    <T>Stop</T>
+                  </Button>
                 ) : null}
                 {item.pending ? (
                   <span className="flex items-center gap-1 px-1">

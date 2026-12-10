@@ -905,8 +905,12 @@ export default function ChatView(props: ChatViewProps) {
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
   const hasHeldQueuedRuns =
     isServerThread &&
-    serverProjection?.runs.some((run) => run.status === "queued" && run.queueHeld === true) ===
-      true;
+    serverProjection?.runs.some(
+      (run) =>
+        run.status === "queued" &&
+        run.queueHeld === true &&
+        run.queueBlockedByBackgroundWork == null,
+    ) === true;
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null
@@ -3291,6 +3295,7 @@ export default function ChatView(props: ChatViewProps) {
           )}
           onEditQueuedRun={queuedRunEdit.beginEdit}
           onCancelEdit={queuedRunEdit.cancelEdit}
+          {...(canInterruptRunningThread ? { onStop: onInterruptStable } : {})}
           timestampFormat={timestampFormat}
           onOpenThread={onOpenRelatedThreadStable}
           onImageExpand={onExpandTimelineImageStable}

@@ -410,7 +410,7 @@ it("does not re-render while assistant text streams into the thread", async () =
   expect(renders).toBeGreaterThan(settled);
 });
 
-it("tells the user why Send now was rejected", async () => {
+it("lets the user stop the active turn and shows why a steer was rejected", async () => {
   setup();
   const reason = "Target run run:active is stopping and cannot be steered.";
   state.workflow = {
@@ -434,12 +434,15 @@ it("tells the user why Send now was rejected", async () => {
       }),
     ),
   );
+  const onStop = vi.fn();
   await using _screen = await renderUi(
     <ToastProvider timeout={0}>
-      <QueuedRunsControl {...baseProps} />
+      <QueuedRunsControl {...baseProps} onStop={onStop} />
     </ToastProvider>,
   );
 
-  await page.getByRole("button", { name: "Send now" }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  expect(onStop).toHaveBeenCalledOnce();
+  await page.getByRole("button", { name: "Steer" }).click();
   await vi.waitFor(() => expect(page.getByText(reason).element()).toBeVisible());
 });

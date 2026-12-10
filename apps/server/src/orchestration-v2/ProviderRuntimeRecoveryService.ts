@@ -584,7 +584,9 @@ export const make = Effect.gen(function* () {
             ...run,
             status: "queued",
             queueHeld: true,
-            ...(retryableRuns.length === 0 ? {} : { queuePosition: index + 1 }),
+            ...(retryableRuns.length === 0
+              ? {}
+              : { queuePosition: index + 1, queueBlockedByBackgroundWork: null }),
           },
         });
       }
