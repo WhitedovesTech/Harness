@@ -1,4 +1,4 @@
-﻿import { isRedirect } from "@tanstack/react-router";
+import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 import { Route as OldPullRequests } from "./_chat.pull-requests";
 import { Route as OldIssues } from "./_chat.issues";
