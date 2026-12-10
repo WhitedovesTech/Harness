@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./contextLevel": "./src/contextLevel.ts",
     "./client": {
       "types": "./src/client.ts",
       "import": "./src/client.ts"
