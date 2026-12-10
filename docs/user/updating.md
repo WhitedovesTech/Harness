@@ -1,14 +1,10 @@
 # Updating Ocean
 
-Ocean clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, the sidebar update button and **Settings → Environments** handle updates.
+Ocean clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, **Settings → About** and **Settings → Environments** handle updates.
 
-## Update everything at once
+## Update Ocean
 
-Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step.
-
-- Hover to preview what will update; click while running to view per-machine progress or retry failures.
-- Confirmation dialogs show which machines are skipped (offline or manual-only) and how many active threads will pause/resume.
-- Choose **Later** on the desktop restart countdown to restart when ready.
+Open **Settings → About** to check for updates and install them. Use **Settings → Environments** to update connected servers and **Settings → Providers** to update providers.
 
 ## Switch between Stable and Nightly
 

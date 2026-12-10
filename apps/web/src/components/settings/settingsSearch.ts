@@ -30,6 +30,8 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/threads"
+  | "/settings/pull-requests"
+  | "/settings/issues"
   | "/settings/subagents"
   | "/settings/browser"
   | "/settings/devices"
@@ -110,6 +112,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
+  "/settings/pull-requests": msg("Pull requests"),
+  "/settings/issues": msg("Issues"),
   "/settings/subagents": msg("Subagents"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -170,6 +174,10 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("Workspace"),
     paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
+  },
+  {
+    heading: msg("Repository"),
+    paths: ["/settings/pull-requests", "/settings/issues"],
   },
   {
     heading: msg("Network"),
@@ -275,6 +283,8 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 export const SETTINGS_SEARCH_ITEMS = [
+  { id: "repository-pull-requests", title: msg("Pull requests"), to: "/settings/pull-requests" },
+  { id: "repository-issues", title: msg("Issues"), to: "/settings/issues" },
   {
     id: "storage-worktree-keep-when",
     targetId: "storage-worktrees",
@@ -1601,6 +1611,8 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
+  "/settings/pull-requests": null,
+  "/settings/issues": null,
   "/settings/subagents": null,
   "/settings/browser": null,
   "/settings/devices": null,

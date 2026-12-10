@@ -177,11 +177,11 @@ it("opens a pull request linked on the Issues page beside its issues", async () 
     <AppAtomRegistryProvider>
       <IssuesPagePullRequestLink />
     </AppAtomRegistryProvider>,
-    { router: "/issues" },
+    { router: "/settings/issues" },
   );
   await screen.getByRole("link", { name: "Pull request" }).click();
   expect(
     useRightPanelStore.getState().byThreadKey[scopedThreadKey(ISSUES_PANEL_REF)],
   ).toMatchObject({ isOpen: true, surfaces: [{ kind: "pull-request", number: 86 }] });
-  expect(screen.router?.state.location.pathname).toBe("/issues");
+  expect(screen.router?.state.location.pathname).toBe("/settings/issues");
 });

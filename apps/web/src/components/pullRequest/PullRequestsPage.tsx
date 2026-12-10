@@ -198,11 +198,11 @@ function usePendingListEntries(
 export function PullRequestsPage() {
   const gt = useGT();
   const resolve = useMessages();
-  const search = useSearch({ from: "/_chat/pull-requests" });
+  const search = useSearch({ from: "/_chat/settings/pull-requests" });
   const sort = search.sort ?? "ready";
   const statsPolicy: PullRequestStatsPolicy =
     sort === "ready" || sort === "largest" || sort === "smallest" ? "eager" : "visible";
-  const navigate = useNavigate({ from: "/pull-requests" });
+  const navigate = useNavigate({ from: "/settings/pull-requests" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const [hostReads, setHostReads] = useState<ReadonlyMap<EnvironmentId, PullRequestHostRead>>(
     () => new Map(),
@@ -1576,7 +1576,7 @@ export function PullRequestsPage() {
   }, [keybindings]);
 
   return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+    <SidebarInset className="h-full min-h-0 overflow-hidden overscroll-y-none">
       <div className="relative flex min-h-0 flex-1">
         {pullRequestsSupported && rightPanelPresent ? openPanelControls : null}
         <PullRequestsColumn {...columnProps} />

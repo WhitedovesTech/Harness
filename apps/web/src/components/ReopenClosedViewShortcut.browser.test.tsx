@@ -364,7 +364,7 @@ describe("root reopen shortcut", () => {
       expect(useClosedViewStore.getState().entries).toEqual([]);
     },
   );
-  it("includes the reopened issue selection in the /issues URL", async () => {
+  it("includes the reopened issue selection in the /settings/issues URL", async () => {
     setup();
     const issueSurface = {
       id: "issue:remote:project-1:github:github.com:pingdotgg/ocean:42" as const,
@@ -389,7 +389,7 @@ describe("root reopen shortcut", () => {
 
     expect(state.navigate).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "/issues",
+        to: "/settings/issues",
         search: expect.objectContaining({
           selectedEnvironmentId: "remote",
           selectedProjectId: "project-1",
@@ -425,7 +425,7 @@ describe("root reopen shortcut", () => {
 
     const history = createMemoryHistory({
       initialEntries: [
-        "/issues?who=assigned&status=closed&q=login&host=linear.app&tracker=linear&scope=ENG&key=ENG-12",
+        "/settings/issues?who=assigned&status=closed&q=login&host=linear.app&tracker=linear&scope=ENG&key=ENG-12",
       ],
     });
     const root = createRootRoute({
@@ -439,8 +439,8 @@ describe("root reopen shortcut", () => {
     const router = createRouter({
       history,
       routeTree: root.addChildren([
-        createRoute({ getParentRoute: () => root, path: "issues" }),
-        createRoute({ getParentRoute: () => root, path: "pull-requests" }),
+        createRoute({ getParentRoute: () => root, path: "settings/issues" }),
+        createRoute({ getParentRoute: () => root, path: "settings/pull-requests" }),
       ]),
     });
     state.navigate.mockImplementation(router.navigate);
@@ -451,7 +451,7 @@ describe("root reopen shortcut", () => {
       press();
     });
 
-    expect(router.state.location.pathname).toBe("/pull-requests");
+    expect(router.state.location.pathname).toBe("/settings/pull-requests");
     expect(router.state.location.search).toEqual({
       involvement: "reviewing",
       state: "merged",
