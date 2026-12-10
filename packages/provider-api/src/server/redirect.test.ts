@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+// @effect-diagnostics nodeBuiltinImport:off - A local HTTP server stands in for the model API.
 import * as NodeHttp from "node:http";
-import * as NodeEvents from "node:events";
 import { anthropicClient } from "./anthropic.ts";
 import { openAiClient } from "./openai.ts";
 
@@ -11,15 +11,13 @@ describe("provider redirects", () => {
       received = true;
       response.end("{}");
     });
-    destination.listen(0, "127.0.0.1");
-    await NodeEvents.once(destination, "listening");
+    await new Promise<void>((resolve) => destination.listen(0, "127.0.0.1", resolve));
     const port = (destination.address() as { port: number }).port;
     const source = NodeHttp.createServer((_request, response) => {
       response.writeHead(302, { location: `http://127.0.0.1:${port}/` });
       response.end();
     });
-    source.listen(0, "127.0.0.1");
-    await NodeEvents.once(source, "listening");
+    await new Promise<void>((resolve) => source.listen(0, "127.0.0.1", resolve));
     try {
       const sourcePort = (source.address() as { port: number }).port;
       const endpoint = { baseUrl: `http://127.0.0.1:${sourcePort}`, apiKey: "secret" };
