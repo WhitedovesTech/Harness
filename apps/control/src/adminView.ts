@@ -21,7 +21,7 @@ const groups = [
     [
       ["/admin/settings", "Settings"],
       ["/admin/outbox", "Email outbox"],
-      ["/admin/logs", "Logs"],
+      ["/admin/logs", "Sign-in audit"],
     ],
   ],
 ] as const;
@@ -178,6 +178,42 @@ export function signIns(log: Effect.Success<ReturnType<Auth["Service"]["signIns"
       ),
       "No sign-in attempts yet.",
     ) + pages(page, log.length > 50)
+  );
+}
+
+export function devices(
+  data: Effect.Success<ReturnType<Auth["Service"]["adminDevices"]>>,
+  page: number,
+) {
+  return (
+    table(
+      ["Account", "Device", "Platform", "OS", "App version", "Last seen (UTC)"],
+      data.devices.map(
+        (device) => `<tr><td><strong>${escape(device.email)}</strong>${
+          device.disabled
+            ? ' <span class="badge">Disabled</span>'
+            : device.verified
+              ? ""
+              : ' <span class="badge">Pending verification</span>'
+        }</td><td><strong>${escape(device.deviceId)}</strong>${
+          device.stale ? '<br><span class="badge">Not seen for 90+ days</span>' : ""
+        }</td><td>${escape(device.platform)}</td><td>${escape(device.os)}</td>
+      <td>${escape(device.appVersion)}</td><td>${date(device.lastSeen)}</td></tr>`,
+      ),
+      "No devices have reported yet. A device appears here after a signed-in client sends a heartbeat.",
+    ) + pages(page, data.hasNext)
+  );
+}
+
+export function logs(log: Effect.Success<ReturnType<Auth["Service"]["signIns"]>>, page: number) {
+  return (
+    `<section class="card"><h2>No application logs are stored</h2>
+    <p>Control does not store application or server logs in its database, so there are no log
+    files to show here. Server errors are written to the process log where Control runs.</p>
+    <p>The table below is the sign-in audit feed Control does record: successful, denied,
+    locked, and verified sign-in attempts. It is also shown on
+    <a href="/admin/sign-ins">Sign-ins</a>. Control retains the 10,000 most recent audit
+    records.</p></section>` + signIns(log, page)
   );
 }
 

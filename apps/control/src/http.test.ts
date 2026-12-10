@@ -468,12 +468,122 @@ test("unclaimed signups expire, and release ids and filenames cannot reach other
   expect((await upload("ocean.exe")).status).toBe(201);
 });
 
+test("admin devices page shows recorded heartbeats bounded, escaped, and without tokens", async () => {
+  await using app = await start();
+  expect((await app.request("/admin/devices")).headers.get("location")).toBe("/admin/login");
+  expect((await app.request("/admin/logs")).headers.get("location")).toBe("/admin/login");
+  const admin = await app.adminLogin();
+  const emptyDevices = await (await admin.read("devices")).text();
+  expect(emptyDevices).toContain("No devices have reported yet.");
+  expect(emptyDevices).not.toContain("Coming soon.");
+
+  const verified = await verify(app, await signup(app, admin, "devices@example.test"));
+  // Device fields are client-supplied, so the admin page must render them as text, not markup.
+  expect(
+    (
+      await app.api(
+        "POST",
+        "/devices/heartbeat",
+        {
+          deviceId: "audit-host",
+          os: "Windows <b>11</b>",
+          platform: "desktop",
+          appVersion: "3.1.0",
+        },
+        verified.token,
+      )
+    ).status,
+  ).toBe(204);
+  {
+    using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+    db.prepare("INSERT INTO devices VALUES(?,?,?,?,?,?)").run(
+      verified.user.id,
+      "stale-host",
+      "Linux",
+      "desktop",
+      "1.0.0",
+      // Fixed in the past, well beyond the 90-day heartbeat pruning window.
+      1_600_000_000_000,
+    );
+  }
+
+  const devicesPage = await (await admin.read("devices")).text();
+  expect(devicesPage).toContain("devices@example.test");
+  expect(devicesPage).toContain("audit-host");
+  expect(devicesPage).toContain("Windows &lt;b&gt;11&lt;/b&gt;");
+  expect(devicesPage).not.toContain("<b>11</b>");
+  expect(devicesPage).toContain("3.1.0");
+  expect(devicesPage).toContain("stale-host");
+  expect(devicesPage).toContain("Not seen for 90+ days");
+  expect(devicesPage).not.toContain(verified.token);
+  expect(devicesPage).not.toContain("Coming soon.");
+
+  const logsPage = await (await admin.read("logs")).text();
+  expect(logsPage).toContain("Sign-in audit");
+  expect(logsPage).toContain("does not store application or server logs");
+  expect(logsPage).toContain("10,000 most recent audit");
+  expect(logsPage).toContain("devices@example.test");
+  expect(logsPage).toContain("verified");
+  expect(logsPage).toContain("success");
+  expect(logsPage).not.toContain(verified.token);
+  expect(logsPage).not.toContain("Coming soon.");
+});
+
+test("admin devices page paginates at 50 rows with a stable order", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const verified = await verify(app, await signup(app, admin, "paged@example.test"));
+  // One shared timestamp, so page order is decided by the device_id tiebreak.
+  const seen = 1_700_000_000_000;
+  {
+    using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+    const insert = db.prepare("INSERT INTO devices VALUES(?,?,?,?,?,?)");
+    db.exec("BEGIN");
+    try {
+      for (const index of Array.from({ length: 55 }, (_, n) => n)) {
+        insert.run(
+          verified.user.id,
+          "device-" + String(index).padStart(2, "0"),
+          "Windows",
+          "desktop",
+          "1.0.0",
+          seen,
+        );
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  const firstPage = await (await admin.read("devices")).text();
+  expect(firstPage).toContain("device-00");
+  expect(firstPage).not.toContain("device-50");
+  expect(firstPage).toContain('href="?page=1"');
+
+  const secondPage = await (await admin.read("devices?page=1")).text();
+  expect(secondPage).toContain("device-50");
+  expect(secondPage).toContain("device-54");
+  expect(secondPage).not.toContain("device-00");
+  expect(secondPage).toContain('href="?page=0"');
+});
+
 test("admin navigation links resolve for an authenticated admin", async () => {
   await using app = await start();
   const admin = await app.adminLogin();
   const html = await (await admin.read("overview")).text();
   for (const group of ["Accounts", "Distribution", "Operations"]) expect(html).toContain(group);
-  for (const path of ["overview", "users", "sign-ins", "devices", "releases", "settings", "outbox", "logs"]) {
+  for (const path of [
+    "overview",
+    "users",
+    "sign-ins",
+    "devices",
+    "releases",
+    "settings",
+    "outbox",
+    "logs",
+  ]) {
     expect(html).toContain(`href="/admin/${path}"`);
     expect((await admin.read(path)).status).toBe(200);
   }

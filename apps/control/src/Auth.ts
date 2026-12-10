@@ -532,6 +532,43 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     });
   });
 
+  const adminDevices = Effect.fn("Auth.adminDevices")(function* (page: number) {
+    return yield* attempt(() => {
+      const now = clock.currentTimeMillisUnsafe();
+      const devices = db.all<{
+        email: string;
+        disabled: number;
+        verified_at: number | null;
+        device_id: string;
+        os: string;
+        platform: string;
+        app_version: string;
+        last_seen: number;
+      }>(
+        "SELECT u.email, u.disabled, u.verified_at, d.device_id, d.os, d.platform, " +
+          "d.app_version, d.last_seen FROM devices d JOIN users u ON u.id = d.user_id " +
+          "ORDER BY d.last_seen DESC, u.email ASC, d.device_id ASC LIMIT 51 OFFSET ?",
+        page * 50,
+      );
+      return {
+        hasNext: devices.length > 50,
+        devices: devices.slice(0, 50).map((device) => ({
+          email: device.email,
+          disabled: device.disabled === 1,
+          verified: device.verified_at !== null,
+          deviceId: device.device_id,
+          os: device.os,
+          platform: device.platform,
+          appVersion: device.app_version,
+          lastSeen: device.last_seen,
+          // Heartbeat prunes devices unseen for 90 days, but only when that user next
+          // heartbeats, so older rows can remain listed here.
+          stale: device.last_seen < now - 90 * day,
+        })),
+      };
+    });
+  });
+
   const signIns = Effect.fn("Auth.signIns")(function* (page: number) {
     return yield* attempt(() =>
       db.all<{
@@ -588,6 +625,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     adminSession,
     adminLogout,
     users,
+    adminDevices,
     signIns,
     manageUser,
   };

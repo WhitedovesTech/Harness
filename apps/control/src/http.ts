@@ -443,8 +443,10 @@ export async function createControlServer(
             );
             break;
           case "/admin/devices":
+            view = adminView.devices(await run(auth.adminDevices(page)), page);
+            break;
           case "/admin/logs":
-            view = '<p class="card empty">Coming soon.</p>';
+            view = adminView.logs(await run(auth.signIns(page)), page);
             break;
           case "/admin/users":
             view = adminView.users(
