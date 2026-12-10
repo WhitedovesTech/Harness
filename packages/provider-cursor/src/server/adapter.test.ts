@@ -2970,6 +2970,7 @@ describe("CursorAdapterV2", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "cursor-attribution-" });
+      yield* Effect.addFinalizer(() => Effect.promise(() => Agent.disposeLocalStores()));
       yield* fileSystem.makeDirectory(path.join(home, ".cursor"));
       yield* fileSystem.writeFileString(
         path.join(home, ".cursor", "cli-config.json"),
@@ -2996,7 +2997,7 @@ describe("CursorAdapterV2", () => {
               runtimePolicy: {
                 runtimeMode: "full-access",
                 interactionMode: "default",
-                cwd: home,
+                cwd: process.cwd(),
               },
               threadId: ThreadId.make("cursor-attribution-thread"),
               mcpSession: undefined,
@@ -3020,6 +3021,7 @@ describe("CursorAdapterV2", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "cursor-new-model-" });
+      yield* Effect.addFinalizer(() => Effect.promise(() => Agent.disposeLocalStores()));
       const backend = yield* fakeCursorBackend;
       yield* scopedProcessEnv({
         HOME: home,
