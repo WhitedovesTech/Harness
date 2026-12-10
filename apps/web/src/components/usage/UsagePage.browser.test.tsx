@@ -109,6 +109,15 @@ const MOCK_MERGED_USAGE = vi.hoisted((): MergedUsage => ({
   ],
   daily: [],
   hourly: [],
+  threads: [
+    {
+      threadId: "thread-1" as MergedUsage["threads"][number]["threadId"],
+      environmentId: ENV_ID,
+      costUsd: 12.5,
+      totalTokens: 1_500_000,
+      records: 4,
+    },
+  ],
   duplicateSources: [],
   contributingEnvironments: [ENV_ID],
   contractMismatches: [],
@@ -250,6 +259,8 @@ describe("UsagePage", () => {
     await expect.element(dialog.getByText("Estimated cost").first()).toBeVisible();
     await expect.element(dialog.getByText("gpt-5.3-codex")).toBeVisible();
     await expect.element(dialog.getByText("$12.50").first()).toBeVisible();
+    await expect.element(dialog.getByText("By chat")).toBeVisible();
+    await expect.element(dialog.getByRole("link", { name: "thread-1" })).toBeVisible();
     await expect.element(dialog.getByText("Live quotas & headroom")).not.toBeInTheDocument();
     await expect.element(dialog.getByText("View pooled limits →")).not.toBeInTheDocument();
 

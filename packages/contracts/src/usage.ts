@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  NonNegativeInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
 export const USAGE_CONTRACT_VERSION = 6 as const;
@@ -86,6 +91,8 @@ export const UsageBucket = Schema.Struct({
   speedPremiumUsd: Schema.optional(Schema.Number),
   costSource: UsageCostSource,
   records: NonNegativeInt,
+  /** Ocean thread the provider session belongs to, when the server could map it. Absent on older servers. */
+  threadId: Schema.optional(ThreadId),
   unpricedRecords: NonNegativeInt,
   /** Absent from older servers; merges then estimate it from the unpriced record share. */
   unpricedTokens: Schema.optional(NonNegativeInt),

@@ -233,6 +233,8 @@ import * as ResourceAttribution from "./resourceTelemetry/ResourceAttribution.ts
 import * as ResourceMonitorBinary from "./resourceTelemetry/ResourceMonitorBinary.ts";
 import * as ProcessGroupMetrics from "./resourceTelemetry/ProcessGroupMetrics.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
+import * as ProcessAttribution from "./resourceTelemetry/ProcessAttribution.ts";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import * as AntigravityUsage from "./provider/Drivers/AntigravityUsage.ts";
 import { MuseUsageHome } from "@ocean/provider-muse/server";
 import * as CursorAccountReader from "@ocean/provider-cursor/server/CursorAccountReader";
@@ -316,9 +318,22 @@ const layerDesktopTelemetryReceiver = DesktopTelemetryReceiver.layer.pipe(
   Layer.provideMerge(layerServerSettings),
 );
 
+const layerProcessAttribution = ProcessAttribution.layer;
+
+const layerSpawnedProcessRecorder = Layer.unwrap(
+  Effect.gen(function* () {
+    const attribution = yield* ProcessAttribution.ProcessAttribution;
+    return Layer.succeed(ProcessAttributionRecorder.SpawnedProcessRecorder, {
+      record: (input: ProcessAttributionRecorder.SpawnedProcessAttribution) =>
+        attribution.register(input),
+    });
+  }),
+);
+
 const layerResourceTelemetry = ResourceTelemetry.layer.pipe(
   Layer.provideMerge(layerNativeTelemetry),
   Layer.provideMerge(layerDesktopTelemetryReceiver),
+  Layer.provideMerge(layerProcessAttribution),
 );
 
 const layerHostPowerMonitor = HostPowerMonitor.layer.pipe(
@@ -812,7 +827,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(layerTerminal, layerPreview, layerDevice)),
   Layer.provideMerge(layerPersistence),
   Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
-  Layer.provideMerge(ProviderRegistry.layer),
+  Layer.provideMerge(Layer.merge(ProviderRegistry.layer, layerSpawnedProcessRecorder)),
   Layer.provideMerge(
     ProviderInstanceRegistryHydration.layer.pipe(
       Layer.provide(SqlitePersistence.layerConfig),

@@ -1,8 +1,12 @@
-import type { EnvironmentId } from "@ocean/contracts";
+import { scopeThreadRef } from "@ocean/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@ocean/contracts";
+import { Link } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
+import { useQuietThreadShells } from "../../state/entities";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { useHostResources, useResourceTelemetry } from "../../lib/resourceTelemetryState";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -83,7 +87,15 @@ function HostMeter({
   );
 }
 
-function ProcessRow({ row }: { readonly row: SystemProcessRow }) {
+function ProcessRow({
+  row,
+  environmentId,
+  threadTitles,
+}: {
+  readonly row: SystemProcessRow;
+  readonly environmentId: EnvironmentId;
+  readonly threadTitles: ReadonlyMap<string, string>;
+}) {
   const m = useMessages();
   const label = row.labelId === "process" && row.name ? row.name : m(PROCESS_LABELS[row.labelId]);
   return (
@@ -95,6 +107,20 @@ function ProcessRow({ row }: { readonly row: SystemProcessRow }) {
         >
           {label}
           {row.detail ? <span className="text-muted-foreground"> · {row.detail}</span> : null}
+          {row.threadId ? (
+            <span className="text-muted-foreground">
+              {" · "}
+              <Link
+                to="/$environmentId/$threadId"
+                params={buildThreadRouteParams(
+                  scopeThreadRef(environmentId, row.threadId as ThreadId),
+                )}
+                className="underline-offset-4 hover:text-foreground hover:underline"
+              >
+                {threadTitles.get(row.threadId) ?? row.threadId}
+              </Link>
+            </span>
+          ) : null}
         </span>
       </td>
       <td className="py-2.5 pr-4 pl-4 text-right whitespace-nowrap text-muted-foreground tabular-nums">
@@ -122,6 +148,12 @@ export function UsageSystem({
   const visible = useSyncExternalStore(subscribeToVisibility, isDocumentVisible, () => true);
   const telemetry = useResourceTelemetry(visible ? environmentId : null);
   const host = useHostResources(visible ? environmentId : null);
+  const threadShells = useQuietThreadShells();
+  const threadTitles = new Map(
+    threadShells
+      .filter((shell) => shell.environmentId === environmentId)
+      .map((shell) => [shell.id, shell.title] as const),
+  );
   const [retrying, setRetrying] = useState(false);
   const snapshot = telemetry.data;
   const monitorStatus = snapshot?.health.native.status ?? null;
@@ -199,7 +231,12 @@ export function UsageSystem({
                 </thead>
                 <tbody>
                   {shownProcessRows.map((row) => (
-                    <ProcessRow key={row.key} row={row} />
+                    <ProcessRow
+                      key={row.key}
+                      row={row}
+                      environmentId={environmentId}
+                      threadTitles={threadTitles}
+                    />
                   ))}
                   {hiddenProcessCount > 0 ? (
                     <tr>

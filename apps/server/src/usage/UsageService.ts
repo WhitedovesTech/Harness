@@ -1047,6 +1047,20 @@ export const make = Effect.gen(function* () {
 
     const summaryPricing = pricing();
 
+    // Transcript records carry the provider session id; the projection knows which Ocean
+    // thread each provider thread belongs to. Best effort: no database, no attribution.
+    const threadRows =
+      sql === undefined
+        ? []
+        : yield* sql<{ readonly providerThreadId: string; readonly threadId: string }>`
+            SELECT provider_thread_id AS "providerThreadId", thread_id AS "threadId"
+            FROM orchestration_v2_projection_provider_threads
+            WHERE thread_id IS NOT NULL
+          `.pipe(Effect.orElseSucceed(() => []));
+    const threadIdByProviderThreadId = new Map(
+      threadRows.map((row) => [row.providerThreadId, row.threadId] as const),
+    );
+
     const aggregator = new UsageAggregator({
       timeZone: input.timeZone,
       sinceDay: input.sinceDay,
@@ -1058,6 +1072,7 @@ export const make = Effect.gen(function* () {
       modelAliases,
       rateModel: (provider, model) => providerRateModels.get(provider)?.(model),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
+      threadIdFor: (record) => threadIdByProviderThreadId.get(record.sessionId),
     });
 
     let resolvedAny = false;

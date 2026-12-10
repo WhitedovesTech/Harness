@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { HostPowerSnapshot } from "./background.ts";
 import { DesktopUpdateChannelSchema, DesktopUpdateStateSchema } from "./ipc.ts";
 
@@ -410,6 +410,13 @@ export const DesktopTelemetryControlMessage = Schema.Union([
 ]);
 export type DesktopTelemetryControlMessage = typeof DesktopTelemetryControlMessage.Type;
 
+/** The Ocean thread whose provider session spawned this process, resolved to the nearest attributed ancestor. */
+export const ResourceTelemetryProcessAttribution = Schema.Struct({
+  threadId: ThreadId,
+  providerInstanceId: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type ResourceTelemetryProcessAttribution = typeof ResourceTelemetryProcessAttribution.Type;
+
 export const ResourceTelemetryProcess = Schema.Struct({
   identity: ResourceTelemetryProcessIdentity,
   ppid: NonNegativeInt,
@@ -419,6 +426,7 @@ export const ResourceTelemetryProcess = Schema.Struct({
   command: Schema.String,
   status: Schema.String,
   category: ResourceTelemetryProcessCategory,
+  attribution: Schema.optionalKey(ResourceTelemetryProcessAttribution),
   electronType: Schema.optionalKey(DesktopElectronProcessType),
   electronServiceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,

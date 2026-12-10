@@ -50,6 +50,7 @@ function aggregate(
   records: readonly UsageRecord[],
   timeZone = "UTC",
   resolution: "day" | "hour" = "day",
+  threadIdFor?: (record: UsageRecord) => string | undefined,
 ) {
   const hourlyBounds =
     resolution === "hour"
@@ -65,12 +66,43 @@ function aggregate(
     resolution,
     ...hourlyBounds,
     rates,
+    ...(threadIdFor === undefined ? {} : { threadIdFor }),
   });
   for (const item of records) aggregator.add(item);
   return aggregator.finish();
 }
 
 describe("UsageAggregator", () => {
+  it("splits buckets by the thread mapped from the provider session", () => {
+    const records = [
+      record({ sessionId: "provider-session-a", dedupeKey: "event-a" }),
+      // A resumed-transcript copy of the same billed event counts once, in the attributed bucket.
+      record({ sessionId: "provider-session-a", dedupeKey: "event-a" }),
+      record({ sessionId: "provider-session-b" }),
+      record({ sessionId: "unmapped-session" }),
+    ];
+    const result = aggregate(records, "UTC", "day", (item) =>
+      item.sessionId === "provider-session-a"
+        ? "thread-a"
+        : item.sessionId === "provider-session-b"
+          ? "thread-b"
+          : undefined,
+    );
+
+    expect(result.duplicatesDropped).toBe(1);
+    expect(result.buckets).toHaveLength(3);
+    const byThread = new Map(result.buckets.map((bucket) => [bucket.threadId ?? "", bucket]));
+    expect(byThread.get("thread-a")).toMatchObject({
+      records: 1,
+      totals: { uncachedInputTokens: 100, outputTokens: 50 },
+    });
+    expect(byThread.get("thread-b")).toMatchObject({ records: 1 });
+    expect(byThread.get("")?.totals.uncachedInputTokens).toBe(100);
+    for (const bucket of result.buckets) {
+      if (bucket.threadId === undefined) expect(bucket).not.toHaveProperty("threadId");
+    }
+  });
+
   it("splits a bucket's cost by category and speed", () => {
     const [bucket] = aggregate([record(), record({ speed: "fast" })]).buckets;
 

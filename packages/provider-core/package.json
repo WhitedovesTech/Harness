@@ -108,6 +108,10 @@
       "types": "./src/server/processGroup.ts",
       "import": "./src/server/processGroup.ts"
     },
+    "./server/processAttribution": {
+      "types": "./src/server/processAttribution.ts",
+      "import": "./src/server/processAttribution.ts"
+    },
     "./server/ProviderAdapter": {
       "types": "./src/server/ProviderAdapter.ts",
       "import": "./src/server/ProviderAdapter.ts"

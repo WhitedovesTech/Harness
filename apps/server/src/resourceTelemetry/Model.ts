@@ -5,8 +5,10 @@ import type {
   ResourceMonitorSnapshotEvent,
   ResourceTelemetryAggregate,
   ResourceTelemetryProcess,
+  ResourceTelemetryProcessAttribution,
   ResourceTelemetryProcessCategory,
 } from "@ocean/contracts";
+import type { SpawnedProcessAttribution } from "@ocean/provider-core/server/processAttribution";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
@@ -49,6 +51,8 @@ export interface MergeProcessesInput {
   readonly desktopSnapshot: Option.Option<DesktopHostTelemetrySnapshot>;
   readonly electronRootPids?: ReadonlySet<number>;
   readonly electronRootStartTimes?: ReadonlyMap<number, number>;
+  /** Spawned provider roots recorded for pid-to-thread attribution; descendants inherit the nearest attributed ancestor. */
+  readonly attributions?: readonly SpawnedProcessAttribution[];
   readonly previous: ReadonlyMap<string, ProcessState>;
   readonly counters: TelemetryCounters;
   readonly updatePrevious: boolean;
@@ -375,6 +379,40 @@ function aggregate(
   };
 }
 
+/**
+ * Attributes each process to the nearest recorded spawn root on its ancestor chain (itself
+ * included). Roots whose pid no longer appears in the sample attribute nothing, so a stale
+ * registration cannot mislabel a reused pid from an unrelated tree.
+ */
+function resolveProcessAttributions(
+  processes: readonly { readonly pid: number; readonly ppid: number }[],
+  attributions: readonly SpawnedProcessAttribution[],
+): ReadonlyMap<number, ResourceTelemetryProcessAttribution> {
+  const roots = new Map(attributions.map((attribution) => [attribution.pid, attribution] as const));
+  const result = new Map<number, ResourceTelemetryProcessAttribution>();
+  if (roots.size === 0) return result;
+  const parentByPid = new Map(processes.map((process) => [process.pid, process.ppid] as const));
+  for (const pid of parentByPid.keys()) {
+    let current: number | undefined = pid;
+    const seen = new Set<number>();
+    while (current !== undefined && current > 1 && !seen.has(current)) {
+      seen.add(current);
+      const root = roots.get(current);
+      if (root !== undefined) {
+        result.set(pid, {
+          threadId: root.threadId,
+          ...(root.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: root.providerInstanceId }),
+        });
+        break;
+      }
+      current = parentByPid.get(current);
+    }
+  }
+  return result;
+}
+
 export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult {
   const nativeProcesses = Option.match(input.nativeSnapshot, {
     onNone: () => [] as ReadonlyArray<ResourceMonitorProcessSample>,
@@ -428,6 +466,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
     }
   }
   const processes = [...nativeByPid.values()];
+  const attributionsByPid = resolveProcessAttributions(processes, input.attributions ?? []);
   const processesByPid = new Map(processes.map((process) => [process.pid, process]));
   const requestedElectronRootPids = input.electronRootPids ?? new Set<number>();
   const explicitElectronRootPids = new Set(
@@ -520,6 +559,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       : previous && elapsedMs > 0 && elapsedMs <= MAX_DELTA_INTERVAL_MS
         ? (cpuTimeDelta / elapsedMs) * 100
         : finiteNonNegative(process.cpuPercent);
+    const processAttribution = attributionsByPid.get(process.pid);
     const normalizedProcess: ResourceTelemetryProcess = {
       identity: {
         pid: process.pid,
@@ -534,6 +574,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       command: process.command,
       status: process.status,
       category,
+      ...(processAttribution === undefined ? {} : { attribution: processAttribution }),
       ...(electronMetric ? { electronType: electronMetric.type } : {}),
       ...(electronMetric?.serviceName ? { electronServiceName: electronMetric.serviceName } : {}),
       cpuPercent: finiteNonNegative(cpuPercent),

@@ -84,6 +84,7 @@ import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpB
 import { mcpToolPresentation } from "@ocean/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@ocean/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@ocean/provider-core/server/mcpSession";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import {
   applyAcpAgentTerminalUpdate,
   MAX_AGENT_TERMINAL_OUTPUT_CHARS,
@@ -276,6 +277,9 @@ export interface AcpAdapterV2RuntimeInput {
     AcpSessionRuntime.AcpSessionRuntimeOptions["protocolLogging"]
   >;
   readonly onTermination: NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["onTermination"]>;
+  readonly onSpawnedProcess?: NonNullable<
+    AcpSessionRuntime.AcpSessionRuntimeOptions["onSpawnedProcess"]
+  >;
   readonly onOutgoingResponseFailure?: AcpSessionRuntime.AcpSessionRuntimeOptions["onOutgoingResponseFailure"];
   readonly onOutgoingResponse?: AcpSessionRuntime.AcpSessionRuntimeOptions["onOutgoingResponse"];
   readonly onIncomingRequest?: AcpSessionRuntime.AcpSessionRuntimeOptions["onIncomingRequest"];
@@ -2403,6 +2407,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
   const { flavor, selfInvocation: self } = options;
   const callLauncher = yield* writeAcpMcpCallLauncher(host.paths.stateDir);
   const readMcpContext = (threadId: ThreadId | null) =>
@@ -3382,6 +3387,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             clientInfo: { name: "ocean", version: "0.0.0" },
             onTermination: (error) =>
               Effect.sync(() => agentRequests.clear()).pipe(Effect.andThen(onTermination(error))),
+            onSpawnedProcess: (pid) =>
+              spawnedProcessRecorder.record({
+                pid,
+                threadId: input.threadId,
+                providerInstanceId: options.instanceId,
+              }),
             ...(promptInactivityTimeoutMillis === undefined
               ? {}
               : {

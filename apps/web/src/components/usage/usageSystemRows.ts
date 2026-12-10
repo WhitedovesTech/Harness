@@ -74,6 +74,8 @@ export interface SystemProcessRow {
   readonly cpuPercent: number;
   readonly rssBytes: number;
   readonly depth: number;
+  /** Ocean thread whose provider session spawned this process, when the server attributed it. */
+  readonly threadId: string | null;
 }
 
 const PROVIDER_LABELS: readonly SystemProcessLabelId[] = [
@@ -147,6 +149,7 @@ export function systemProcessRows(
       cpuPercent: process.cpuPercent,
       rssBytes: process.residentBytes,
       depth: process.depth,
+      threadId: process.attribution?.threadId ?? null,
     }))
     .sort(
       (left, right) =>
