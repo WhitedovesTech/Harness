@@ -5,13 +5,27 @@ import type { Auth } from "./Auth.ts";
 import type { Mail } from "./Mail.ts";
 import type { Releases } from "./Releases.ts";
 
-const tabs = [
-  ["/admin/users", "Users"],
-  ["/admin/sign-ins", "Sign-ins"],
-  ["/admin/releases", "Releases"],
-  ["/admin/settings", "Settings"],
-  ["/admin/outbox", "Email outbox"],
+const groups = [
+  ["", [["/admin/overview", "Overview"]]],
+  [
+    "Accounts",
+    [
+      ["/admin/users", "Users"],
+      ["/admin/sign-ins", "Sign-ins"],
+      ["/admin/devices", "Devices"],
+    ],
+  ],
+  ["Distribution", [["/admin/releases", "Releases"]]],
+  [
+    "Operations",
+    [
+      ["/admin/settings", "Settings"],
+      ["/admin/outbox", "Email outbox"],
+      ["/admin/logs", "Logs"],
+    ],
+  ],
 ] as const;
+const tabs = groups.flatMap<readonly [string, string]>(([, links]) => links);
 
 const escape = (value: string | number) =>
   String(value)
@@ -67,16 +81,12 @@ export function panel(
   return document(
     `<div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="/admin/users">Ocean Control</a>
+      <a class="brand" href="/admin/overview">Ocean Control</a>
       <nav aria-label="Administration">
-        ${tabs.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
+        ${groups.map(([group, links]) => `<div class="nav-group">${group ? `<div class="nav-label">${group}</div>` : ""}${links.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</div>`).join("")}
       </nav>
-      <div class="identity">
-        <span>${escape(admin.email)}</span>
-        <form method="post" action="/admin/logout">${hidden("csrf", admin.csrf)}<button>Sign out</button></form>
-      </div>
     </aside>
-    <main class="workspace"><header><h1>${title}</h1></header>
+    <main class="workspace"><div class="topbar"><span>${escape(admin.email)}</span><form method="post" action="/admin/logout">${hidden("csrf", admin.csrf)}<button>Sign out</button></form></div><header><h1>${title}</h1></header>
       ${message ? `<p class="alert" role="alert">${escape(message)}</p>` : ""}
       ${body}
     </main>
@@ -242,4 +252,32 @@ export function outbox(messages: ReturnType<Mail["Service"]["outbox"]>) {
     ),
     "No pending development email.",
   );
+}
+
+export function overview(
+  users: Effect.Success<ReturnType<Auth["Service"]["users"]>>,
+  signIns: Effect.Success<ReturnType<Auth["Service"]["signIns"]>>,
+  releases: Effect.Success<ReturnType<Releases["Service"]["list"]>>,
+  messages: ReturnType<Mail["Service"]["outbox"]>,
+) {
+  const latest = releases.find((release) => release.latest);
+  return `<div class="stats">
+    <section class="card"><h2>Users</h2><strong>${users.hasNext ? "50+" : users.accounts.length}</strong><p>Accounts</p></section>
+    <section class="card"><h2>Recent sign-ins</h2><strong>${signIns.length > 50 ? "50+" : signIns.length}</strong><p>Recent attempts</p></section>
+    <section class="card"><h2>Latest release</h2><strong>${latest ? escape(latest.version) : "None"}</strong><p>${latest ? escape(latest.target) : "No latest release in recent uploads"}</p></section>
+    <section class="card"><h2>Pending emails</h2><strong>${messages.length}</strong><p>Development outbox</p></section>
+  </div><h2>Recent activity</h2>${
+    signIns.length
+      ? table(
+          ["Time (UTC)", "Email", "Result"],
+          signIns
+            .slice(0, 5)
+            .map(
+              (entry) =>
+                `<tr><td>${date(entry.at)}</td><td>${escape(entry.email)}</td><td>${escape(entry.outcome)}</td></tr>`,
+            ),
+          "",
+        )
+      : '<p class="card empty">No recent sign-in activity.</p>'
+  }`;
 }

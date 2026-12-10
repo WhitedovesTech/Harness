@@ -467,3 +467,14 @@ test("unclaimed signups expire, and release ids and filenames cannot reach other
   }
   expect((await upload("ocean.exe")).status).toBe(201);
 });
+
+test("admin navigation links resolve for an authenticated admin", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const html = await (await admin.read("overview")).text();
+  for (const group of ["Accounts", "Distribution", "Operations"]) expect(html).toContain(group);
+  for (const path of ["overview", "users", "sign-ins", "devices", "releases", "settings", "outbox", "logs"]) {
+    expect(html).toContain(`href="/admin/${path}"`);
+    expect((await admin.read(path)).status).toBe(200);
+  }
+});
