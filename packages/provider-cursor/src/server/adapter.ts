@@ -220,7 +220,7 @@ export function cursorMcpServers(
     return undefined;
   }
   return {
-    "ocean": {
+    ocean: {
       type: "http",
       url: session.endpoint,
       headers: {
@@ -2898,6 +2898,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             hasDeviceTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
+            ...(turnInput.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: turnInput.subagentLimits }),
             providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
             providerInstructionsDelivered: delivered.backgroundWait,
           });

@@ -91,9 +91,17 @@ export interface OceanAcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasOceanMcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly subagentLimits?: OceanOrchestrationLimits;
 }
 
-/** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
+const sameSubagentLimits = (
+  left: OceanOrchestrationLimits | undefined,
+  right: OceanOrchestrationLimits | undefined,
+) =>
+  left?.maxRunning === right?.maxRunning &&
+  left?.maxPerSubscriptionAccount === right?.maxPerSubscriptionAccount;
+
+/** ACP lacks system/developer fields; inject context on first prompt and tool/mode/limit changes. */
 export function oceanAcpPromptWithInstructions(input: {
   readonly prompt: string;
   readonly state: OceanAcpInstructionState;
@@ -104,7 +112,8 @@ export function oceanAcpPromptWithInstructions(input: {
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasOceanMcp === input.state.hasOceanMcp &&
-    input.previousState.hasDeviceTools === input.state.hasDeviceTools
+    input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    sameSubagentLimits(input.previousState.subagentLimits, input.state.subagentLimits)
   ) {
     return input.prompt;
   }
@@ -116,7 +125,7 @@ export function oceanAcpPromptWithInstructions(input: {
       ? [
           OCEAN_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [OCEAN_DEVICE_TOOL_INSTRUCTIONS] : []),
-          OCEAN_ORCHESTRATION_INSTRUCTIONS.trim(),
+          oceanOrchestrationInstructions(input.state.subagentLimits).trim(),
           OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS,
         ]
       : []),
@@ -124,10 +133,10 @@ export function oceanAcpPromptWithInstructions(input: {
   return `<ocean_instructions>\n${instructions.join("\n\n")}\n</ocean_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (hasDeviceTools: boolean) =>
-  hasDeviceTools
-    ? `${OCEAN_ORCHESTRATION_INSTRUCTIONS}\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS}\n`
-    : OCEAN_ORCHESTRATION_INSTRUCTIONS;
+const orchestrationInstructions = (hasDeviceTools: boolean, limits?: OceanOrchestrationLimits) => {
+  const orchestration = oceanOrchestrationInstructions(limits);
+  return hasDeviceTools ? `${orchestration}\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS}\n` : orchestration;
+};
 
 function prependOceanOrchestrationInstructions(prompt: string, instructions: string): string {
   return `<ocean_orchestration_instructions>${instructions.trim()}</ocean_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
@@ -140,6 +149,8 @@ export function oceanOrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  /** The live caps the orchestration section states. */
+  readonly subagentLimits?: OceanOrchestrationLimits;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -147,7 +158,7 @@ export function oceanOrchestrationPrompt(input: {
   if (!input.hasOceanMcp) return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
-      ? orchestrationInstructions(input.hasDeviceTools)
+      ? orchestrationInstructions(input.hasDeviceTools, input.subagentLimits)
       : input.hasDeviceTools && !input.deviceInstructionsDelivered
         ? OCEAN_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
@@ -161,6 +172,7 @@ export function oceanOrchestrationPrompt(input: {
 export function oceanOrchestrationSystemPrompt(
   hasOceanMcp: boolean,
   hasDeviceTools: boolean,
+  limits?: OceanOrchestrationLimits,
 ): string | undefined {
-  return hasOceanMcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasOceanMcp ? orchestrationInstructions(hasDeviceTools, limits) : undefined;
 }

@@ -101,9 +101,11 @@ describe("Ocean device instructions", () => {
 });
 
 describe("Ocean orchestration limits", () => {
+  const customLimits = { maxRunning: 7, maxPerSubscriptionAccount: 4 } as const;
+
   it("state the live running caps and keep the default text for the defaults", () => {
     assert.include(
-      oceanOrchestrationInstructions({ maxRunning: 7, maxPerSubscriptionAccount: 4 }),
+      oceanOrchestrationInstructions(customLimits),
       "concurrent subagents at 7 (4 per subscription account)",
     );
     assert.include(
@@ -111,5 +113,39 @@ describe("Ocean orchestration limits", () => {
       "concurrent subagents at 3 (2 per subscription account)",
     );
     assert.equal(oceanOrchestrationInstructions(), OCEAN_ORCHESTRATION_INSTRUCTIONS);
+  });
+
+  it("thread the live caps through every prompt shape", () => {
+    const expected = "concurrent subagents at 7 (4 per subscription account)";
+    assert.include(oceanOrchestrationSystemPrompt(true, false, customLimits) ?? "", expected);
+    assert.include(
+      oceanOrchestrationPrompt({
+        prompt: "Do the work.",
+        hasOceanMcp: true,
+        hasDeviceTools: false,
+        orchestrationDelivered: false,
+        deviceInstructionsDelivered: false,
+        subagentLimits: customLimits,
+      }),
+      expected,
+    );
+
+    const state = {
+      interactionMode: "default",
+      hasOceanMcp: true,
+      hasDeviceTools: false,
+      subagentLimits: customLimits,
+    } as const;
+    const { subagentLimits: _limits, ...stateBeforeLimits } = state;
+    assert.include(oceanAcpPromptWithInstructions({ prompt: "Do the work.", state }), expected);
+    assert.include(
+      oceanAcpPromptWithInstructions({
+        prompt: "Do the work.",
+        state,
+        previousState: stateBeforeLimits,
+      }),
+      expected,
+      "a changed cap reaches an ACP conversation that already had the instructions",
+    );
   });
 });

@@ -7,6 +7,7 @@ import type { InteractionUpdate } from "@cursor/sdk";
 import { toolOutputImages } from "@ocean/shared/toolOutput";
 import {
   CheckpointId,
+  DEFAULT_SUBAGENT_LIMITS,
   EnvironmentId,
   MessageId,
   NodeId,
@@ -16,6 +17,7 @@ import {
   ProviderSessionId,
   RunAttemptId,
   RunId,
+  type SubagentLimits,
   ThreadId,
 } from "@ocean/contracts";
 import * as Cause from "effect/Cause";
@@ -1086,6 +1088,7 @@ describe("CursorAdapterV2", () => {
           readonly model?: string;
           readonly status?: "finished" | "error";
           readonly summaryCompleted?: { readonly failed?: boolean };
+          readonly subagentLimits?: SubagentLimits;
         },
       ) {
         runOrdinal += 1;
@@ -1099,6 +1102,9 @@ describe("CursorAdapterV2", () => {
           modelSelection: turnModelSelection,
           runtimePolicy,
           ...(nativeThreadHasTurns === undefined ? {} : { nativeThreadHasTurns }),
+          ...(options?.subagentLimits === undefined
+            ? {}
+            : { subagentLimits: options.subagentLimits }),
           runId: RunId.make(`cursor-device-run-${runOrdinal}`),
           runOrdinal,
           providerTurnOrdinal: runOrdinal,
@@ -1139,9 +1145,19 @@ describe("CursorAdapterV2", () => {
       assert.deepEqual(yield* send(), told(false, false, false));
       yield* send(true);
       assert.deepEqual(
-        yield* send(),
+        yield* send(false, undefined, {
+          subagentLimits: {
+            ...DEFAULT_SUBAGENT_LIMITS,
+            maxRunning: 7,
+            maxPerSubscriptionAccount: 4,
+          },
+        }),
         told(true, true, true),
         "compaction drops what the conversation was told",
+      );
+      assert.include(
+        sentMessages.at(-1)!,
+        "concurrent subagents at 7 (4 per subscription account)",
       );
       yield* setDeviceAccess(false);
       assert.deepEqual(yield* send(), told(false, false, false));
@@ -3203,7 +3219,7 @@ describe("CursorAdapterV2", () => {
     };
 
     assert.deepEqual(cursorMcpServers(mcpSession), {
-      "ocean": {
+      ocean: {
         type: "http",
         url: "http://127.0.0.1:43123/mcp",
         headers: {
