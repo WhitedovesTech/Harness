@@ -8,6 +8,7 @@ import {
   ProjectId,
   type TaskFolderError,
   type Project as ProjectRecord,
+  type ProjectNotebookError,
   type ServerProvider,
   T3_PROJECT_FILE_NAME,
 } from "@ocean/contracts";
@@ -23,6 +24,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as ProjectNotebookService from "../../../project/ProjectNotebookService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -61,6 +63,17 @@ function projectFailure(error: Project.ProjectServiceError) {
         : error._tag === "ProjectConflictError"
           ? "The workspace is already registered to a project."
           : "The project is not empty; force=true is required to delete it.";
+  return new OrchestratorMcpFailure({ code: "invalid_request", message });
+}
+
+function notebookFailure(error: ProjectNotebookError) {
+  if (error._tag === "ProjectNotebookOperationError") return unavailable();
+  const message =
+    error._tag === "ProjectNotebookConflictError"
+      ? `The notebook changed to revision ${error.actualRevision}. Retry.`
+      : error._tag === "ProjectNotebookRevisionNotFoundError"
+        ? "That notebook revision was not found."
+        : "That text was not found in the notebook.";
   return new OrchestratorMcpFailure({ code: "invalid_request", message });
 }
 
@@ -660,5 +673,36 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       }),
     // An existing destination is never adopted.
     { linkedCallers: "allowed" },
+  ),
+  ocean_notebook_read: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const caller = yield* readCaller();
+      const projectId = yield* resolveProjectId(caller, input.projectId);
+      const notebooks = yield* ProjectNotebookService.ProjectNotebookService;
+      const notebook = yield* notebooks.get(projectId).pipe(Effect.mapError(notebookFailure));
+      return Option.isSome(notebook)
+        ? notebook.value
+        : { projectId, content: "", revision: 0, updatedAt: null };
+    }),
+  ),
+  ocean_notebook_append: McpToolAccess.writesEnvironment((input, check) =>
+    Effect.gen(function* () {
+      const caller = yield* check;
+      const projectId = yield* resolveProjectId(caller, input.projectId);
+      const notebooks = yield* ProjectNotebookService.ProjectNotebookService;
+      return yield* notebooks
+        .append({ projectId, content: input.content })
+        .pipe(Effect.mapError(notebookFailure));
+    }),
+  ),
+  ocean_notebook_replace: McpToolAccess.writesEnvironment((input, check) =>
+    Effect.gen(function* () {
+      const caller = yield* check;
+      const projectId = yield* resolveProjectId(caller, input.projectId);
+      const notebooks = yield* ProjectNotebookService.ProjectNotebookService;
+      return yield* notebooks
+        .replace({ projectId, find: input.find, replacement: input.replacement })
+        .pipe(Effect.mapError(notebookFailure));
+    }),
   ),
 });

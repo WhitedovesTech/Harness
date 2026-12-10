@@ -246,6 +246,7 @@ import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ProjectNotebookService from "./project/ProjectNotebookService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "./project/ScratchThreadPromotion.ts";
@@ -1480,6 +1481,9 @@ export const layerWsRpc = (
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const projectService = yield* ProjectService.ProjectService;
+      const projectNotebook = yield* ProjectNotebookService.ProjectNotebookService.pipe(
+        Effect.provide(ProjectNotebookService.layer),
+      );
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const scratchThreadPromotion = yield* ScratchThreadPromotion.ScratchThreadPromotion;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
@@ -3246,6 +3250,16 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsNotebookGet]: (input) =>
+          projectNotebook.get(input.projectId).pipe(Effect.map(Option.getOrNull)),
+        [WS_METHODS.projectsNotebookSave]: (input) => projectNotebook.save(input),
+        [WS_METHODS.projectsNotebookListRevisions]: (input) =>
+          projectNotebook
+            .listRevisions(input.projectId)
+            .pipe(Effect.map((revisions) => ({ revisions }))),
+        [WS_METHODS.projectsNotebookGetRevision]: (input) => projectNotebook.getRevision(input),
+        [WS_METHODS.projectsNotebookRestoreRevision]: (input) =>
+          projectNotebook.restoreRevision(input),
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>
