@@ -164,6 +164,7 @@ export const openAiClient: ProtocolClient = {
       headers: { "content-type": "application/json", ...authHeaders(endpoint) },
       body: JSON.stringify(buildOpenAiBody(request)),
       signal,
+      redirect: "error",
     });
     await failOnHttpError(response, endpoint.apiKey);
     yield* normalizeOpenAiStream(sseData(response));
@@ -172,6 +173,7 @@ export const openAiClient: ProtocolClient = {
     const response = await (endpoint.fetch ?? fetch)(`${endpoint.baseUrl}/models`, {
       headers: authHeaders(endpoint),
       signal,
+      redirect: "error",
     });
     await failOnHttpError(response, endpoint.apiKey);
     const json: any = await response.json();
