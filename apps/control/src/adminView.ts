@@ -5,13 +5,27 @@ import type { Auth } from "./Auth.ts";
 import type { Mail } from "./Mail.ts";
 import type { Releases } from "./Releases.ts";
 
-const tabs = [
-  ["/admin/users", "Users"],
-  ["/admin/sign-ins", "Sign-ins"],
-  ["/admin/releases", "Releases"],
-  ["/admin/settings", "Settings"],
-  ["/admin/outbox", "Email outbox"],
+const groups = [
+  ["", [["/admin/overview", "Overview"]]],
+  [
+    "Accounts",
+    [
+      ["/admin/users", "Users"],
+      ["/admin/sign-ins", "Sign-ins"],
+      ["/admin/devices", "Devices"],
+    ],
+  ],
+  ["Distribution", [["/admin/releases", "Releases"]]],
+  [
+    "Operations",
+    [
+      ["/admin/settings", "Settings"],
+      ["/admin/outbox", "Email outbox"],
+      ["/admin/logs", "Logs"],
+    ],
+  ],
 ] as const;
+const tabs = groups.flatMap(([, links]) => links);
 
 const escape = (value: string | number) =>
   String(value)
@@ -67,16 +81,12 @@ export function panel(
   return document(
     `<div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="/admin/users">Ocean Control</a>
+      <a class="brand" href="/admin/overview">Ocean Control</a>
       <nav aria-label="Administration">
-        ${tabs.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
+        ${groups.map(([group, links]) => `<div class="nav-group">${group ? `<div class="nav-label">${group}</div>` : ""}${links.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</div>`).join("")}
       </nav>
-      <div class="identity">
-        <span>${escape(admin.email)}</span>
-        <form method="post" action="/admin/logout">${hidden("csrf", admin.csrf)}<button>Sign out</button></form>
-      </div>
     </aside>
-    <main class="workspace"><header><h1>${title}</h1></header>
+    <main class="workspace"><div class="topbar"><span>${escape(admin.email)}</span><form method="post" action="/admin/logout">${hidden("csrf", admin.csrf)}<button>Sign out</button></form></div><header><h1>${title}</h1></header>
       ${message ? `<p class="alert" role="alert">${escape(message)}</p>` : ""}
       ${body}
     </main>
