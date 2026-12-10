@@ -149,3 +149,67 @@ describe("Ocean orchestration limits", () => {
     );
   });
 });
+
+describe("Ocean context levels", () => {
+  const guided = {
+    prompt: "fix it",
+    hasOceanMcp: true,
+    hasDeviceTools: true,
+    deviceInstructionsDelivered: false,
+    providerInstructions: "Provider tools.",
+  } as const;
+
+  it("send Ocean's prose once per session in Guided, and none in Lean", () => {
+    const first = oceanOrchestrationPrompt({ ...guided, orchestrationDelivered: false });
+    assert.include(first, "## Ocean orchestration");
+    assert.include(first, "## Ocean devices");
+    assert.include(first, "Provider tools.");
+
+    const later = oceanOrchestrationPrompt({
+      ...guided,
+      orchestrationDelivered: true,
+      deviceInstructionsDelivered: true,
+      providerInstructionsDelivered: true,
+    });
+    assert.equal(later, "fix it");
+
+    assert.equal(
+      oceanOrchestrationPrompt({
+        ...guided,
+        orchestrationDelivered: false,
+        contextLevel: "lean",
+      }),
+      "fix it",
+    );
+    assert.isUndefined(oceanOrchestrationSystemPrompt(true, true, undefined, "lean"));
+    assert.include(
+      oceanOrchestrationSystemPrompt(true, true, undefined, "guided") ?? "",
+      "## Ocean orchestration",
+    );
+  });
+
+  it("send ACP agents the Guided index once, and again only when the level changes", () => {
+    const state = {
+      interactionMode: "default",
+      hasOceanMcp: true,
+      hasDeviceTools: false,
+      contextLevel: "guided",
+    } as const;
+    const first = oceanAcpPromptWithInstructions({ prompt: "go", state });
+    assert.include(first, "## Ocean orchestration");
+    assert.equal(
+      oceanAcpPromptWithInstructions({ prompt: "go", state, previousState: state }),
+      "go",
+    );
+
+    const lean = oceanAcpPromptWithInstructions({
+      prompt: "go",
+      state: { ...state, contextLevel: "lean" },
+      previousState: state,
+    });
+    assert.notInclude(lean, "## Ocean orchestration");
+    assert.notInclude(lean, "## Ocean browser");
+    assert.include(lean, "## Ocean interaction mode: Default");
+    assert.include(lean, "ACP fallback");
+  });
+});

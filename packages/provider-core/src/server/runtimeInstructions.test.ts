@@ -4,9 +4,56 @@ import {
   AGENT_FEEDBACK_INSTRUCTIONS,
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
+  resolveContextLevel,
 } from "./runtimeInstructions.ts";
 
+describe("resolveContextLevel", () => {
+  it("uses explicit choices and conservative model defaults", () => {
+    assert.strictEqual(resolveContextLevel("lean", "api", "haiku"), "lean");
+    assert.strictEqual(resolveContextLevel("guided", "codex", "gpt-6-sol"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-opus-5"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-fable"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6.1-terra"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6-sol"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "api", "gpt-6-sol"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "opencode", "free-model"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-haiku"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6-luna"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "unknown"), "guided");
+  });
+});
+
 describe("buildRuntimeInstructions", () => {
+  it("keeps only the runtime facts and the folder list at the Lean level", () => {
+    const folders = {
+      cwd: "/work/api",
+      workspace: {
+        folders: [{ name: "api", path: "/work/api", isGitRepository: true }],
+        extraRoots: [],
+      },
+    };
+    const guided = buildRuntimeInstructions({
+      harness: "Codex",
+      agentFeedback: "auto",
+      runtimePolicy: folders,
+      contextLevel: "guided",
+    });
+    const lean = buildRuntimeInstructions({
+      harness: "Codex",
+      agentFeedback: "auto",
+      runtimePolicy: folders,
+      contextLevel: "lean",
+    });
+
+    assert.include(guided, "<pull_request_linking>");
+    assert.include(guided, "ocean_feedback");
+    assert.include(lean, "<runtime_info>");
+    assert.include(lean, "- Your working directory: /work/api");
+    assert.notInclude(lean, "<pull_request_linking>");
+    assert.notInclude(lean, "ocean_feedback");
+    assert.isBelow(lean.length, guided.length / 2);
+  });
+
   it("leaves PR linking to a session that already carries it, and keeps runtime identity", () => {
     const instructions = buildRuntimeInstructions({
       harness: "Antigravity",

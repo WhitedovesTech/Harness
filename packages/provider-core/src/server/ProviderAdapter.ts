@@ -75,6 +75,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
+  /**
+   * The thread's context level with `auto` resolved for this provider and model. Absent means
+   * Guided, so adapters keep injecting Ocean's full instructions.
+   */
+  contextLevel: Schema.optional(Schema.Literals(["lean", "guided"])),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 

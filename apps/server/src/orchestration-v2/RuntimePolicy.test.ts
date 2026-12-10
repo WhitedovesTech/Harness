@@ -5,8 +5,10 @@ import {
   type ModelSelection,
   type OrchestrationV2AppThread,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   type RuntimeMode,
+  type ThreadContextLevel,
   type ServerProvider,
   ThreadId,
 } from "@ocean/contracts";
@@ -36,6 +38,7 @@ function makeThread(input: {
   readonly now: DateTime.Utc;
   readonly worktreePath: string | null;
   readonly runtimeMode?: RuntimeMode;
+  readonly contextLevel?: ThreadContextLevel;
 }): OrchestrationV2AppThread {
   const threadId = ThreadId.make("thread:runtime-policy");
   return {
@@ -48,6 +51,7 @@ function makeThread(input: {
     modelSelection,
     runtimeMode: input.runtimeMode ?? "full-access",
     interactionMode: "default",
+    ...(input.contextLevel === undefined ? {} : { contextLevel: input.contextLevel }),
     branch: null,
     worktreePath: input.worktreePath,
     activeProviderThreadId: null,
@@ -75,6 +79,7 @@ const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArra
 ]);
 const providerInstanceFor = (instanceId: ProviderInstanceId) =>
   ({
+    driverKind: ProviderDriverKind.make(instanceId),
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
@@ -166,6 +171,29 @@ const layerTaskFolderPolicy = layerWithPolicy(
 ).pipe(Layer.provideMerge(layerTaskFolderStore));
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
+  it.effect("resolves the thread's context level for its provider and model", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const levelFor = (model: string, contextLevel?: ThreadContextLevel) =>
+        policy
+          .resolve({
+            thread: makeThread({
+              now,
+              worktreePath: null,
+              ...(contextLevel === undefined ? {} : { contextLevel }),
+            }),
+            modelSelection: { instanceId: providerInstanceId, model },
+          })
+          .pipe(Effect.map((resolved) => resolved.contextLevel));
+      assert.equal(yield* levelFor("gpt-6-sol"), "lean");
+      assert.equal(yield* levelFor("gpt-6-sol", "auto"), "lean");
+      assert.equal(yield* levelFor("gpt-6-luna"), "guided");
+      assert.equal(yield* levelFor("gpt-6-sol", "guided"), "guided");
+      assert.equal(yield* levelFor("gpt-6-luna", "lean"), "lean");
+    }),
+  );
+
   it.effect("asks for Antigravity command approval when a stored Auto thread falls back", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;

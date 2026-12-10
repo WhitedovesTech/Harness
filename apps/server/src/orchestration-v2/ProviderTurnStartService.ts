@@ -1006,6 +1006,30 @@ export const layer: Layer.Layer<
       }
       const resolvedRuntimePolicy = resolvedPolicy.success;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+      // Lean cannot take back Ocean prose the conversation already holds, so the thread records it.
+      if (resolvedRuntimePolicy.contextLevel === "guided" && !projection.thread.guidedTurnSeen) {
+        const thread = yield* projectionStore.getThread(projection.thread.id);
+        if (!thread.guidedTurnSeen) {
+          const occurredAt = yield* DateTime.now;
+          const recorded = yield* eventSink.writeIfRunCurrent({
+            threadId: thread.id,
+            runId: run.id,
+            activeAttemptId: attempt.id,
+            expectedStatus: "starting",
+            events: [
+              {
+                id: yield* idAllocator.allocate.event({ threadId: thread.id }),
+                type: "thread.metadata-updated",
+                threadId: thread.id,
+                providerInstanceId: thread.providerInstanceId,
+                occurredAt,
+                payload: { ...thread, guidedTurnSeen: true },
+              },
+            ],
+          });
+          if (!recorded.committed) return;
+        }
+      }
       const existingSessionProjection = projection.providerSessions.find(
         (candidate) => candidate.id === providerSessionId,
       );

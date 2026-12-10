@@ -2,6 +2,20 @@ import type { AgentFeedbackMode } from "@ocean/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
+export function resolveContextLevel(
+  level: "auto" | "lean" | "guided",
+  providerDriverKind: string,
+  model: string,
+): "lean" | "guided" {
+  if (level !== "auto") return level;
+  const driver = providerDriverKind.toLowerCase();
+  const name = model.toLowerCase();
+  if (driver === "api" || /haiku|luna/.test(name)) return "guided";
+  if (driver === "claude" && /opus|fable/.test(name)) return "lean";
+  if (driver === "codex" && /sol|terra/.test(name)) return "lean";
+  return "guided";
+}
+
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
@@ -26,6 +40,8 @@ export function buildRuntimeInstructions(runtime: {
   readonly pullRequestLinking?: boolean;
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace"> | undefined;
+  /** Lean keeps the runtime facts and the folder list, and drops linking and feedback prose. */
+  readonly contextLevel?: "lean" | "guided" | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
@@ -36,10 +52,13 @@ export function buildRuntimeInstructions(runtime: {
   const modelInfo = model && model !== "auto" && model !== "default" ? `, as ${modelLabel}` : "";
   const effortInfo = effort ? ` with ${effort} reasoning effort` : "";
   const runtimeInfo = `<runtime_info>In case you're asked: you are running in Ocean through the ${harness} harness${modelInfo}${effortInfo}. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in Ocean's files viewer.</runtime_info>`;
-  const feedbackLine = AGENT_FEEDBACK_INSTRUCTIONS[runtime.agentFeedback ?? "off"];
-  const feedback = feedbackLine ? `\n${feedbackLine}` : "";
   const workspace =
     runtime.runtimePolicy === undefined ? "" : buildWorkspaceInstructions(runtime.runtimePolicy);
+  if (runtime.contextLevel === "lean") {
+    return [runtimeInfo, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  }
+  const feedbackLine = AGENT_FEEDBACK_INSTRUCTIONS[runtime.agentFeedback ?? "off"];
+  const feedback = feedbackLine ? `\n${feedbackLine}` : "";
   const linked =
     runtime.pullRequestLinking === false
       ? runtimeInfo

@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@ocean/contracts";
 
 import {
+  T3_PI_CONTEXT_LEVEL_ENV,
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
@@ -33,6 +34,23 @@ const mcpSession = {
 };
 
 describe("pi T3 MCP injection", () => {
+  it("tells the extension the context level and keeps the MCP bridge in Lean", () => {
+    const launch = (contextLevel?: "lean" | "guided") =>
+      buildPiRpcLaunch({
+        launchArgs: [],
+        environment: { [T3_PI_CONTEXT_LEVEL_ENV]: "inherited" },
+        mcpSession,
+        extensionPath: "/tmp/cache/pi-t3-mcp-extension.ts",
+        ...(contextLevel === undefined ? {} : { contextLevel }),
+      });
+    assert.isUndefined(launch().env[T3_PI_CONTEXT_LEVEL_ENV]);
+    assert.equal(launch("guided").env[T3_PI_CONTEXT_LEVEL_ENV], "guided");
+    const lean = launch("lean");
+    assert.equal(lean.env[T3_PI_CONTEXT_LEVEL_ENV], "lean");
+    assert.equal(lean.env[T3_MCP_URL_ENV], "http://127.0.0.1:43123/mcp");
+    assert.include(lean.args, "/tmp/cache/pi-t3-mcp-extension.ts");
+  });
+
   it("always adds the permission bridge and configures MCP when available", () => {
     const resolvedArgs = resolvePiLaunchArgs(
       "--extension=/home/user/.pi/agent/extensions/demo.ts --session-dir=/tmp/pi-sessions --provider=anthropic --model=claude-sonnet --tools='' --name=-review --extension-flag=kept",

@@ -86,6 +86,7 @@ import {
   UserInputAttachments,
   UserInputAttachmentAnswerPayload,
   RuntimeMode,
+  ThreadContextLevel,
 } from "./providerPolicy.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
@@ -509,6 +510,10 @@ export const OrchestrationV2AppThread = Schema.Struct({
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  /** Absent on threads written before context levels existed; read as `auto`. */
+  contextLevel: Schema.optional(ThreadContextLevel),
+  /** Set once a turn ran with Guided prose; Guided then cannot be switched back to Lean. */
+  guidedTurnSeen: Schema.optional(Schema.Boolean),
   branch: Schema.NullOr(GitRefName),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
@@ -3600,6 +3605,12 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     interactionMode: ProviderInteractionMode,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.context-level.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    contextLevel: ThreadContextLevel,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.model-selection.set"),

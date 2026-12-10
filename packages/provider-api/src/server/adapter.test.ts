@@ -75,16 +75,21 @@ const textTurn = (text: string) =>
 
 type Event = ProviderAdapter.ProviderAdapterV2Event;
 
-const runtimePolicyFor = (cwd: string, runtimeMode: RuntimeMode) =>
+const runtimePolicyFor = (
+  cwd: string,
+  runtimeMode: RuntimeMode,
+  contextLevel?: "lean" | "guided",
+) =>
   ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
     runtimeMode,
     interactionMode: "default",
     cwd,
+    ...(contextLevel === undefined ? {} : { contextLevel }),
   });
 
 const withAdapter = <A, E, R>(
   script: Array<Scripted>,
-  options: { readonly mode: RuntimeMode },
+  options: { readonly mode: RuntimeMode; readonly contextLevel?: "lean" | "guided" },
   use: (harness: {
     readonly dir: string;
     readonly historyDirectory: string;
@@ -130,7 +135,7 @@ const withAdapter = <A, E, R>(
         historyDirectory,
         flushIntervalMs: 0,
       });
-      const policy = runtimePolicyFor(dir, options.mode);
+      const policy = runtimePolicyFor(dir, options.mode, options.contextLevel);
       const selection = { instanceId: INSTANCE_ID, model: MODEL };
       const events: Array<Event> = [];
       const listeners: Array<{
@@ -243,6 +248,27 @@ const exists = (path: string) =>
   );
 
 describe("ApiAdapterV2", () => {
+  it.live.each(["lean", "guided"] as const)(
+    "sends the %s system prompt and the same tools",
+    (contextLevel) =>
+      withAdapter([{ body: textTurn("Done.") }], { mode: "full-access", contextLevel }, (h) =>
+        Effect.gen(function* () {
+          yield* h.runtime.startTurn(yield* h.turn("hello"));
+          yield* h.waitFor(terminal);
+          const request = h.server.requests[0]!.body;
+          const system = String(request.messages[0].content);
+          assert.include(system, "<runtime_info>");
+          assert.include(system, "Never ask for or repeat API keys");
+          assert.strictEqual(system.includes("- bash runs one command"), contextLevel === "guided");
+          assert.strictEqual(system.includes("<pull_request_linking>"), contextLevel === "guided");
+          const tools = request.tools.map(
+            (tool: { function: { name: string } }) => tool.function.name,
+          );
+          assert.includeMembers(tools, ["bash", "read_file", "edit_file", "write_file"]);
+        }),
+      ),
+  );
+
   it.live(
     "runs a tool turn, persists the conversation and resumes it, without leaking the key",
     () =>

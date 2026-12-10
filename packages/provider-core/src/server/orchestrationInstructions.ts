@@ -92,6 +92,7 @@ export interface OceanAcpInstructionState {
   readonly hasOceanMcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly subagentLimits?: OceanOrchestrationLimits;
+  readonly contextLevel?: "lean" | "guided";
 }
 
 const sameSubagentLimits = (
@@ -111,6 +112,7 @@ export function oceanAcpPromptWithInstructions(input: {
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
+    input.previousState.contextLevel === input.state.contextLevel &&
     input.previousState.hasOceanMcp === input.state.hasOceanMcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     sameSubagentLimits(input.previousState.subagentLimits, input.state.subagentLimits)
@@ -122,12 +124,14 @@ export function oceanAcpPromptWithInstructions(input: {
       ? OCEAN_ACP_PLAN_MODE_INSTRUCTIONS
       : OCEAN_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasOceanMcp
-      ? [
-          OCEAN_BROWSER_TOOL_INSTRUCTIONS.trim(),
-          ...(input.state.hasDeviceTools ? [OCEAN_DEVICE_TOOL_INSTRUCTIONS] : []),
-          oceanOrchestrationInstructions(input.state.subagentLimits).trim(),
-          OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS,
-        ]
+      ? input.state.contextLevel === "lean"
+        ? [OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS]
+        : [
+            OCEAN_BROWSER_TOOL_INSTRUCTIONS.trim(),
+            ...(input.state.hasDeviceTools ? [OCEAN_DEVICE_TOOL_INSTRUCTIONS] : []),
+            oceanOrchestrationInstructions(input.state.subagentLimits).trim(),
+            OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS,
+          ]
       : []),
   ];
   return `<ocean_instructions>\n${instructions.join("\n\n")}\n</ocean_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
@@ -154,8 +158,10 @@ export function oceanOrchestrationPrompt(input: {
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
+  /** Lean sends no Ocean prose; the MCP tools stay offered through the session. */
+  readonly contextLevel?: "lean" | "guided";
 }): string {
-  if (!input.hasOceanMcp) return input.prompt;
+  if (!input.hasOceanMcp || input.contextLevel === "lean") return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
       ? orchestrationInstructions(input.hasDeviceTools, input.subagentLimits)
@@ -173,6 +179,9 @@ export function oceanOrchestrationSystemPrompt(
   hasOceanMcp: boolean,
   hasDeviceTools: boolean,
   limits?: OceanOrchestrationLimits,
+  contextLevel?: "lean" | "guided",
 ): string | undefined {
-  return hasOceanMcp ? orchestrationInstructions(hasDeviceTools, limits) : undefined;
+  return hasOceanMcp && contextLevel !== "lean"
+    ? orchestrationInstructions(hasDeviceTools, limits)
+    : undefined;
 }

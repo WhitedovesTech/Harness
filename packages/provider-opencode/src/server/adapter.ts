@@ -3525,12 +3525,14 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                 hasOceanMcp,
                 mcpSession?.capabilities?.has("device") === true,
                 turn.subagentLimits,
+                turn.runtimePolicy.contextLevel,
               ),
               buildRuntimeInstructions({
                 harness: "OpenCode",
                 model: turn.modelSelection.model,
                 agentFeedback: hasOceanMcp ? turn.agentFeedback : "off",
                 runtimePolicy: turn.runtimePolicy,
+                contextLevel: turn.runtimePolicy.contextLevel,
               }),
             ]
               .filter(Boolean)

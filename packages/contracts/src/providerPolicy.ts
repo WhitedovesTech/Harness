@@ -46,6 +46,10 @@ export const ProviderInteractionMode = Schema.Literals(["default", "plan"]);
 export type ProviderInteractionMode = typeof ProviderInteractionMode.Type;
 export const DEFAULT_PROVIDER_INTERACTION_MODE: ProviderInteractionMode = "default";
 
+/** How much Ocean prose a thread injects; `auto` picks per provider and model on the server. */
+export const ThreadContextLevel = Schema.Literals(["auto", "lean", "guided"]);
+export type ThreadContextLevel = typeof ThreadContextLevel.Type;
+
 export const ProviderRequestKind = Schema.Literals([
   "command",
   "file-read",
