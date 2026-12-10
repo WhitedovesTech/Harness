@@ -7,6 +7,8 @@ const tauriHost = () =>
     __OCEAN_TAURI_FRAME__?: boolean;
     __TAURI_INTERNALS__?: {
       invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      transformCallback?(callback: (event: { payload: unknown }) => void): number;
+      metadata?: { currentWindow?: { label?: string } };
     };
   };
 
@@ -87,6 +89,8 @@ export function initializeTauriWindow(): void {
 
   const root = document.getElementById("root");
   if (!root) return;
+  // A pop-out window is shown by the shell when it opens; only the main window asks to be shown.
+  if (isPopoutWindow()) return;
   const observer = new MutationObserver(() => {
     // The first React commit can be empty while the first-run gate resolves.
     if (!root.querySelector("#boot-error, main, h1, button:not([data-tauri-caption-button])"))
@@ -110,4 +114,48 @@ export function hasTauriBeastModeHotkey(): boolean {
 /** Arms or disarms the shell's global kill-switch shortcut for the local server's Beast Mode. */
 export function setTauriBeastModeHotkey(enabled: boolean): Promise<unknown> | undefined {
   return tauriHost().__TAURI_INTERNALS__?.invoke("set_beast_mode_hotkey", { enabled });
+}
+
+/** True in a window that shows one tab, which the main window opened. */
+function isPopoutWindow(): boolean {
+  return window.location.pathname.startsWith("/popout/");
+}
+
+export type TauriPopoutCommand = "popout_open" | "popout_set_always_on_top" | "popout_close";
+
+export function invokeTauriPopout(
+  command: TauriPopoutCommand,
+  args: Record<string, unknown>,
+): Promise<unknown> | undefined {
+  return tauriHost().__TAURI_INTERNALS__?.invoke(command, args);
+}
+
+/** This window's name in the shell, which names a pop-out. */
+export function tauriWindowLabel(): string | null {
+  return tauriHost().__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? null;
+}
+
+/** Listens to a shell event, as the Tauri event plugin does; returns how to stop. */
+export function listenToTauriEvent(event: string, handler: (payload: unknown) => void): () => void {
+  const bridge = tauriHost().__TAURI_INTERNALS__;
+  if (!isTauri() || bridge?.transformCallback === undefined) return () => {};
+  let eventId: number | undefined;
+  let stopped = false;
+  const unlisten = () =>
+    void bridge.invoke("plugin:event|unlisten", { event, eventId }).catch(() => {});
+  void bridge
+    .invoke("plugin:event|listen", {
+      event,
+      target: { kind: "Any" },
+      handler: bridge.transformCallback((message) => handler(message.payload)),
+    })
+    .then((id) => {
+      eventId = typeof id === "number" ? id : undefined;
+      if (stopped) unlisten();
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    if (eventId !== undefined) unlisten();
+  };
 }

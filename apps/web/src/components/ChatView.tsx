@@ -4379,6 +4379,11 @@ export default function ChatView(props: ChatViewProps) {
             setInspectorContextActive(false);
             addNotebookSurfaceStable();
           }}
+          onAddBeastModeLive={() => {
+            setInspectorContextActive(false);
+            useRightPanelStore.getState().open(activeThreadRef, "beast-mode-live");
+          }}
+          popoutThreadRef={activeThreadRef}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
