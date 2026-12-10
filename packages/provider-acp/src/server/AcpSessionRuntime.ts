@@ -170,6 +170,8 @@ export interface AcpSessionRuntimeOptions {
   };
   readonly onIncomingRequest?: EffectAcpClient.AcpClientOptions["onIncomingRequest"];
   readonly onTermination?: (error: EffectAcpErrors.AcpError) => Effect.Effect<void>;
+  /** Called synchronously after spawn with the root pid; a returned unregister runs when the runtime scope closes. */
+  readonly onSpawnedProcess?: (pid: number) => (() => void) | void;
   readonly onOutgoingResponseFailure?: EffectAcpClient.AcpClientOptions["onOutgoingResponseFailure"];
   readonly onOutgoingResponse?: EffectAcpClient.AcpClientOptions["onOutgoingResponse"];
   readonly onUndecodableNotification?: EffectAcpClient.AcpClientOptions["onUndecodableNotification"];
@@ -1566,6 +1568,13 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           }),
       ),
     );
+
+  if (options.onSpawnedProcess !== undefined) {
+    const unregister = options.onSpawnedProcess(Number(child.pid));
+    if (typeof unregister === "function") {
+      yield* Scope.addFinalizer(runtimeScope, Effect.sync(unregister));
+    }
+  }
 
   // Detached children can keep stdout open, delaying protocol termination.
   if (scopeUnit !== undefined) {

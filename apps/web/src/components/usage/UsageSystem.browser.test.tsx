@@ -28,6 +28,7 @@ const snapshot = vi.hoisted(
           cpuPercent: 25,
           residentBytes: 400 * 1024 * 1024,
           depth: 1,
+          attribution: { threadId: "thread-1" },
         },
         {
           identity: { pid: 12, startTimeMs: 1 },
@@ -85,4 +86,9 @@ it("renders whole-machine meters and the sorted process table from the mocked st
   const serverRow = labels.findIndex((text) => text.includes("Ocean server"));
   expect(codexRow).toBeGreaterThan(-1);
   expect(serverRow).toBeGreaterThan(codexRow);
+
+  // The attributed provider row links to its thread (title falls back to the id without shells).
+  const threadLink = page.getByRole("link", { name: "thread-1" });
+  await expect.element(threadLink).toBeVisible();
+  expect(threadLink.element().getAttribute("href")).toContain("/env-1/thread-1");
 });

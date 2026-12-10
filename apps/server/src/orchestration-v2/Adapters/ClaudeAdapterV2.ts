@@ -201,6 +201,7 @@ import * as ProcessRunner from "../../processRunner.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
 import { spawnAndCollect } from "@ocean/provider-core/server/snapshotProbe";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import { signalProcessGroup } from "@ocean/provider-core/server/processGroup";
 import {
   claudeLocalSettingsDirectory,
@@ -1664,6 +1665,7 @@ export const layerQueryRunner: Layer.Layer<
     const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
     const agentScope = yield* AgentScope;
     const providerProcesses = yield* ProviderProcesses.ProviderProcesses;
+    const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
     const platform = yield* HostProcess.Platform;
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const hostEnvironment = yield* HostProcess.Environment;
@@ -1865,6 +1867,14 @@ export const layerQueryRunner: Layer.Layer<
       let processExit: Promise<void> | undefined;
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
         const child = spawnProcess(spawnOptions);
+        if (child.pid !== undefined) {
+          const unregisterSpawned = spawnedProcessRecorder.record({
+            pid: child.pid,
+            threadId: input.threadId,
+          });
+          child.once("exit", unregisterSpawned);
+          child.once("error", unregisterSpawned);
+        }
         spawnedProcess = child;
         // A spawn that fails emits only "error".
         const releaseAgent = portDiscovery.trackAgent();

@@ -119,6 +119,7 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
 import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
@@ -1986,6 +1987,7 @@ export const layerAppServerClientFactory: Layer.Layer<
     const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
     const agentScope = yield* AgentScope;
     const portDiscovery = yield* PortScanner.PortDiscovery;
+    const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
 
     return CodexAppServerClientFactory.of({
       open: Effect.fn("CodexAdapterV2.open")(function* (input) {
@@ -2017,6 +2019,12 @@ export const layerAppServerClientFactory: Layer.Layer<
         yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
           Effect.sync(release),
         );
+        const unregisterSpawned = spawnedProcessRecorder.record({
+          pid: handle.pid,
+          threadId: input.threadId,
+          providerInstanceId: input.instanceId,
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(unregisterSpawned));
         const protocolLogger = makeCodexAppServerProtocolLogger({
           nativeEventLogger,
           providerSessionId: input.providerSessionId,
