@@ -57,6 +57,7 @@ export * from "./editor.ts";
 export * from "./project.ts";
 export * from "./projectNotebook.ts";
 export * from "./tempStore.ts";
+export * from "./beastMode.ts";
 export * from "./workspaceFolders.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";

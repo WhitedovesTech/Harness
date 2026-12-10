@@ -248,6 +248,7 @@ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ProjectNotebookService from "./project/ProjectNotebookService.ts";
 import * as TempStoreService from "./temp/TempStoreService.ts";
+import * as BeastModeService from "./beastMode/BeastModeService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "./project/ScratchThreadPromotion.ts";
@@ -1585,6 +1586,7 @@ export const layerWsRpc = (
       );
       const previewManager = yield* PreviewManager.PreviewManager;
       const panelControl = yield* PanelControl.PanelControl;
+      const beastMode = yield* BeastModeService.BeastModeService;
       const portDiscovery = yield* PortScanner.PortDiscovery;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -2928,7 +2930,10 @@ export const layerWsRpc = (
                   Effect.provide(deviceHostContext),
                 )
               : undefined;
-            const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
+            const nextPatch = BeastModeService.withoutBeastModeEnable({
+              ...patch,
+              ...(deviceHosts ? { deviceHosts } : {}),
+            });
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
@@ -3267,6 +3272,11 @@ export const layerWsRpc = (
         [WS_METHODS.tempList]: () => tempStore.list().pipe(Effect.map((items) => ({ items }))),
         [WS_METHODS.tempKeep]: (input) => tempStore.markKept(input.id),
         [WS_METHODS.tempRemove]: (input) => tempStore.remove(input.id),
+        [WS_METHODS.beastModeGetState]: () => beastMode.getState,
+        [WS_METHODS.beastModeEnable]: () => beastMode.enable,
+        [WS_METHODS.beastModeStop]: () => beastMode.stop,
+        [WS_METHODS.beastModeAnswerApproval]: (input) => beastMode.answerApproval(input),
+        [WS_METHODS.beastModeGetAudit]: (input) => beastMode.readAudit(input.limit),
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>

@@ -142,6 +142,12 @@ Each environment hashes the value into its own database record and keeps indepen
 signing keys, and revocation state. Normal credentials always take precedence: a rejected normal
 credential never falls back to the reusable dev credential.
 
+## Beast Mode controls the host's desktop
+
+Beast Mode lets a thread's agent see the screen and drive the mouse and keyboard of the machine the server runs on, so it is off until `beastMode.enable` turns it on. That RPC needs `settings:write` and an explicit `acknowledged: true`. The generic settings RPC strips `enabled` and `enabledAt` from every patch ([`withoutBeastModeEnable`](../../apps/server/src/beastMode/BeastModeService.ts)), so no other write path can switch it on. `beastMode.stop` is the kill switch: it disables the mode in memory before it saves, cancels every action and approval in flight, and needs only `orchestration:operate`.
+
+The `ocean_pc_*` tools list only while the setting is on, and only to a thread's own agent; they live outside `layerTools` so the default tool list and its context budget are unchanged. A tool still checks `BeastModeService` on every call, because the list can be stale. Each input declares an `intent`; `delete`, `pay`, `send`, `system` and `elevate`, and any launch that asks for administrator rights, wait for an approval answered over `beastMode.answerApproval`. Every action is audited, denied ones too, with typed text reduced to its length; never put what the user typed in a log, span or analytics event.
+
 ## The environment is the filesystem boundary
 
 Control sign-in is required in addition to environment pairing. The host applies the account gate before opening workspace WebSockets or handling workspace HTTP and MCP requests. The router matches paths case-insensitively, decodes percent-escapes and ignores repeated slashes, so the gate judges a canonical path (`/API/x`, `/%61pi/x` and `//api/x` are `/api/x`); never compare the raw request target. Static files and the OAuth token exchange stay open so a signed-out client can reach the sign-in screen. Paired clients can reach the account bootstrap endpoint while signed out. Changing the host's account requires an environment session with `access:write`. Workspace transports close when the host session ends, while the pairing credential remains available for signing back in.

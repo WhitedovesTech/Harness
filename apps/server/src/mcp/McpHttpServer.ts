@@ -20,6 +20,7 @@ import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effec
 import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   AuthSessionId,
+  BeastModeError,
   DeviceToolError,
   OrchestratorMcpFailure,
   PreviewAutomationError,
@@ -102,6 +103,13 @@ import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
+import * as BeastModeHandlers from "./toolkits/beastMode/handlers.ts";
+import {
+  BeastModeScreenshotToolkit,
+  BeastModeStandardToolkit,
+  PcScreenshotTool,
+} from "./toolkits/beastMode/tools.ts";
+import * as BeastModeService from "../beastMode/BeastModeService.ts";
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   DeviceScreenshotTool,
@@ -300,11 +308,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments: settings.linkedEnvironmentsEnabled,
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
+      beastMode: settings.beastMode.enabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
+      beastMode: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -379,7 +389,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const asked = withModeLimit(withSenderThread(invocation, request), request);
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;
+    const { linkedEnvironments, agentFeedback, workflows, beastMode } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
@@ -391,6 +401,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       linkedEnvironments,
       agentFeedback,
       workflows,
+      beastMode,
       origin,
       ...(forge === undefined ? {} : { forge }),
     };
@@ -1000,6 +1011,30 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
 
 const isOrchestratorMcpFailure = Schema.is(OrchestratorMcpFailure);
 const isDeviceToolError = Schema.is(DeviceToolError);
+const isBeastModeError = Schema.is(BeastModeError);
+
+const registerPcScreenshot = Effect.fn("McpHttpServer.registerPcScreenshot")(function* () {
+  const beastMode = yield* BeastModeService.BeastModeService;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const built = yield* decodeAsAdvertised(BeastModeScreenshotToolkit);
+  yield* registerImageTool(
+    PcScreenshotTool,
+    (payload) =>
+      built
+        .handle("ocean_pc_screenshot", payload)
+        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+    (effect) =>
+      effect.pipe(
+        Effect.provideService(BeastModeService.BeastModeService, beastMode),
+        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+      ),
+    "screenshot",
+    (error) =>
+      isBeastModeError(error) || isOrchestratorMcpFailure(error)
+        ? error.message
+        : (parameterValidationMessage(error) ?? "Screenshot failed."),
+  );
+});
 
 const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(function* () {
   const htmlRender = yield* HtmlRender.HtmlRender;
@@ -1513,6 +1548,15 @@ const layerDeviceScreenshotRegistration = imageToolRegistration(
   DeviceHandlers.layerScreenshot,
 );
 
+/**
+ * The computer-control tools. Outside `layerTools` on purpose: each lists only while Beast Mode is
+ * on, so the budget measured over `layerTools` is what an agent pays by default.
+ */
+export const layerBeastModeToolkit = Layer.mergeAll(
+  toolkitRegistration(BeastModeStandardToolkit, BeastModeHandlers.layerStandard),
+  imageToolRegistration(registerPcScreenshot(), BeastModeHandlers.layerScreenshot),
+);
+
 export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceStandardToolkitRegistration,
   layerDeviceScreenshotRegistration,
@@ -1678,5 +1722,5 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents),
+  Layer.mergeAll(layerTools, layerBeastModeToolkit, layerToolSearch, layerMilestoneEvents),
 );
