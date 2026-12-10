@@ -332,6 +332,16 @@ import {
   NotebookRevision,
 } from "./projectNotebook.ts";
 import {
+  BeastModeAnswerApprovalInput,
+  BeastModeAuditInput,
+  BeastModeAuditResultList,
+  BeastModeEnableInput,
+  BeastModeError,
+  BeastModeGetStateInput,
+  BeastModeState,
+  BeastModeStopInput,
+} from "./beastMode.ts";
+import {
   TempItem,
   TempItemNotFoundError,
   TempItemOperationError,
@@ -545,6 +555,11 @@ export const WS_METHODS = {
   tempList: "temp.list",
   tempKeep: "temp.keep",
   tempRemove: "temp.remove",
+  beastModeGetState: "beastMode.getState",
+  beastModeEnable: "beastMode.enable",
+  beastModeStop: "beastMode.stop",
+  beastModeAnswerApproval: "beastMode.answerApproval",
+  beastModeGetAudit: "beastMode.getAudit",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1824,6 +1839,38 @@ const WsTempRemoveRpc = Rpc.make(WS_METHODS.tempRemove, {
   error: TempRpcError,
 });
 
+const BeastModeRpcError = Schema.Union([BeastModeError, EnvironmentAuthorizationError]);
+
+const WsBeastModeGetStateRpc = Rpc.make(WS_METHODS.beastModeGetState, {
+  payload: BeastModeGetStateInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeEnableRpc = Rpc.make(WS_METHODS.beastModeEnable, {
+  payload: BeastModeEnableInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeStopRpc = Rpc.make(WS_METHODS.beastModeStop, {
+  payload: BeastModeStopInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeAnswerApprovalRpc = Rpc.make(WS_METHODS.beastModeAnswerApproval, {
+  payload: BeastModeAnswerApprovalInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeGetAuditRpc = Rpc.make(WS_METHODS.beastModeGetAudit, {
+  payload: BeastModeAuditInput,
+  success: BeastModeAuditResultList,
+  error: BeastModeRpcError,
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2831,6 +2878,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsTempListRpc,
   WsTempKeepRpc,
   WsTempRemoveRpc,
+  WsBeastModeGetStateRpc,
+  WsBeastModeEnableRpc,
+  WsBeastModeStopRpc,
+  WsBeastModeAnswerApprovalRpc,
+  WsBeastModeGetAuditRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

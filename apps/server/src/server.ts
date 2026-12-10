@@ -103,6 +103,8 @@ import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrid
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as PanelControl from "./mcp/PanelControl.ts";
+import * as BeastModePlatformLive from "./beastMode/BeastModePlatformLive.ts";
+import * as BeastModeService from "./beastMode/BeastModeService.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
@@ -1487,6 +1489,13 @@ const layerMakeServer = Layer.unwrap(
       ),
       Layer.provide(layerActivation),
       Layer.provide(PanelControl.layer),
+      // One instance for /mcp and the WebSocket RPCs, so the kill switch reaches both.
+      Layer.provide(
+        BeastModeService.layer.pipe(
+          Layer.provide(BeastModePlatformLive.layer),
+          Layer.provide(layerServerSettings),
+        ),
+      ),
       Layer.provideMerge(
         RelayTracing.layerServerRelayBroker.pipe(Layer.provide(ManagedPolicy.layer)),
       ),

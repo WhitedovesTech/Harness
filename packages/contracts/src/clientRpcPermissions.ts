@@ -60,6 +60,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectsNotebookRestoreRevision]: AuthOrchestrationOperateScope,
   [WS_METHODS.tempKeep]: AuthSettingsWriteScope,
   [WS_METHODS.tempRemove]: AuthSettingsWriteScope,
+  // Turning it on lets agents drive this computer, so it takes the bar of changing settings.
+  [WS_METHODS.beastModeEnable]: AuthSettingsWriteScope,
+  // The kill switch and approvals are answered by whoever may run the agent.
+  [WS_METHODS.beastModeStop]: AuthOrchestrationOperateScope,
+  [WS_METHODS.beastModeAnswerApproval]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlStar]: AuthSourceControlWriteScope,

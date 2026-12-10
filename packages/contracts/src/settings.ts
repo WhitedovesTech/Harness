@@ -1470,6 +1470,20 @@ export const SubagentLimits = Schema.Struct({
 export type SubagentLimits = typeof SubagentLimits.Type;
 export const DEFAULT_SUBAGENT_LIMITS: SubagentLimits = Schema.decodeSync(SubagentLimits)({});
 
+/**
+ * Off until a client's explicit permission action turns it on (`beastMode.enable`); the generic
+ * settings RPC never changes `enabled` or `enabledAt`.
+ */
+export const BeastModeSettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  enabledAt: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** App names or executable paths Beast Mode may drive. Empty allows any. */
+  allowedApps: Schema.Array(TrimmedNonEmptyString).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+});
+export type BeastModeSettings = typeof BeastModeSettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1494,6 +1508,11 @@ export const ServerSettings = Schema.Struct({
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+  beastMode: BeastModeSettings.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({ enabled: false, enabledAt: null, allowedApps: [] }),
+    ),
+  ),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -1980,6 +1999,13 @@ export const ServerSettingsPatch = Schema.Struct({
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
+  beastMode: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      enabledAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      allowedApps: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
+    }),
+  ),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
