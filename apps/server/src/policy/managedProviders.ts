@@ -16,6 +16,7 @@ import {
   type RuntimeMode,
   type ServerSettings,
 } from "@ocean/contracts";
+import { apiClient } from "@ocean/provider-api/client";
 import { acpRegistryClient } from "@ocean/provider-acp-registry/client";
 import { cursorClient } from "@ocean/provider-cursor/client";
 import { fxClient } from "@ocean/provider-fx/client";
@@ -51,6 +52,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   museClient,
   openCodeClient,
   piClient,
+  apiClient,
   acpRegistryClient,
 ];
 

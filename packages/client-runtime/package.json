@@ -688,6 +688,7 @@
     "@ocean/contracts": "workspace:*",
     "@ocean/issue-tracker-linear": "workspace:*",
     "@ocean/provider-acp-registry": "workspace:*",
+    "@ocean/provider-api": "workspace:*",
     "@ocean/provider-core": "workspace:*",
     "@ocean/provider-cursor": "workspace:*",
     "@ocean/provider-fx": "workspace:*",

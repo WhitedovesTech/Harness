@@ -17,6 +17,7 @@ import {
   secretSettingsFields,
 } from "@ocean/contracts";
 import * as Predicate from "effect/Predicate";
+import { apiClient } from "@ocean/provider-api/client";
 import { acpRegistryClient } from "@ocean/provider-acp-registry/client";
 import { cursorClient } from "@ocean/provider-cursor/client";
 import { grokClient } from "@ocean/provider-grok/client";
@@ -45,6 +46,7 @@ const providerSecretFields = new Map([
     museClient,
     openCodeClient,
     piClient,
+    apiClient,
     acpRegistryClient,
   ].map(
     (definition) =>
