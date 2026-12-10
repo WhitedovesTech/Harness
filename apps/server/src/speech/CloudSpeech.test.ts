@@ -320,21 +320,22 @@ it.effect("uses the Control-managed Gemini key until a user key replaces it", ()
 );
 
 it.effect(
-  "streams PCM16 over WebSocket to Gemini 3.5 Transcribe Live in SMART and VERBATIM modes",
+  "streams PCM16 to Gemini Transcribe Live 1 with a personal key and no Control account",
   () =>
     Effect.gen(function* () {
       const sockets: MockGeminiWebSocket[] = [];
       const service = yield* CloudSpeech.CloudSpeech.pipe(
         Effect.provide(
-          speechWithControl.pipe(
+          CloudSpeech.layer.pipe(
             Layer.provide(FetchHttpClient.layer),
             Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
             Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
           ),
         ),
       );
+      expect(yield* service.configured).toMatchObject({ gemini: false, geminiBuiltIn: false });
       yield* service.setKey("gemini", Redacted.make("gem-key-123"));
-      expect((yield* service.configured).gemini).toBe(true);
+      expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: false });
 
       const smartFactory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
         const socket = new MockGeminiWebSocket(url, (ws, payload) => {
@@ -374,7 +375,7 @@ it.effect(
       );
       expect(sockets[0]!.sent[0]).toEqual({
         setup: {
-          model: "models/gemini-3.5-transcribe-live",
+          model: "models/gemini-transcribe-live-1",
           generationConfig: { responseModalities: ["TEXT"] },
           inputAudioTranscription: {
             mode: "SMART",
@@ -423,7 +424,7 @@ it.effect(
       expect(verbatimResult).toBe("Hello um world");
       expect(sockets[1]!.sent[0]).toEqual({
         setup: {
-          model: "models/gemini-3.5-transcribe-live",
+          model: "models/gemini-transcribe-live-1",
           generationConfig: { responseModalities: ["TEXT"] },
           inputAudioTranscription: { mode: "VERBATIM" },
         },
@@ -479,7 +480,7 @@ it.effect("retries Gemini setup with minimal config on 1007 and maps auth/rate-l
     expect(retrySockets).toHaveLength(2);
     expect(retrySockets[1]!.sent[0]).toEqual({
       setup: {
-        model: "models/gemini-3.5-transcribe-live",
+        model: "models/gemini-transcribe-live-1",
         generationConfig: { responseModalities: ["TEXT"] },
         inputAudioTranscription: {},
       },

@@ -42,7 +42,7 @@ const endpoints = {
 };
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
-const GEMINI_LIVE_MODEL = "models/gemini-3.5-transcribe-live";
+const GEMINI_LIVE_MODEL = "models/gemini-transcribe-live-1";
 const GEMINI_LIVE_WS_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 const GEMINI_PCM_CHUNK_BYTES = 16_000;
