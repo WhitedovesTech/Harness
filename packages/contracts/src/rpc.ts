@@ -319,6 +319,7 @@ import {
 } from "./project.ts";
 import {
   ProjectNotebook,
+  ProjectNotebookTooLargeError,
   ProjectNotebookConflictError,
   ProjectNotebookGetInput,
   ProjectNotebookGetRevisionInput,
@@ -1763,6 +1764,7 @@ const WsProjectsCreateFromThreadRpc = Rpc.make(WS_METHODS.projectsCreateFromThre
 });
 
 const ProjectNotebookRpcError = Schema.Union([
+  ProjectNotebookTooLargeError,
   ProjectNotebookConflictError,
   ProjectNotebookRevisionNotFoundError,
   ProjectNotebookMatchNotFoundError,

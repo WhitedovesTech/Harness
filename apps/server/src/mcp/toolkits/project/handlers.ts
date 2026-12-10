@@ -71,11 +71,13 @@ function projectFailure(error: Project.ProjectServiceError) {
 function notebookFailure(error: ProjectNotebookError) {
   if (error._tag === "ProjectNotebookOperationError") return unavailable();
   const message =
-    error._tag === "ProjectNotebookConflictError"
-      ? `The notebook changed to revision ${error.actualRevision}. Retry.`
-      : error._tag === "ProjectNotebookRevisionNotFoundError"
-        ? "That notebook revision was not found."
-        : "That text was not found in the notebook.";
+    error._tag === "ProjectNotebookTooLargeError"
+      ? error.message
+      : error._tag === "ProjectNotebookConflictError"
+        ? `The notebook changed to revision ${error.actualRevision}. Retry.`
+        : error._tag === "ProjectNotebookRevisionNotFoundError"
+          ? "That notebook revision was not found."
+          : "That text was not found in the notebook.";
   return new OrchestratorMcpFailure({ code: "invalid_request", message });
 }
 

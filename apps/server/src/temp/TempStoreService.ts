@@ -99,7 +99,7 @@ const make = Effect.gen(function* () {
     const pending: Array<string> = [root];
     while (pending.length > 0) {
       const current = pending.pop()!;
-      const info = yield* fileSystem.stat(current).pipe(Effect.orElseSucceed(() => null));
+      const info = yield* fileSystem.lstat(current).pipe(Effect.orElseSucceed(() => null));
       if (info === null) continue;
       if (info.type === "File") {
         total += Number(info.size);

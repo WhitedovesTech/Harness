@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Windows junctions (no admin needed) are not exposed by Effect FileSystem.
+import * as NodeFSP from "node:fs/promises";
 import { ThreadId } from "@ocean/contracts";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -125,6 +127,26 @@ it.effect("nothing is auto-deleted", () =>
       assert.isTrue(yield* fs.exists(second.path));
       const secondListed = (yield* temp.list()).find((candidate) => candidate.id === second.id);
       assert.equal(secondListed?.status, "kept");
+    }),
+  ),
+);
+
+it.effect("does not follow directory links when sizing or removing an item", () =>
+  run(
+    Effect.gen(function* () {
+      const temp = yield* TempStoreService.TempStoreService;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const outside = yield* temp.create({ name: "outside", source: "test" });
+      const item = yield* temp.create({ name: "link", source: "test" });
+      yield* fs.writeFileString(path.join(outside.path, "data"), "outside");
+      yield* Effect.promise(() =>
+        NodeFSP.symlink(outside.path, path.join(item.path, "link"), "junction"),
+      );
+      const sized = yield* temp.refreshSize(item.id);
+      assert.equal(sized.sizeBytes, 0);
+      yield* temp.remove(item.id);
+      assert.isTrue(yield* fs.exists(path.join(outside.path, "data")));
     }),
   ),
 );

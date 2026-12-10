@@ -174,6 +174,7 @@ export const anthropicClient: ProtocolClient = {
       headers: { "content-type": "application/json", ...headers(endpoint) },
       body: JSON.stringify(buildAnthropicBody(request)),
       signal,
+      redirect: "error",
     });
     await failOnHttpError(response, endpoint.apiKey);
     if (!response.body) return;
@@ -183,6 +184,7 @@ export const anthropicClient: ProtocolClient = {
     const response = await (endpoint.fetch ?? fetch)(`${endpoint.baseUrl}/models?limit=1000`, {
       headers: headers(endpoint),
       signal,
+      redirect: "error",
     });
     await failOnHttpError(response, endpoint.apiKey);
     const json: any = await response.json();
