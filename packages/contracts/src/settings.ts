@@ -1436,6 +1436,40 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+export const MIN_SUBAGENT_LIMIT = 1;
+export const MAX_SUBAGENT_LIMIT = 100;
+const SubagentLimit = Schema.Int.check(
+  Schema.isBetween({ minimum: MIN_SUBAGENT_LIMIT, maximum: MAX_SUBAGENT_LIMIT }),
+);
+// Decoding clamps instead of rejecting, so one hand-edited value cannot reset the whole settings file.
+const ClampedSubagentLimit = (fallback: number) =>
+  Schema.Unknown.pipe(
+    Schema.decodeTo(
+      Schema.Number,
+      SchemaTransformation.transform<number, unknown>({
+        decode: (value) =>
+          typeof value === "number" && Number.isFinite(value)
+            ? Math.min(MAX_SUBAGENT_LIMIT, Math.max(MIN_SUBAGENT_LIMIT, Math.floor(value)))
+            : fallback,
+        encode: (value) => value,
+      }),
+    ),
+    Schema.withDecodingDefault(Effect.succeed(fallback)),
+  );
+/** Caps on running subagents. Clients render these; the delegation guard enforces them on each admission. */
+export const SubagentLimits = Schema.Struct({
+  /** Subagents running at once in one chat tree. */
+  maxRunning: ClampedSubagentLimit(3),
+  /** Subagents running at once on one subscription account, across chats. */
+  maxPerSubscriptionAccount: ClampedSubagentLimit(2),
+  /** Subagents running at once on one API provider. */
+  maxPerApiProvider: ClampedSubagentLimit(5),
+  /** Subagents running at once across every chat on this server. */
+  maxAppWide: ClampedSubagentLimit(10),
+});
+export type SubagentLimits = typeof SubagentLimits.Type;
+export const DEFAULT_SUBAGENT_LIMITS: SubagentLimits = Schema.decodeSync(SubagentLimits)({});
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1567,6 +1601,9 @@ export const ServerSettings = Schema.Struct({
   /** Skipped top-level runs kept per workflow; older ones are deleted. */
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
+  ),
+  subagents: SubagentLimits.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SUBAGENT_LIMITS)),
   ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -2012,6 +2049,14 @@ export const ServerSettingsPatch = Schema.Struct({
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
+  subagents: Schema.optionalKey(
+    Schema.Struct({
+      maxRunning: Schema.optionalKey(SubagentLimit),
+      maxPerSubscriptionAccount: Schema.optionalKey(SubagentLimit),
+      maxPerApiProvider: Schema.optionalKey(SubagentLimit),
+      maxAppWide: Schema.optionalKey(SubagentLimit),
+    }),
+  ),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({

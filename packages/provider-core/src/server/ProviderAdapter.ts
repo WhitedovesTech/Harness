@@ -1,6 +1,7 @@
 import type { OrchestrationV2HistoricalMessage } from "@ocean/contracts";
 import {
   type AgentFeedbackMode,
+  type SubagentLimits,
   ChatAttachment,
   CheckpointId,
   MessageId,
@@ -588,6 +589,8 @@ export interface ProviderAdapterV2EnsureThreadInput {
 
 export interface ProviderAdapterV2TurnInput {
   readonly agentFeedback?: AgentFeedbackMode;
+  /** Read per turn from settings; the orchestration instructions state these caps. */
+  readonly subagentLimits?: SubagentLimits;
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: ThreadId;
   readonly runId: RunId;

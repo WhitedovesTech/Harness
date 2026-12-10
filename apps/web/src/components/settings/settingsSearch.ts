@@ -30,6 +30,7 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/threads"
+  | "/settings/subagents"
   | "/settings/browser"
   | "/settings/devices"
   | "/settings/scheduled-tasks"
@@ -109,6 +110,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
+  "/settings/subagents": msg("Subagents"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
@@ -159,6 +161,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/providers",
       "/settings/threads",
+      "/settings/subagents",
       "/settings/browser",
       "/settings/devices",
       "/settings/scheduled-tasks",
@@ -599,6 +602,41 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "workflows-beta",
     scope: "environment",
     searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
+  },
+  {
+    id: "subagent-running-limit",
+    title: msg("Max running subagents"),
+    to: "/settings/subagents",
+    scope: "environment",
+    searchTerms: [
+      msg("subagent concurrency parallel delegation running limit cap per chat thread tree"),
+    ],
+  },
+  {
+    id: "subagent-subscription-limit",
+    title: msg("Subagents per subscription account"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [
+      msg("subagent subscription account concurrency rate limit advanced claude codex"),
+    ],
+  },
+  {
+    id: "subagent-api-limit",
+    title: msg("Subagents per API provider"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [msg("subagent api key provider concurrency advanced opencode bedrock vertex")],
+  },
+  {
+    id: "subagent-app-wide-limit",
+    title: msg("Subagents across all chats"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [msg("subagent app wide total all chats server concurrency advanced")],
   },
   {
     id: "prompt-suggestions-beta",
@@ -1563,6 +1601,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
+  "/settings/subagents": null,
   "/settings/browser": null,
   "/settings/devices": null,
   "/settings/source-control": "environment-defaults",

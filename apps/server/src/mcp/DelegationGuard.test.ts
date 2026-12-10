@@ -1,5 +1,6 @@
 import {
   CommandId,
+  DEFAULT_SUBAGENT_LIMITS,
   NodeId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -15,6 +16,7 @@ import * as Effect from "effect/Effect";
 
 import {
   DelegationGuard,
+  delegationGuardConfigFromSubagentLimits,
   isSubscriptionProvider,
   resolveDelegationGuardConfig,
   type DelegationThreadReader,
@@ -434,4 +436,151 @@ describe("DelegationGuard", () => {
       yield* delegate("root-3", codexOther);
     }),
   );
+
+  it.effect("honours the running cap from subagent settings", () =>
+    Effect.gen(function* () {
+      const guard = new DelegationGuard();
+      const target = makeProvider({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+      });
+      const reader = makeReader({
+        shells: { "t-root": makeShell({ id: "t-root", instanceId: "claudeAgent" }) },
+        subagentsByThread: {
+          "t-root": [
+            makeSubagent({
+              id: "n-1",
+              threadId: "t-root",
+              childThreadId: "c-1",
+              instanceId: "antigravity",
+            }),
+          ],
+        },
+      });
+      const config = delegationGuardConfigFromSubagentLimits(
+        { ...DEFAULT_SUBAGENT_LIMITS, maxRunning: 1 },
+        resolveDelegationGuardConfig({ globalStaggerMs: 0, subscriptionCooldownMs: 0 }),
+      );
+      const blocked = yield* guard
+        .checkAndPaceDelegation({
+          reader,
+          parentThreadId: ThreadId.make("t-root"),
+          targetProvider: target,
+          config,
+        })
+        .pipe(Effect.flip);
+      assert.equal(blocked.code, "rate_limited");
+      assert.include(blocked.message, "Active subagent limit reached (1/1");
+    }),
+  );
+
+  it.effect("applies a changed limit to the next admission without a restart", () =>
+    Effect.gen(function* () {
+      const guard = new DelegationGuard();
+      const target = makeProvider({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+      });
+      const reader = makeReader({
+        shells: { "t-root": makeShell({ id: "t-root", instanceId: "claudeAgent" }) },
+        subagentsByThread: {
+          "t-root": [
+            makeSubagent({
+              id: "n-1",
+              threadId: "t-root",
+              childThreadId: "c-1",
+              instanceId: "antigravity",
+            }),
+          ],
+        },
+      });
+      const base = resolveDelegationGuardConfig({ globalStaggerMs: 0, subscriptionCooldownMs: 0 });
+      const admitWithRunningCap = (maxRunning: number) =>
+        guard.checkAndPaceDelegation({
+          reader,
+          parentThreadId: ThreadId.make("t-root"),
+          targetProvider: target,
+          config: delegationGuardConfigFromSubagentLimits(
+            { ...DEFAULT_SUBAGENT_LIMITS, maxRunning },
+            base,
+          ),
+        });
+      yield* (yield* admitWithRunningCap(3)).release;
+      const blocked = yield* admitWithRunningCap(1).pipe(Effect.flip);
+      assert.equal(blocked.code, "rate_limited");
+      assert.include(blocked.message, "Active subagent limit reached");
+    }),
+  );
+
+  it.effect("enforces the app-wide cap across every chat tree", () =>
+    Effect.gen(function* () {
+      const guard = new DelegationGuard();
+      const target = makeProvider({
+        instanceId: ProviderInstanceId.make("claudeFresh"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+      });
+      const reader = makeReader({
+        shells: {
+          "root-1": makeShell({ id: "root-1", instanceId: "claudeAgent" }),
+          "root-2": makeShell({ id: "root-2", instanceId: "claudeAgent" }),
+          "root-3": makeShell({ id: "root-3", instanceId: "claudeAgent" }),
+        },
+        subagentsByThread: {
+          "root-1": [
+            makeSubagent({
+              id: "n-1",
+              threadId: "root-1",
+              childThreadId: "c-1",
+              instanceId: "antigravity",
+            }),
+          ],
+          "root-2": [
+            makeSubagent({
+              id: "n-2",
+              threadId: "root-2",
+              childThreadId: "c-2",
+              instanceId: "codex_other",
+            }),
+          ],
+        },
+      });
+      const base = resolveDelegationGuardConfig({ globalStaggerMs: 0, subscriptionCooldownMs: 0 });
+      const withAppWide = (maxAppWide: number) =>
+        delegationGuardConfigFromSubagentLimits({ ...DEFAULT_SUBAGENT_LIMITS, maxAppWide }, base);
+      const delegate = (root: string, maxAppWide: number) =>
+        guard.checkAndPaceDelegation({
+          reader,
+          parentThreadId: ThreadId.make(root),
+          targetProvider: target,
+          config: withAppWide(maxAppWide),
+        });
+
+      // Roots become known to the guard once they delegate.
+      yield* (yield* delegate("root-1", 10)).release;
+      yield* (yield* delegate("root-2", 10)).release;
+
+      const blocked = yield* delegate("root-3", 2).pipe(Effect.flip);
+      assert.equal(blocked.code, "rate_limited");
+      assert.include(blocked.message, "App-wide subagent limit reached (2/2");
+      yield* (yield* delegate("root-3", 3)).release;
+    }),
+  );
+
+  it("scales the 10-minute spawn caps with the concurrency limits", () => {
+    const base = resolveDelegationGuardConfig({
+      subscriptionDelegationsPer10m: 8,
+      apiDelegationsPer10m: 24,
+    });
+    const low = delegationGuardConfigFromSubagentLimits(
+      { ...DEFAULT_SUBAGENT_LIMITS, maxPerSubscriptionAccount: 1 },
+      base,
+    );
+    assert.equal(low.subscriptionDelegationsPer10m, 8);
+    const high = delegationGuardConfigFromSubagentLimits(
+      { ...DEFAULT_SUBAGENT_LIMITS, maxPerSubscriptionAccount: 20, maxPerApiProvider: 40 },
+      base,
+    );
+    assert.equal(high.subscriptionDelegationsPer10m, 40);
+    assert.equal(high.apiDelegationsPer10m, 80);
+  });
 });

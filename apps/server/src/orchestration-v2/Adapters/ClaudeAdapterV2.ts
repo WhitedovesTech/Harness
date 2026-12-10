@@ -95,6 +95,7 @@ import {
 } from "@ocean/shared/claudeCompaction";
 import {
   type AgentFeedbackMode,
+  type SubagentLimits,
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
@@ -229,7 +230,7 @@ import {
 import type { ManagedServerProvider } from "@ocean/provider-core/server/snapshot";
 import {
   OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-  OCEAN_ORCHESTRATION_INSTRUCTIONS,
+  oceanOrchestrationInstructions,
 } from "@ocean/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@ocean/provider-core/server/runtimeInstructions";
 import {
@@ -2594,6 +2595,7 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly subagentLimits?: SubagentLimits;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2760,12 +2762,10 @@ export function makeClaudeQueryOptions(input: {
         }) +
           (input.mcpServers === undefined
             ? ""
-            : OCEAN_ORCHESTRATION_INSTRUCTIONS +
+            : oceanOrchestrationInstructions(input.subagentLimits) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
-              (deviceInstructions
-                ? `\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
-                : "")),
+              (deviceInstructions ? `\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n` : "")),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -14154,6 +14154,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            ...(turnInput.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: turnInput.subagentLimits }),
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,
