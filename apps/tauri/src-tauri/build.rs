@@ -12,6 +12,9 @@ fn main() {
             "retry_start_server",
             "check_for_updates",
             "set_beast_mode_hotkey",
+            "popout_open",
+            "popout_set_always_on_top",
+            "popout_close",
         ]),
     ))
     .expect("failed to build Tauri application")

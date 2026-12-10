@@ -26,6 +26,7 @@ import type {
   ProjectId,
   PullRequestState,
   ResolvedKeybindingsConfig,
+  ScopedThreadRef,
   ThreadId,
 } from "@ocean/contracts";
 import { getTerminalLabel } from "@ocean/shared/terminalLabelsCopy";
@@ -51,6 +52,7 @@ import {
   Files,
   GlobeIcon,
   MessagesSquare,
+  MonitorPlay,
   NotebookPen,
   Plus,
   SlidersHorizontal,
@@ -109,6 +111,8 @@ import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
+import { useBeastModeLiveAvailable } from "./beastMode/BeastModeLivePanel";
+import { PopoutModeMenu } from "./popout/PopoutModeMenu";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -162,6 +166,10 @@ export interface RightPanelTabsProps {
   onAddPullRequests: () => void;
   onAddDevice: () => void;
   onAddNotebook?: (() => void) | undefined;
+  /** Absent where there is no thread to watch an agent on. */
+  onAddBeastModeLive?: (() => void) | undefined;
+  /** Where the tab-header pop-out menu opens windows for; absent shows no menu. */
+  popoutThreadRef?: ScopedThreadRef | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -670,6 +678,8 @@ function surfaceTitle(
       return resolve(msg("Agents"));
     case "notebook":
       return resolve(msg("Notebook"));
+    case "beast-mode-live":
+      return resolve(msg("Beast Mode live"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -775,6 +785,8 @@ function SurfaceIcon({
       return <Workflow className="size-3 shrink-0" />;
     case "notebook":
       return <NotebookPen className="size-3 shrink-0" />;
+    case "beast-mode-live":
+      return <MonitorPlay className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1217,6 +1229,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     });
   };
 
+  const beastModeLiveAvailable = useBeastModeLiveAvailable(props.environmentId);
   const hideUnavailableBrowser = isTauri() && !props.browserAvailable;
   const addSurfaceActions = [
     ...(hideUnavailableBrowser
@@ -1288,6 +1301,18 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             available: props.notebookAvailable === true,
             disabledReason: messages(SURFACE_DISABLED_REASONS.notebook),
             onClick: props.onAddNotebook,
+          },
+        ]
+      : []),
+    ...(props.onAddBeastModeLive && beastModeLiveAvailable
+      ? [
+          {
+            label: msg("Beast Mode live"),
+            icon: MonitorPlay,
+            shortcut: "V",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddBeastModeLive,
           },
         ]
       : []),
@@ -1817,6 +1842,18 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
               }
             />
           </div>
+        ) : null}
+        {props.popoutThreadRef !== undefined && focusedSurface !== undefined ? (
+          <PopoutModeMenu
+            threadRef={props.popoutThreadRef}
+            surface={focusedSurface}
+            title={surfaceTitle(
+              focusedSurface,
+              props.previewSessions,
+              props.terminalLabelsById,
+              messages,
+            )}
+          />
         ) : null}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (

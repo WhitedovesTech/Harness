@@ -197,6 +197,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.beastModeGetState]: AuthOrchestrationReadScope,
   [WS_METHODS.beastModeSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.beastModeGetAudit]: AuthSettingsWriteScope,
+  // It shows this computer's screen, so it takes the bar of reading the audit log.
+  [WS_METHODS.beastModeLiveFrame]: AuthSettingsWriteScope,
   [WS_METHODS.projectsEnsureScratch]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateNew]: AuthOrchestrationOperateScope,
   [WS_METHODS.shellOpenInEditor]: AuthOrchestrationOperateScope,

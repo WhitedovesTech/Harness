@@ -339,6 +339,8 @@ import {
   BeastModeEnableInput,
   BeastModeError,
   BeastModeGetStateInput,
+  BeastModeLiveFrame,
+  BeastModeLiveFrameInput,
   BeastModeState,
   BeastModeStopInput,
   BeastModeSubscribeInput,
@@ -563,6 +565,7 @@ export const WS_METHODS = {
   beastModeStop: "beastMode.stop",
   beastModeAnswerApproval: "beastMode.answerApproval",
   beastModeGetAudit: "beastMode.getAudit",
+  beastModeLiveFrame: "beastMode.liveFrame",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1882,6 +1885,13 @@ const WsBeastModeGetAuditRpc = Rpc.make(WS_METHODS.beastModeGetAudit, {
   error: BeastModeRpcError,
 });
 
+/** Null while Beast Mode is off: a viewer never makes the server capture the screen then. */
+const WsBeastModeLiveFrameRpc = Rpc.make(WS_METHODS.beastModeLiveFrame, {
+  payload: BeastModeLiveFrameInput,
+  success: Schema.NullOr(BeastModeLiveFrame),
+  error: BeastModeRpcError,
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2895,6 +2905,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBeastModeStopRpc,
   WsBeastModeAnswerApprovalRpc,
   WsBeastModeGetAuditRpc,
+  WsBeastModeLiveFrameRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

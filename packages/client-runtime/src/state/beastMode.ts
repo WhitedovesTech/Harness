@@ -29,6 +29,23 @@ export function createBeastModeEnvironmentAtoms<R, E>(
           return state._tag === "Success" ? state.value.lastAction?.id : undefined;
         }),
     }),
+    /**
+     * The screen after each agent action. It runs only while a view reads it, and drops the frame
+     * the moment the last view goes, so a hidden tab never makes the server capture.
+     */
+    liveFrame: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:beast-mode:live-frame",
+      tag: WS_METHODS.beastModeLiveFrame,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshTrigger: ({ environmentId }) =>
+        Atom.make((get) => {
+          const state = get(live({ environmentId, input: {} }));
+          return state._tag === "Success"
+            ? `${state.value.enabled}:${state.value.lastAction?.id ?? ""}`
+            : undefined;
+        }),
+    }),
     enable: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:beast-mode:enable",
       tag: WS_METHODS.beastModeEnable,

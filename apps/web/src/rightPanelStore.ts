@@ -31,6 +31,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-requests",
   "workflow",
   "notebook",
+  "beast-mode-live",
   "issue",
   "thread",
   "linked-thread",
@@ -91,6 +92,8 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "notebook"; kind: "notebook" }
+  /** What the agent is doing on this computer, from Beast Mode; a window onto its screen. */
+  | { id: "beast-mode-live"; kind: "beast-mode-live" }
   /** The thread's agents as a tree under it: the workflow view. */
   | { id: "workflow"; kind: "workflow" }
   /**
@@ -306,6 +309,8 @@ const singletonSurface = (
       return { id: "workflow", kind };
     case "notebook":
       return { id: "notebook", kind };
+    case "beast-mode-live":
+      return { id: "beast-mode-live", kind };
     case "device":
       return { id: "device", kind };
   }

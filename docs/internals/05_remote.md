@@ -68,6 +68,21 @@ through `/api/preview/tunnel` on the environment's own origin:
   on Linux, `lsof` on macOS), and a connection whose owner cannot be read is refused. On Windows
   the listeners do not check the owner.
 
+## Pop-out windows are the same app on their own route
+
+Floating and Window tabs load `/popout/:kind` from the origin the main window uses, in a Tauri
+`WebviewWindow`, a `window.open` window, or a frame inside a Document Picture-in-Picture window.
+Each is a separate page that signs in and connects as the main window did, which is why a remote
+environment works with no extra plumbing. Two things follow:
+
+- **The root, not the route, owns Beast Mode.** A pop-out skips the sidebar shell but still mounts
+  `BeastModeCoordinator`, because an agent can act while only the pop-out is in front. Either
+  window can answer an approval; the other hears "already ended".
+- **The live view is pulled, never pushed.** `beastMode.liveFrame` captures on request and returns
+  null while Beast Mode is off. The client reads it only while a view is on screen and refetches
+  once per agent action, so a hidden tab never makes the server capture. It takes the settings
+  write bar, like the audit log, because it shows the machine's screen.
+
 ## Access and process ownership are separate
 
 - Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.

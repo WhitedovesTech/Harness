@@ -290,6 +290,20 @@ function RootRouteBranch() {
     return <Outlet />;
   }
 
+  // A pop-out window shows one tab with no sidebar, but must still raise Beast Mode's banner and
+  // approvals: an agent can act while only this window is in front.
+  if (pathname.startsWith("/popout/")) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <ConfirmDialogHost />
+          <BeastModeCoordinator />
+        </Suspense>
+        <Outlet />
+      </>
+    );
+  }
+
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (

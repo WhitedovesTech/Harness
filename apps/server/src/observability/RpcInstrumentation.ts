@@ -219,6 +219,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.beastModeStop]: "beastMode",
   [WS_METHODS.beastModeAnswerApproval]: "beastMode",
   [WS_METHODS.beastModeGetAudit]: "beastMode",
+  [WS_METHODS.beastModeLiveFrame]: "beastMode",
   [WS_METHODS.shellOpenInEditor]: "workspace",
   [WS_METHODS.filesystemBrowse]: "workspace",
   [WS_METHODS.workspaceListFolders]: "workspace",

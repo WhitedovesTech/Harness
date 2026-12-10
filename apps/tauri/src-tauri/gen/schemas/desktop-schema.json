@@ -343,6 +343,24 @@
           "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the popout_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-popout-close",
+          "markdownDescription": "Enables the popout_close command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the popout_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-popout-open",
+          "markdownDescription": "Enables the popout_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the popout_set_always_on_top command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-popout-set-always-on-top",
+          "markdownDescription": "Enables the popout_set_always_on_top command without any pre-configured scope."
+        },
+        {
           "description": "Enables the retry_start_server command without any pre-configured scope.",
           "type": "string",
           "const": "allow-retry-start-server",
@@ -383,6 +401,24 @@
           "type": "string",
           "const": "deny-pick-folder",
           "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the popout_close command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-popout-close",
+          "markdownDescription": "Denies the popout_close command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the popout_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-popout-open",
+          "markdownDescription": "Denies the popout_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the popout_set_always_on_top command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-popout-set-always-on-top",
+          "markdownDescription": "Denies the popout_set_always_on_top command without any pre-configured scope."
         },
         {
           "description": "Denies the retry_start_server command without any pre-configured scope.",

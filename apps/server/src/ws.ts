@@ -3278,6 +3278,7 @@ export const layerWsRpc = (
         [WS_METHODS.beastModeStop]: () => beastMode.stop,
         [WS_METHODS.beastModeAnswerApproval]: (input) => beastMode.answerApproval(input),
         [WS_METHODS.beastModeGetAudit]: (input) => beastMode.readAudit(input.limit),
+        [WS_METHODS.beastModeLiveFrame]: () => beastMode.liveFrame,
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>

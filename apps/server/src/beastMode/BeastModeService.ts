@@ -9,6 +9,7 @@ import {
   type BeastModeAuditResultList,
   type BeastModeButton,
   type BeastModeIntent,
+  type BeastModeLiveFrame,
   type BeastModeState,
   type BeastModeTool,
   type ServerSettingsPatch,
@@ -118,6 +119,12 @@ export class BeastModeService extends Context.Service<
       input: BeastModeAnswerApprovalInput,
     ) => Effect.Effect<BeastModeState, BeastModeError>;
     readonly readAudit: (limit?: number) => Effect.Effect<BeastModeAuditResultList>;
+    /**
+     * A look at the screen for a viewer, or null while Beast Mode is off. It is not an agent
+     * action: it is not audited, never moves the click coordinate scale, and the client asks only
+     * while the live view is on screen.
+     */
+    readonly liveFrame: Effect.Effect<BeastModeLiveFrame | null, BeastModeError>;
     /** True while actions run: enabled and not stopped. The MCP tools list on it. */
     readonly isActive: Effect.Effect<boolean>;
     readonly screenshot: (caller: PcCaller) => Effect.Effect<PcScreenshot, BeastModeError>;
@@ -480,8 +487,20 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const liveFrame = Effect.gen(function* () {
+    if (!(yield* isActive)) return null;
+    const shot = yield* platform.screenshot;
+    return {
+      at: yield* nowIso,
+      pngBase64: shot.pngBase64,
+      imageWidth: shot.imageWidth,
+      imageHeight: shot.imageHeight,
+    } satisfies BeastModeLiveFrame;
+  }).pipe(Effect.withSpan("BeastModeService.liveFrame"));
+
   return BeastModeService.of({
     getState: state,
+    liveFrame,
     subscribe,
     isActive,
     enable,
