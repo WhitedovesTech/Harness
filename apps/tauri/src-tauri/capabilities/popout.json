@@ -1,0 +1,15 @@
+{
+  "$schema": "https://gen.tauri.app/schema/capability",
+  "identifier": "popout",
+  "description": "A pop-out window may pin or close itself and nothing else",
+  "windows": ["popout-*"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://127.0.0.1:*/*",
+      "http://localhost:*",
+      "http://localhost:*/*"
+    ]
+  },
+  "permissions": ["allow-popout-set-always-on-top", "allow-popout-close"]
+}

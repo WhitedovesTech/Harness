@@ -25,6 +25,9 @@
     "allow-show-main-window",
     "allow-retry-start-server",
     "allow-check-for-updates",
-    "allow-set-beast-mode-hotkey"
+    "allow-set-beast-mode-hotkey",
+    "allow-popout-open",
+    "allow-popout-set-always-on-top",
+    "allow-popout-close"
   ]
 }

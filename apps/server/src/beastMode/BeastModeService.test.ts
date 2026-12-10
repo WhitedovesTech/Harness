@@ -165,6 +165,31 @@ describe("BeastModeService", () => {
     ),
   );
 
+  it.effect("a live frame never captures while off, and is not an audited action when on", () =>
+    withService({ beastMode: { enabled: true } }, (service, desktop) =>
+      Effect.gen(function* () {
+        yield* service.stop;
+        assert.isNull(yield* service.liveFrame);
+        assert.deepEqual(desktop.calls, []);
+
+        yield* service.enable;
+        const frame = yield* service.liveFrame;
+        assert.equal(frame?.pngBase64, "AAAA");
+        assert.equal(frame?.imageWidth, 1000);
+        assert.deepEqual(desktop.calls, ["screenshot"]);
+
+        const clicked = yield* Effect.flip(
+          service.click(caller, { x: 1, y: 1, button: "left", double: false, intent: "navigate" }),
+        );
+        assert.equal(clicked.reason, "invalid_argument");
+        assert.deepEqual(
+          (yield* service.readAudit()).entries.map((entry) => entry.tool),
+          ["click"],
+        );
+      }),
+    ),
+  );
+
   it.effect("enable turns it on, saves when, and maps screenshot pixels to screen pixels", () =>
     withService({}, (service, desktop) =>
       Effect.gen(function* () {

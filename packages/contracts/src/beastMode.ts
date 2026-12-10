@@ -113,6 +113,18 @@ export type BeastModeSubscribeInput = typeof BeastModeSubscribeInput.Type;
 export const BeastModeStopInput = Schema.Struct({});
 export type BeastModeStopInput = typeof BeastModeStopInput.Type;
 
+export const BeastModeLiveFrameInput = Schema.Struct({});
+export type BeastModeLiveFrameInput = typeof BeastModeLiveFrameInput.Type;
+
+/** One look at the primary display, for a viewer watching the agent work. */
+export const BeastModeLiveFrame = Schema.Struct({
+  at: IsoDateTime,
+  pngBase64: Schema.String,
+  imageWidth: PositiveInt,
+  imageHeight: PositiveInt,
+});
+export type BeastModeLiveFrame = typeof BeastModeLiveFrame.Type;
+
 export const BeastModeAnswerApprovalInput = Schema.Struct({
   id: TrimmedNonEmptyString,
   decision: Schema.Literals(["approve", "deny"]),

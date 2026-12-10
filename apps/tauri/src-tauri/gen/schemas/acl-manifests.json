@@ -22,6 +22,21 @@
         "description": "Enables the pick_folder command without any pre-configured scope.",
         "commands": { "allow": ["pick_folder"], "deny": [] }
       },
+      "allow-popout-close": {
+        "identifier": "allow-popout-close",
+        "description": "Enables the popout_close command without any pre-configured scope.",
+        "commands": { "allow": ["popout_close"], "deny": [] }
+      },
+      "allow-popout-open": {
+        "identifier": "allow-popout-open",
+        "description": "Enables the popout_open command without any pre-configured scope.",
+        "commands": { "allow": ["popout_open"], "deny": [] }
+      },
+      "allow-popout-set-always-on-top": {
+        "identifier": "allow-popout-set-always-on-top",
+        "description": "Enables the popout_set_always_on_top command without any pre-configured scope.",
+        "commands": { "allow": ["popout_set_always_on_top"], "deny": [] }
+      },
       "allow-retry-start-server": {
         "identifier": "allow-retry-start-server",
         "description": "Enables the retry_start_server command without any pre-configured scope.",
@@ -56,6 +71,21 @@
         "identifier": "deny-pick-folder",
         "description": "Denies the pick_folder command without any pre-configured scope.",
         "commands": { "allow": [], "deny": ["pick_folder"] }
+      },
+      "deny-popout-close": {
+        "identifier": "deny-popout-close",
+        "description": "Denies the popout_close command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_close"] }
+      },
+      "deny-popout-open": {
+        "identifier": "deny-popout-open",
+        "description": "Denies the popout_open command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_open"] }
+      },
+      "deny-popout-set-always-on-top": {
+        "identifier": "deny-popout-set-always-on-top",
+        "description": "Denies the popout_set_always_on_top command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_set_always_on_top"] }
       },
       "deny-retry-start-server": {
         "identifier": "deny-retry-start-server",

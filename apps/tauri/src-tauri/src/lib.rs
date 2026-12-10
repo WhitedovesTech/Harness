@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
@@ -556,6 +556,183 @@ mod beast_mode_hotkey_tests {
     }
 }
 
+const POPOUT_PREFIX: &str = "popout-";
+const POPOUT_CLOSED_EVENT: &str = "ocean://popout-closed";
+
+/// Pop-out windows are named by the web app, so the name is checked before it reaches a window.
+fn is_popout_label(label: &str) -> bool {
+    label
+        .strip_prefix(POPOUT_PREFIX)
+        .is_some_and(|rest| {
+            !rest.is_empty()
+                && rest.len() <= 48
+                && rest
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
+}
+
+/// Width and height of a new pop-out: a small picture-in-picture window, or an ordinary one.
+fn popout_default_size(floating: bool) -> (f64, f64) {
+    if floating {
+        (420.0, 300.0)
+    } else {
+        (960.0, 680.0)
+    }
+}
+
+/// The main window opens and closes pop-outs; a pop-out may only close or pin itself.
+fn authorize_popout_caller(
+    window: &tauri::WebviewWindow,
+    state: &AppState,
+    target: &str,
+) -> Result<(), String> {
+    if !is_popout_label(target) {
+        return Err("Not a pop-out window".into());
+    }
+    if window.label() == "main" {
+        return authorize_window(window, state, false);
+    }
+    let url = window.url().map_err(|err| err.to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    if window.label() == target && url.scheme() == "http" && is_local_app_url(&url, port) {
+        Ok(())
+    } else {
+        Err("Unauthorized webview origin".into())
+    }
+}
+
+/// Opens a pop-out showing one Ocean page, or reuses the window if it is already open. Floating
+/// stays above other apps. Size and position come back from the window-state plugin, so each
+/// window reopens where it was left.
+#[tauri::command]
+fn popout_open(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+    url: String,
+    title: String,
+    floating: bool,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    if window.label() != "main" {
+        return Err("Only the main window opens pop-outs".into());
+    }
+    if let Some(existing) = app.get_webview_window(&label) {
+        existing
+            .set_always_on_top(floating)
+            .map_err(|error| error.to_string())?;
+        let _ = existing.unminimize();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let url: url::Url = url.parse().map_err(|_| "Invalid pop-out address".to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    if url.scheme() != "http" || !is_local_app_url(&url, port) {
+        return Err("Pop-outs can only show Ocean".into());
+    }
+    let (width, height) = popout_default_size(floating);
+    let nav_port = Arc::clone(state.inner());
+    let nav_app = app.clone();
+    let new_win_state = Arc::clone(state.inner());
+    let new_win_app = app.clone();
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
+        .title(title)
+        .inner_size(width, height)
+        .min_inner_size(240.0, 160.0)
+        .always_on_top(floating)
+        .browser_accelerator_keys(false)
+        .initialization_script("window.__OCEAN_TAURI__ = true;")
+        .on_navigation(move |url| {
+            let port = nav_port.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+            if is_local_app_url(url, port) {
+                true
+            } else {
+                let _ = open_url_in_system_browser(&nav_app, url.as_str());
+                false
+            }
+        })
+        .on_new_window(move |url, _features| {
+            let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+            if (url.scheme() == "http" || url.scheme() == "https") && !is_local_app_url(&url, port)
+            {
+                let _ = open_url_in_system_browser(&new_win_app, url.as_str());
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Floating and Window differ only by this flag, so the menu can switch a window without reloading it.
+#[tauri::command]
+fn popout_set_always_on_top(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+    enabled: bool,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    app.get_webview_window(&label)
+        .ok_or_else(|| "That pop-out is not open".to_string())?
+        .set_always_on_top(enabled)
+        .map_err(|error| error.to_string())
+}
+
+/// Closing, by either side, ends in the `popout-closed` event so the main window returns the tab.
+#[tauri::command]
+fn popout_close(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    match app.get_webview_window(&label) {
+        Some(target) => target.close().map_err(|error| error.to_string()),
+        None => Ok(()),
+    }
+}
+
+fn notify_popout_closed(app: &AppHandle, label: &str) {
+    if is_popout_label(label) {
+        let _ = app.emit_to("main", POPOUT_CLOSED_EVENT, label.to_string());
+    }
+}
+
+#[cfg(test)]
+mod popout_tests {
+    use super::*;
+
+    #[test]
+    fn only_web_chosen_popout_names_are_accepted() {
+        assert!(is_popout_label("popout-preview"));
+        assert!(is_popout_label("popout-terminal-2"));
+        for bad in [
+            "main",
+            "popout-",
+            "popout",
+            "Popout-preview",
+            "popout-Preview",
+            "popout-a/b",
+            "popout-a b",
+            &format!("popout-{}", "a".repeat(49)),
+        ] {
+            assert!(!is_popout_label(bad), "{bad} must be refused");
+        }
+    }
+
+    #[test]
+    fn floating_is_a_small_window() {
+        let (floating_width, floating_height) = popout_default_size(true);
+        let (window_width, window_height) = popout_default_size(false);
+        assert!(floating_width < window_width && floating_height < window_height);
+    }
+}
+
 #[tauri::command]
 async fn pick_folder(
     app: AppHandle,
@@ -723,8 +900,16 @@ pub fn run() {
             open_external_url,
             pick_folder,
             check_for_updates,
-            set_beast_mode_hotkey
+            set_beast_mode_hotkey,
+            popout_open,
+            popout_set_always_on_top,
+            popout_close
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                notify_popout_closed(window.app_handle(), window.label());
+            }
+        })
         .setup(move |app| {
             let app_handle = app.handle().clone();
             spawn_server_async(app_handle.clone(), Arc::clone(&state_for_setup));
