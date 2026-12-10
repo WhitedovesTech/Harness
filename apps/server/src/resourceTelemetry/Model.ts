@@ -559,6 +559,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       : previous && elapsedMs > 0 && elapsedMs <= MAX_DELTA_INTERVAL_MS
         ? (cpuTimeDelta / elapsedMs) * 100
         : finiteNonNegative(process.cpuPercent);
+    const processAttribution = attributionsByPid.get(process.pid);
     const normalizedProcess: ResourceTelemetryProcess = {
       identity: {
         pid: process.pid,
@@ -573,9 +574,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       command: process.command,
       status: process.status,
       category,
-      ...(attributionsByPid.get(process.pid) === undefined
-        ? {}
-        : { attribution: attributionsByPid.get(process.pid) }),
+      ...(processAttribution === undefined ? {} : { attribution: processAttribution }),
       ...(electronMetric ? { electronType: electronMetric.type } : {}),
       ...(electronMetric?.serviceName ? { electronServiceName: electronMetric.serviceName } : {}),
       cpuPercent: finiteNonNegative(cpuPercent),

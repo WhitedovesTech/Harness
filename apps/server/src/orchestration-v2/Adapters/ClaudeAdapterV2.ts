@@ -1867,9 +1867,10 @@ export const layerQueryRunner: Layer.Layer<
       let processExit: Promise<void> | undefined;
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
         const child = spawnProcess(spawnOptions);
-        if (child.pid !== undefined) {
+        const childPid = (child as { readonly pid?: number }).pid;
+        if (childPid !== undefined) {
           const unregisterSpawned = spawnedProcessRecorder.record({
-            pid: child.pid,
+            pid: childPid,
             threadId: input.threadId,
           });
           child.once("exit", unregisterSpawned);

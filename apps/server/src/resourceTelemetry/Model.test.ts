@@ -111,7 +111,7 @@ function merge(input: {
     fallbackSampledAtMs: input.native.sampledAtUnixMs,
     nativeSnapshot: Option.some(input.native),
     desktopSnapshot: Option.fromUndefinedOr(input.desktop),
-    attributions: input.attributions,
+    ...(input.attributions === undefined ? {} : { attributions: input.attributions }),
     previous: input.previous?.previous ?? new Map(),
     counters: input.previous?.counters ?? emptyTelemetryCounters(),
     updatePrevious: true,
