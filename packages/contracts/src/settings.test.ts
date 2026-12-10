@@ -554,4 +554,35 @@ describe("server model preferences", () => {
     expect(encodeServerSettings(decodeServerSettings(input))).toMatchObject(input);
     expect(decodeServerSettingsPatch(input)).toEqual(input);
   });
+
+  it("defaults subagent limits and clamps hand-edited values instead of rejecting the file", () => {
+    expect(decodeServerSettings({}).subagents).toEqual({
+      maxRunning: 3,
+      maxPerSubscriptionAccount: 2,
+      maxPerApiProvider: 5,
+      maxAppWide: 10,
+    });
+    expect(
+      decodeServerSettings({
+        subagents: {
+          maxRunning: 0,
+          maxPerSubscriptionAccount: 500,
+          maxPerApiProvider: 7.9,
+          maxAppWide: "lots",
+        },
+      }).subagents,
+    ).toEqual({
+      maxRunning: 1,
+      maxPerSubscriptionAccount: 100,
+      maxPerApiProvider: 7,
+      maxAppWide: 10,
+    });
+  });
+
+  it("rejects out-of-range subagent limits in a patch", () => {
+    expect(() => decodeServerSettingsPatch({ subagents: { maxRunning: 101 } })).toThrow();
+    expect(decodeServerSettingsPatch({ subagents: { maxAppWide: 25 } })).toEqual({
+      subagents: { maxAppWide: 25 },
+    });
+  });
 });

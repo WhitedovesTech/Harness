@@ -5,6 +5,7 @@ import {
   OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   OCEAN_ORCHESTRATION_INSTRUCTIONS,
   oceanAcpPromptWithInstructions,
+  oceanOrchestrationInstructions,
   oceanOrchestrationPrompt,
   oceanOrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
@@ -96,5 +97,19 @@ describe("Ocean device instructions", () => {
       "Again.",
     );
     assert.notInclude(oceanAcpPromptWithInstructions({ prompt: "Hi.", state }), "## Ocean devices");
+  });
+});
+
+describe("Ocean orchestration limits", () => {
+  it("state the live running caps and keep the default text for the defaults", () => {
+    assert.include(
+      oceanOrchestrationInstructions({ maxRunning: 7, maxPerSubscriptionAccount: 4 }),
+      "concurrent subagents at 7 (4 per subscription account)",
+    );
+    assert.include(
+      OCEAN_ORCHESTRATION_INSTRUCTIONS,
+      "concurrent subagents at 3 (2 per subscription account)",
+    );
+    assert.equal(oceanOrchestrationInstructions(), OCEAN_ORCHESTRATION_INSTRUCTIONS);
   });
 });

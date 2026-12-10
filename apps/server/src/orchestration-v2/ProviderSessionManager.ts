@@ -21,6 +21,7 @@ import {
   type OrchestrationV2TurnItem,
   type ProviderThreadId,
   type ProviderTurnId,
+  DEFAULT_SUBAGENT_LIMITS,
 } from "@ocean/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -504,6 +505,13 @@ export const layerWithOptions = (
         : serverSettings.value.getSettings.pipe(
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
+          );
+      // Same per-turn read: the instructions state the live caps, and the guard enforces them.
+      const subagentLimits = Option.isNone(serverSettings)
+        ? Effect.succeed(DEFAULT_SUBAGENT_LIMITS)
+        : serverSettings.value.getSettings.pipe(
+            Effect.map((settings) => settings.subagents),
+            Effect.orElseSucceed(() => DEFAULT_SUBAGENT_LIMITS),
           );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
@@ -2741,8 +2749,11 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all({
+                agentFeedback: agentFeedbackMode,
+                subagentLimits,
+              }).pipe(
+                Effect.flatMap((live) => runtime.startTurn({ ...input, ...live })),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

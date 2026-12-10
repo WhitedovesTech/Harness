@@ -1,11 +1,11 @@
-import type { AgentFeedbackMode } from "@ocean/contracts";
+import type { AgentFeedbackMode, SubagentLimits } from "@ocean/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@ocean/provider-core/server/runtimeInstructions";
 
 import {
   OCEAN_BROWSER_TOOL_INSTRUCTIONS,
   OCEAN_DEVICE_TOOL_INSTRUCTIONS,
-  OCEAN_ORCHESTRATION_SECTIONS,
+  oceanOrchestrationSections,
 } from "@ocean/provider-core/server/orchestrationInstructions";
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
@@ -43,12 +43,13 @@ export interface CodexRuntimeInfo {
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   toolsAvailable: boolean | OceanToolAvailability = true,
+  subagentLimits?: SubagentLimits,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const tools = toolInstructions(toolsAvailable);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      OCEAN_ORCHESTRATION_SECTIONS.map((section, index) => [
+      oceanOrchestrationSections(subagentLimits).map((section, index) => [
         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),

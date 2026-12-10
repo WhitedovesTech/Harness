@@ -4,6 +4,7 @@ import {
   type OrchestrationV2ThreadShell,
   type ProviderInstanceId,
   type ServerProvider,
+  type SubagentLimits,
   type ThreadId,
 } from "@ocean/contracts";
 import * as Clock from "effect/Clock";
@@ -38,6 +39,7 @@ export interface DelegationGuardConfig {
   readonly maxActiveSubagents: number;
   readonly maxSubscriptionConcurrency: number;
   readonly maxApiConcurrency: number;
+  readonly maxAppWideSubagents: number;
   readonly globalStaggerMs: number;
   readonly subscriptionCooldownMs: number;
   readonly subscriptionDelegationsPer10m: number;
@@ -57,6 +59,8 @@ export function resolveDelegationGuardConfig(
       readEnvInt("OCEAN_MAX_SUBSCRIPTION_CONCURRENCY", 2, 1, 10),
     maxApiConcurrency:
       overrides?.maxApiConcurrency ?? readEnvInt("OCEAN_MAX_API_CONCURRENCY", 5, 1, 20),
+    maxAppWideSubagents:
+      overrides?.maxAppWideSubagents ?? readEnvInt("OCEAN_MAX_APP_WIDE_SUBAGENTS", 10, 1, 100),
     globalStaggerMs:
       overrides?.globalStaggerMs ??
       (inVitest ? 0 : readEnvInt("OCEAN_DELEGATION_GLOBAL_STAGGER_MS", 2_500, 0, 60_000)),
@@ -68,6 +72,28 @@ export function resolveDelegationGuardConfig(
       readEnvInt("OCEAN_SUBSCRIPTION_DELEGATIONS_PER_10M", 8, 1, 100),
     apiDelegationsPer10m:
       overrides?.apiDelegationsPer10m ?? readEnvInt("OCEAN_API_DELEGATIONS_PER_10M", 24, 1, 200),
+  };
+}
+
+/**
+ * Settings are the live caps; env stays the floor for the spawn-rate windows, which scale up with
+ * the concurrency caps so a higher cap is never blocked by the 10-minute window.
+ */
+export function delegationGuardConfigFromSubagentLimits(
+  limits: SubagentLimits,
+  base: DelegationGuardConfig = resolveDelegationGuardConfig(),
+): DelegationGuardConfig {
+  return {
+    ...base,
+    maxActiveSubagents: limits.maxRunning,
+    maxSubscriptionConcurrency: limits.maxPerSubscriptionAccount,
+    maxApiConcurrency: limits.maxPerApiProvider,
+    maxAppWideSubagents: limits.maxAppWide,
+    subscriptionDelegationsPer10m: Math.max(
+      base.subscriptionDelegationsPer10m,
+      2 * limits.maxPerSubscriptionAccount,
+    ),
+    apiDelegationsPer10m: Math.max(base.apiDelegationsPer10m, 2 * limits.maxPerApiProvider),
   };
 }
 
@@ -328,6 +354,7 @@ export class DelegationGuard {
             activeInTree.filter(
               (subagent) => accountKeyOf(subagent.providerInstanceId) === targetAccountKey,
             ).length + reservedInTree.filter((held) => held.accountKey === targetAccountKey).length;
+          let otherTreesCount = 0;
           for (const otherRoot of Array.from(self.knownRoots)) {
             if (otherRoot === lineage.rootThreadId) continue;
             const activeElsewhere = yield* collectActiveTreeSubagents(input.reader, otherRoot);
@@ -338,6 +365,7 @@ export class DelegationGuard {
               self.knownRoots.delete(otherRoot);
               continue;
             }
+            otherTreesCount += activeElsewhere.length + reservedElsewhere.length;
             accountCount +=
               activeElsewhere.filter(
                 (subagent) => accountKeyOf(subagent.providerInstanceId) === targetAccountKey,
@@ -348,6 +376,14 @@ export class DelegationGuard {
             return yield* new OrchestratorMcpFailure({
               code: "rate_limited",
               message: `Concurrent subagent limit reached for this provider account across all chats (${accountCount}/${providerConcurrencyCap}, via "${providerKey}"). Wait for an active task on this account to finish or route to another provider.`,
+            });
+          }
+
+          const appWideCount = treeCount + otherTreesCount;
+          if (appWideCount >= config.maxAppWideSubagents) {
+            return yield* new OrchestratorMcpFailure({
+              code: "rate_limited",
+              message: `App-wide subagent limit reached (${appWideCount}/${config.maxAppWideSubagents} running across all chats). Wait for a running subagent to finish before spawning another.`,
             });
           }
 
