@@ -41,6 +41,10 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { scopeThreadRef } from "@ocean/client-runtime/environment";
+import { Link } from "@tanstack/react-router";
+import { useQuietThreadShells } from "../../state/entities";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -655,6 +659,10 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const threadShells = useQuietThreadShells();
+  const threadTitles = new Map(
+    threadShells.map((shell) => [`${shell.environmentId}:${shell.id}`, shell.title] as const),
+  );
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
@@ -1153,6 +1161,71 @@ function UsageOverview({
           </div>
         ) : null}
       </section>
+
+      {merged.threads.length > 0 ? (
+        <section className={cn("flex flex-col gap-3", figureClass(loadingPartial))}>
+          <h2 className="text-sm font-medium text-foreground">
+            <T>By chat</T>
+          </h2>
+          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-xs">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/60 bg-muted/30 text-right text-xs text-muted-foreground">
+                  <th className="w-full py-2.5 pl-4 text-left font-medium">
+                    <T>Chat</T>
+                  </th>
+                  <th className="py-2.5 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Cost</T> : <T>Tokens</T>}
+                  </th>
+                  <th className="py-2.5 pr-4 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Tokens</T> : <T>Cost</T>}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...merged.threads]
+                  .sort((a, b) =>
+                    metric === "cost" ? b.costUsd - a.costUsd : b.totalTokens - a.totalTokens,
+                  )
+                  .slice(0, 10)
+                  .map((thread) => {
+                    const title =
+                      threadTitles.get(`${thread.environmentId}:${thread.threadId}`) ??
+                      thread.threadId;
+                    return (
+                      <tr
+                        key={`${thread.environmentId}:${thread.threadId}`}
+                        className="border-b border-border/40 last:border-b-0 hover:bg-muted/40"
+                      >
+                        <td className="py-2.5 pl-4 whitespace-normal">
+                          <Link
+                            to="/$environmentId/$threadId"
+                            params={buildThreadRouteParams(
+                              scopeThreadRef(thread.environmentId, thread.threadId),
+                            )}
+                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                          >
+                            {title}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 pl-6 text-right font-medium whitespace-nowrap text-foreground tabular-nums">
+                          {metric === "cost"
+                            ? formatUsd(thread.costUsd, locale)
+                            : formatTokens(thread.totalTokens)}
+                        </td>
+                        <td className="py-2.5 pr-4 pl-6 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                          {metric === "cost"
+                            ? formatTokens(thread.totalTokens)
+                            : formatUsd(thread.costUsd, locale)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {merged.totalTokens > 0 ? (
         <section
