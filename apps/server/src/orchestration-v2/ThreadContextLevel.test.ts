@@ -118,6 +118,9 @@ it.layer(layerTest)("thread context level", (it) => {
       const thread = yield* orchestrator.getThreadRecords(threadId, []);
       assert.equal(thread.thread.contextLevel, "guided");
       assert.isTrue(thread.thread.guidedTurnSeen);
+      const shell = yield* projections.getThreadShell(threadId);
+      assert.equal(shell?.contextLevel, "guided");
+      assert.isTrue(shell?.guidedTurnSeen);
     }),
   );
 

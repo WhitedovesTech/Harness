@@ -1959,6 +1959,12 @@ export function threadShellFromProjection(
     modelSelection: projection.thread.modelSelection,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,
+    ...(projection.thread.contextLevel === undefined
+      ? {}
+      : { contextLevel: projection.thread.contextLevel }),
+    ...(projection.thread.guidedTurnSeen === undefined
+      ? {}
+      : { guidedTurnSeen: projection.thread.guidedTurnSeen }),
     branch: projection.thread.branch,
     worktreePath: projection.thread.worktreePath,
     pullRequests: threadPullRequestsOf(projection.thread),
@@ -2280,6 +2286,12 @@ function shellFromState(input: {
     modelSelection: input.state.thread.modelSelection,
     runtimeMode: input.state.thread.runtimeMode,
     interactionMode: input.state.thread.interactionMode,
+    ...(input.state.thread.contextLevel === undefined
+      ? {}
+      : { contextLevel: input.state.thread.contextLevel }),
+    ...(input.state.thread.guidedTurnSeen === undefined
+      ? {}
+      : { guidedTurnSeen: input.state.thread.guidedTurnSeen }),
     branch: input.state.thread.branch,
     worktreePath: input.state.thread.worktreePath,
     pullRequests: threadPullRequestsOf(input.state.thread),
