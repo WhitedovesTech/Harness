@@ -12,7 +12,9 @@ import {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
   ProviderInteractionMode,
+  IsoDateTime,
   Project,
+  ProjectNotebook,
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
@@ -33,6 +35,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ProjectNotebookService from "../../../project/ProjectNotebookService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -128,6 +131,49 @@ const ProjectCloneTool = Tool.make("ocean_project_clone", {
 })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
+const notebookShared = {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return" as const,
+  dependencies: [...shared.dependencies, ProjectNotebookService.ProjectNotebookService],
+};
+const ProjectNotebookReadTool = Tool.make("ocean_notebook_read", {
+  ...notebookShared,
+  description: "Read the project's notebook. Empty when nothing was saved yet.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+  }),
+  success: Schema.Struct({
+    projectId: ProjectId,
+    content: Schema.String,
+    revision: NonNegativeInt,
+    updatedAt: Schema.NullOr(IsoDateTime),
+  }),
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+const ProjectNotebookAppendTool = Tool.make("ocean_notebook_append", {
+  ...notebookShared,
+  description: "Append text to the project's notebook, saving a new revision.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+    content: Schema.NonEmptyString,
+  }),
+  success: ProjectNotebook,
+}).annotate(Tool.Destructive, true);
+const ProjectNotebookReplaceTool = Tool.make("ocean_notebook_replace", {
+  ...notebookShared,
+  description:
+    "Replace the first occurrence of `find` in the project's notebook, saving a new revision. Fails when `find` is absent.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+    find: Schema.NonEmptyString,
+    replacement: Schema.String,
+  }),
+  success: ProjectNotebook,
+}).annotate(Tool.Destructive, true);
 const ThreadLaunchTool = Tool.make("ocean_thread_launch", {
   ...shared,
   description:
@@ -201,4 +247,7 @@ export const ProjectToolkit = Toolkit.make(
   ProjectUpdateTool,
   ProjectDeleteTool,
   ProjectCloneTool,
+  ProjectNotebookReadTool,
+  ProjectNotebookAppendTool,
+  ProjectNotebookReplaceTool,
 );

@@ -30,6 +30,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "workflow",
+  "notebook",
   "issue",
   "thread",
   "linked-thread",
@@ -89,6 +90,7 @@ export type RightPanelSurface =
       detailTab?: PullRequestDetailTab;
     }
   | { id: "pull-requests"; kind: "pull-requests" }
+  | { id: "notebook"; kind: "notebook" }
   /** The thread's agents as a tree under it: the workflow view. */
   | { id: "workflow"; kind: "workflow" }
   /**
@@ -302,6 +304,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "workflow":
       return { id: "workflow", kind };
+    case "notebook":
+      return { id: "notebook", kind };
     case "device":
       return { id: "device", kind };
   }

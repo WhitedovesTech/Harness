@@ -318,6 +318,20 @@ import {
   ProjectWriteFileResult,
 } from "./project.ts";
 import {
+  ProjectNotebook,
+  ProjectNotebookConflictError,
+  ProjectNotebookGetInput,
+  ProjectNotebookGetRevisionInput,
+  ProjectNotebookListRevisionsInput,
+  ProjectNotebookListRevisionsResult,
+  ProjectNotebookMatchNotFoundError,
+  ProjectNotebookOperationError,
+  ProjectNotebookRestoreRevisionInput,
+  ProjectNotebookRevisionNotFoundError,
+  ProjectNotebookSaveInput,
+  NotebookRevision,
+} from "./projectNotebook.ts";
+import {
   TerminalAttachInput,
   TerminalObserveInput,
   TerminalAttachStreamEvent,
@@ -514,6 +528,11 @@ export const WS_METHODS = {
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
+  projectsNotebookGet: "projects.notebook.get",
+  projectsNotebookSave: "projects.notebook.save",
+  projectsNotebookListRevisions: "projects.notebook.listRevisions",
+  projectsNotebookGetRevision: "projects.notebook.getRevision",
+  projectsNotebookRestoreRevision: "projects.notebook.restoreRevision",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1731,6 +1750,44 @@ const WsProjectsCreateFromThreadRpc = Rpc.make(WS_METHODS.projectsCreateFromThre
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const ProjectNotebookRpcError = Schema.Union([
+  ProjectNotebookConflictError,
+  ProjectNotebookRevisionNotFoundError,
+  ProjectNotebookMatchNotFoundError,
+  ProjectNotebookOperationError,
+  EnvironmentAuthorizationError,
+]);
+
+const WsProjectsNotebookGetRpc = Rpc.make(WS_METHODS.projectsNotebookGet, {
+  payload: ProjectNotebookGetInput,
+  success: Schema.NullOr(ProjectNotebook),
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookSaveRpc = Rpc.make(WS_METHODS.projectsNotebookSave, {
+  payload: ProjectNotebookSaveInput,
+  success: ProjectNotebook,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookListRevisionsRpc = Rpc.make(WS_METHODS.projectsNotebookListRevisions, {
+  payload: ProjectNotebookListRevisionsInput,
+  success: ProjectNotebookListRevisionsResult,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookGetRevisionRpc = Rpc.make(WS_METHODS.projectsNotebookGetRevision, {
+  payload: ProjectNotebookGetRevisionInput,
+  success: NotebookRevision,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookRestoreRevisionRpc = Rpc.make(WS_METHODS.projectsNotebookRestoreRevision, {
+  payload: ProjectNotebookRestoreRevisionInput,
+  success: ProjectNotebook,
+  error: ProjectNotebookRpcError,
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2730,6 +2787,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
+  WsProjectsNotebookGetRpc,
+  WsProjectsNotebookSaveRpc,
+  WsProjectsNotebookListRevisionsRpc,
+  WsProjectsNotebookGetRevisionRpc,
+  WsProjectsNotebookRestoreRevisionRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

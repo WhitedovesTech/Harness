@@ -14,6 +14,7 @@ import {
 import {
   effectiveShortcutsForCommand,
   formatShortcutLabel,
+  isNotebookToggleShortcut,
   isRichTextBoldShortcut,
   isSidebarToggleShortcut,
   isTerminalNewShortcut,
@@ -25,6 +26,35 @@ import {
   terminalNavigationShortcutData,
   type ShortcutEventLike,
 } from "./keybindings";
+
+describe("notebook toggle shortcut", () => {
+  it("resolves Ctrl+Shift+B off macOS and Cmd+Shift+B on macOS to notebook.toggle", () => {
+    assert.equal(
+      isNotebookToggleShortcut(
+        event({ key: "B", ctrlKey: true, shiftKey: true }),
+        DEFAULT_RESOLVED_KEYBINDINGS,
+        { platform: "Win32" },
+      ),
+      true,
+    );
+    assert.equal(
+      isNotebookToggleShortcut(
+        event({ key: "B", metaKey: true, shiftKey: true }),
+        DEFAULT_RESOLVED_KEYBINDINGS,
+        { platform: "MacIntel" },
+      ),
+      true,
+    );
+    assert.equal(
+      resolveShortcutCommand(
+        event({ key: "B", ctrlKey: true, shiftKey: true }),
+        DEFAULT_RESOLVED_KEYBINDINGS,
+        { platform: "Win32" },
+      ),
+      "notebook.toggle",
+    );
+  });
+});
 
 function event(overrides: Partial<ShortcutEventLike> = {}): ShortcutEventLike {
   return {
@@ -433,6 +463,7 @@ describe("chat/editor shortcuts", () => {
         key: "b",
         metaKey: platform === "MacIntel",
         ctrlKey: platform !== "MacIntel",
+        altKey: true,
         shiftKey: true,
       });
       assert.strictEqual(
@@ -469,10 +500,11 @@ describe("chat/editor shortcuts", () => {
       ),
       "threadPanel.toggle",
     );
-    assert.isNull(
+    assert.strictEqual(
       resolveShortcutCommand(event({ key: "b", metaKey: true, shiftKey: true }), bindings, {
         platform: "MacIntel",
       }),
+      "notebook.toggle",
     );
   });
 });
