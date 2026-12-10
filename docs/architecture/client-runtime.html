@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Client connection runtime (shared) — Ocean architecture</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --panel: #fff;
+        --ink: #17202a;
+        --muted: #5b6b7a;
+        --line: #94a3b8;
+        --border: #cbd5e1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --ink: #e6edf3;
+          --muted: #9fb0c3;
+          --line: #6e7f94;
+          --border: #30363d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+      }
+      .legend span {
+        margin-right: 14px;
+      }
+      .sw {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke-width: 2;
+      }
+      .box-label {
+        font-size: 14px;
+        font-weight: 650;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .box-sub {
+        font-size: 11.5px;
+        fill: var(--muted);
+        text-anchor: middle;
+      }
+      .box-file {
+        font-size: 10px;
+        fill: var(--muted);
+        text-anchor: end;
+        font-family: ui-monospace, monospace;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1.6;
+      }
+      .edge.dashed {
+        stroke-dasharray: 6 5;
+      }
+      .edge-label {
+        font-size: 11px;
+        fill: var(--muted);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: var(--panel);
+        stroke-width: 4px;
+      }
+      .tone-client rect {
+        stroke: #2f7de1;
+      }
+      .tone-client.sw {
+        background: #2f7de1;
+      }
+      .tone-server rect {
+        stroke: #7c5cd6;
+      }
+      .tone-server.sw {
+        background: #7c5cd6;
+      }
+      .tone-core rect {
+        stroke: #0e9a8a;
+      }
+      .tone-core.sw {
+        background: #0e9a8a;
+      }
+      .tone-provider rect {
+        stroke: #d97706;
+      }
+      .tone-provider.sw {
+        background: #d97706;
+      }
+      .tone-external rect {
+        stroke: #64748b;
+      }
+      .tone-external.sw {
+        background: #64748b;
+      }
+      .tone-feature rect {
+        stroke: #db2777;
+      }
+      .tone-feature.sw {
+        background: #db2777;
+      }
+      .tone-admin rect {
+        stroke: #059669;
+      }
+      .tone-admin.sw {
+        background: #059669;
+      }
+      section {
+        margin-top: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Client connection runtime (shared)</h1>
+      <p class="subtitle">
+        One connection owner per environment in packages/client-runtime; platforms supply services,
+        React views consume the runtime.
+      </p>
+      <p class="legend">
+        <span><i class="sw tone-client"></i>client</span>
+        <span><i class="sw tone-core"></i>core</span>
+        <span><i class="sw tone-server"></i>server</span>
+      </p>
+      <svg
+        viewBox="0 0 1308 658"
+        role="img"
+        aria-label="Client connection runtime (shared) diagram"
+      >
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="#8a9ab0" />
+          </marker>
+        </defs>
+        <path class="edge" d="M 260 244 C 288 244, 340 244, 368 244" marker-end="url(#arrow)" />
+        <text class="edge-label" x="314" y="241.5">platform services +</text>
+        <text class="edge-label" x="314" y="254.5">lifecycle</text>
+        <path class="edge" d="M 484 198 C 484 170, 484 148, 484 120" marker-end="url(#arrow)" />
+        <text class="edge-label" x="484" y="163">scoped connections</text>
+        <path class="edge" d="M 600 74 C 628 74, 680 74, 708 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="654" y="78">opens sessions</text>
+        <path
+          class="edge"
+          d="M 940 74 C 984.309114186587 74, 1003.690885813413 244, 1048 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="994" y="163">RPC session</text>
+        <path
+          class="edge"
+          d="M 600 244 C 644.309114186587 244, 663.690885813413 414, 708 414"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="326.5">HTTP auth (not socket</text>
+        <text class="edge-label" x="654" y="339.5">lifetime)</text>
+        <path
+          class="edge"
+          d="M 484 120 C 484 211.95999999999998, 484 446.04, 484 538"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="326.5">subscriptions follow</text>
+        <text class="edge-label" x="484" y="339.5">replacement sessions</text>
+        <path
+          class="edge"
+          d="M 600 584 C 698.56 584, 949.44 584, 1048 584"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="588">atoms expose state</text>
+        <path
+          class="edge"
+          d="M 1164 538 C 1164 483.44, 1164 344.56, 1164 290"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="1164" y="411.5">guarded mutations, no</text>
+        <text class="edge-label" x="1164" y="424.5">auto-replay</text>
+        <g class="node tone-client">
+          <rect x="28" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="221.5">Platform apps</text>
+          <text class="box-sub" x="144" y="236.5">web · desktop · mobile</text>
+          <text class="box-sub" x="144" y="251.5">storage, credentials, network,</text>
+          <text class="box-sub" x="144" y="266.5">lifecycle</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="59">Supervisor</text>
+          <text class="box-sub" x="484" y="74">sole retry owner · jittered,</text>
+          <text class="box-sub" x="484" y="89">capped backoff · supervisor.ts</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="229">Connection registry</text>
+          <text class="box-sub" x="484" y="244">scoped by environment</text>
+          <text class="box-sub" x="484" y="259">registry.ts</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="708" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="59">Endpoint + session open</text>
+          <text class="box-sub" x="824" y="74">single attempt</text>
+          <text class="box-sub" x="824" y="89">resolver.ts · driver.ts</text>
+        </g>
+        <g class="node tone-server">
+          <rect x="1048" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="229">Ocean server (environment)</text>
+          <text class="box-sub" x="1164" y="244">RPC socket +</text>
+          <text class="box-sub" x="1164" y="259">initial configuration</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="708" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="399">Authorization service</text>
+          <text class="box-sub" x="824" y="414">current HTTP credentials</text>
+          <text class="box-sub" x="824" y="429">per request</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="561.5">Shell / thread subscriptions</text>
+          <text class="box-sub" x="484" y="576.5">cached projections readable</text>
+          <text class="box-sub" x="484" y="591.5">offline</text>
+          <text class="box-sub" x="484" y="606.5">threads.ts · shell.ts</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="1048" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="561.5">RPC commands &amp; atoms</text>
+          <text class="box-sub" x="1164" y="576.5">createEnvironmentRpcCommand</text>
+          <text class="box-sub" x="1164" y="591.5">permissionAtom ·</text>
+          <text class="box-sub" x="1164" y="606.5">state/runtime.ts</text>
+        </g>
+      </svg>
+      <section>
+        <h2>Notes</h2>
+        <ul>
+          <li>
+            The supervisor is the sole owner of transport retries — endpoint resolution and session
+            opening are single attempts.
+          </li>
+          <li>
+            HTTP authorization is separate from socket lifetime: a failed HTTP refresh never tears
+            down a healthy socket.
+          </li>
+          <li>
+            Transport health is not data freshness: cached projections stay readable offline, and
+            reconnection never auto-replays mutations.
+          </li>
+        </ul>
+      </section>
+      <footer>
+        Generated from <code>client-runtime.archify.json</code> in this folder. Self-contained: no
+        network assets; works offline in light and dark mode.
+      </footer>
+    </main>
+  </body>
+</html>

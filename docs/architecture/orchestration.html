@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Server orchestration (event-sourced) — Ocean architecture</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --panel: #fff;
+        --ink: #17202a;
+        --muted: #5b6b7a;
+        --line: #94a3b8;
+        --border: #cbd5e1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --ink: #e6edf3;
+          --muted: #9fb0c3;
+          --line: #6e7f94;
+          --border: #30363d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+      }
+      .legend span {
+        margin-right: 14px;
+      }
+      .sw {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke-width: 2;
+      }
+      .box-label {
+        font-size: 14px;
+        font-weight: 650;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .box-sub {
+        font-size: 11.5px;
+        fill: var(--muted);
+        text-anchor: middle;
+      }
+      .box-file {
+        font-size: 10px;
+        fill: var(--muted);
+        text-anchor: end;
+        font-family: ui-monospace, monospace;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1.6;
+      }
+      .edge.dashed {
+        stroke-dasharray: 6 5;
+      }
+      .edge-label {
+        font-size: 11px;
+        fill: var(--muted);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: var(--panel);
+        stroke-width: 4px;
+      }
+      .tone-client rect {
+        stroke: #2f7de1;
+      }
+      .tone-client.sw {
+        background: #2f7de1;
+      }
+      .tone-server rect {
+        stroke: #7c5cd6;
+      }
+      .tone-server.sw {
+        background: #7c5cd6;
+      }
+      .tone-core rect {
+        stroke: #0e9a8a;
+      }
+      .tone-core.sw {
+        background: #0e9a8a;
+      }
+      .tone-provider rect {
+        stroke: #d97706;
+      }
+      .tone-provider.sw {
+        background: #d97706;
+      }
+      .tone-external rect {
+        stroke: #64748b;
+      }
+      .tone-external.sw {
+        background: #64748b;
+      }
+      .tone-feature rect {
+        stroke: #db2777;
+      }
+      .tone-feature.sw {
+        background: #db2777;
+      }
+      .tone-admin rect {
+        stroke: #059669;
+      }
+      .tone-admin.sw {
+        background: #059669;
+      }
+      section {
+        margin-top: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Server orchestration (event-sourced)</h1>
+      <p class="subtitle">
+        Commands are decided without I/O, committed in one transaction, and only then acted on by
+        workers.
+      </p>
+      <p class="legend">
+        <span><i class="sw tone-client"></i>client</span>
+        <span><i class="sw tone-server"></i>server</span>
+        <span><i class="sw tone-core"></i>core</span>
+        <span><i class="sw tone-provider"></i>provider</span>
+      </p>
+      <svg
+        viewBox="0 0 1308 488"
+        role="img"
+        aria-label="Server orchestration (event-sourced) diagram"
+      >
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="#8a9ab0" />
+          </marker>
+        </defs>
+        <path class="edge" d="M 260 74 C 288 74, 340 74, 368 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="314" y="78">command</text>
+        <path class="edge" d="M 600 74 C 628 74, 680 74, 708 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="654" y="78">decided events</text>
+        <path class="edge" d="M 824 120 C 824 148, 824 170, 824 198" marker-end="url(#arrow)" />
+        <text class="edge-label" x="824" y="163">same transaction</text>
+        <path class="edge" d="M 940 74 C 968 74, 1020 74, 1048 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="994" y="78">outbox effects</text>
+        <path class="edge" d="M 1048 74 C 949.44 74, 698.56 74, 600 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="824" y="78">results back as commands</text>
+        <path class="edge" d="M 1164 120 C 1164 148, 1164 170, 1164 198" marker-end="url(#arrow)" />
+        <text class="edge-label" x="1164" y="163">start / continue turns</text>
+        <path class="edge" d="M 1164 290 C 1164 318, 1164 340, 1164 368" marker-end="url(#arrow)" />
+        <text class="edge-label" x="1164" y="333">sessions</text>
+        <path
+          class="edge"
+          d="M 1048 414 C 949.44 414, 698.56 414, 600 414"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="411.5">agents call Ocean MCP</text>
+        <text class="edge-label" x="824" y="424.5">tools</text>
+        <path
+          class="edge"
+          d="M 484 368 C 484 313.44, 484 174.56, 484 120"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="241.5">tools dispatch commands &amp;</text>
+        <text class="edge-label" x="484" y="254.5">reads</text>
+        <g class="node tone-client">
+          <rect x="28" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="59">Client RPC command</text>
+          <text class="box-sub" x="144" y="74">request to change</text>
+          <text class="box-sub" x="144" y="89">domain state</text>
+        </g>
+        <g class="node tone-server">
+          <rect x="368" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="59">Orchestrator</text>
+          <text class="box-sub" x="484" y="74">serializes commands</text>
+          <text class="box-sub" x="484" y="89">decides events · no I/O</text>
+        </g>
+        <g class="node tone-server">
+          <rect x="708" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="59">EventSink</text>
+          <text class="box-sub" x="824" y="74">one DB transaction: events +</text>
+          <text class="box-sub" x="824" y="89">projections + receipts + outbox</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="1048" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="59">EffectWorker</text>
+          <text class="box-sub" x="1164" y="74">runs outbox effects</text>
+          <text class="box-sub" x="1164" y="89">after commit</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="708" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="229">Projection store</text>
+          <text class="box-sub" x="824" y="244">persisted read model</text>
+          <text class="box-sub" x="824" y="259">source of truth once applied</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="1048" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="229">ProviderSessionManager</text>
+          <text class="box-sub" x="1164" y="244">provider sessions</text>
+          <text class="box-sub" x="1164" y="259">per thread / instance</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="399">MCP server</text>
+          <text class="box-sub" x="484" y="414">OrchestratorMcpService</text>
+          <text class="box-sub" x="484" y="429">injected into provider sessions</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="1048" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="399">Provider adapters</text>
+          <text class="box-sub" x="1164" y="414">native protocol boundary</text>
+          <text class="box-sub" x="1164" y="429">capabilities, not names</text>
+        </g>
+      </svg>
+      <section>
+        <h2>Notes</h2>
+        <ul>
+          <li>
+            A command acknowledgement means intent committed — not that provider, checkpoint, or
+            follow-up work finished.
+          </li>
+          <li>
+            Projections are committed in the same transaction as the events that change them; they
+            cannot be rebuilt from scratch from the log (only a bounded replay window is retained).
+          </li>
+          <li>
+            Read the prose version in docs/internals/01_architecture.md — this diagram is a map, not
+            a duplicate.
+          </li>
+        </ul>
+      </section>
+      <footer>
+        Generated from <code>orchestration.archify.json</code> in this folder. Self-contained: no
+        network assets; works offline in light and dark mode.
+      </footer>
+    </main>
+  </body>
+</html>

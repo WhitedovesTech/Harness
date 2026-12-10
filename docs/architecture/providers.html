@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Provider adapters and transports — Ocean architecture</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --panel: #fff;
+        --ink: #17202a;
+        --muted: #5b6b7a;
+        --line: #94a3b8;
+        --border: #cbd5e1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --ink: #e6edf3;
+          --muted: #9fb0c3;
+          --line: #6e7f94;
+          --border: #30363d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+      }
+      .legend span {
+        margin-right: 14px;
+      }
+      .sw {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke-width: 2;
+      }
+      .box-label {
+        font-size: 14px;
+        font-weight: 650;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .box-sub {
+        font-size: 11.5px;
+        fill: var(--muted);
+        text-anchor: middle;
+      }
+      .box-file {
+        font-size: 10px;
+        fill: var(--muted);
+        text-anchor: end;
+        font-family: ui-monospace, monospace;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1.6;
+      }
+      .edge.dashed {
+        stroke-dasharray: 6 5;
+      }
+      .edge-label {
+        font-size: 11px;
+        fill: var(--muted);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: var(--panel);
+        stroke-width: 4px;
+      }
+      .tone-client rect {
+        stroke: #2f7de1;
+      }
+      .tone-client.sw {
+        background: #2f7de1;
+      }
+      .tone-server rect {
+        stroke: #7c5cd6;
+      }
+      .tone-server.sw {
+        background: #7c5cd6;
+      }
+      .tone-core rect {
+        stroke: #0e9a8a;
+      }
+      .tone-core.sw {
+        background: #0e9a8a;
+      }
+      .tone-provider rect {
+        stroke: #d97706;
+      }
+      .tone-provider.sw {
+        background: #d97706;
+      }
+      .tone-external rect {
+        stroke: #64748b;
+      }
+      .tone-external.sw {
+        background: #64748b;
+      }
+      .tone-feature rect {
+        stroke: #db2777;
+      }
+      .tone-feature.sw {
+        background: #db2777;
+      }
+      .tone-admin rect {
+        stroke: #059669;
+      }
+      .tone-admin.sw {
+        background: #059669;
+      }
+      section {
+        margin-top: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Provider adapters and transports</h1>
+      <p class="subtitle">
+        Every adapter sits behind the same boundary in provider-core and declares honest
+        capabilities; only the transport to the runtime differs.
+      </p>
+      <p class="legend">
+        <span><i class="sw tone-core"></i>core</span>
+        <span><i class="sw tone-provider"></i>provider</span>
+        <span><i class="sw tone-external"></i>external</span>
+      </p>
+      <svg viewBox="0 0 1308 828" role="img" aria-label="Provider adapters and transports diagram">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="#8a9ab0" />
+          </marker>
+        </defs>
+        <path class="edge" d="M 484 120 C 484 148, 484 170, 484 198" marker-end="url(#arrow)" />
+        <text class="edge-label" x="484" y="156.5">all adapters implement</text>
+        <text class="edge-label" x="484" y="169.5">this contract</text>
+        <path
+          class="edge"
+          d="M 144 290 C 144 408.53978910053786, 484 589.4602108994621, 484 708"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="314" y="503">app-server protocol</text>
+        <path
+          class="edge"
+          d="M 484 290 C 484 381.96, 484 616.04, 484 708"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="503">native adapter / Agent SDK</text>
+        <path
+          class="edge"
+          d="M 824 290 C 824 408.53978910053786, 484 589.4602108994621, 484 708"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="503">Cursor SDK / Agent SDK</text>
+        <path
+          class="edge"
+          d="M 1048 244 C 898.6583996335917 244, 749.3416003664083 754, 600 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="503">ACP over CLI</text>
+        <path
+          class="edge"
+          d="M 260 414 C 338.4829764980916 414, 289.5170235019084 754, 368 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="314" y="588">SDK / local runtime</text>
+        <path
+          class="edge"
+          d="M 484 460 C 484 514.56, 484 653.44, 484 708"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="588">ACP over CLI</text>
+        <path
+          class="edge"
+          d="M 708 414 C 629.5170235019084 414, 678.4829764980916 754, 600 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="588">ACP over CLI</text>
+        <path
+          class="edge"
+          d="M 1048 414 C 924.26999717126 414, 723.73000282874 754, 600 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="588">RPC over CLI process</text>
+        <path
+          class="edge"
+          d="M 260 584 C 304.30911418658695 584, 323.69088581341305 754, 368 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="314" y="673">native SDK / protocol</text>
+        <path class="edge" d="M 484 630 C 484 658, 484 680, 484 708" marker-end="url(#arrow)" />
+        <text class="edge-label" x="484" y="673">ACP over CLI</text>
+        <path
+          class="edge"
+          d="M 708 584 C 663.690885813413 584, 644.309114186587 754, 600 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="673">HTTP / SSE, no CLI</text>
+        <path
+          class="edge"
+          d="M 1048 584 C 942.5825744954849 584, 705.4174255045151 754, 600 754"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="673">generic ACP</text>
+        <g class="node tone-core">
+          <rect x="368" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="51.5">ProviderAdapter boundary</text>
+          <text class="box-sub" x="484" y="66.5">capabilities · ProviderHost</text>
+          <text class="box-sub" x="484" y="81.5">packages/provider-core/src/serve</text>
+          <text class="box-sub" x="484" y="96.5">r</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="28" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="236.5">Codex</text>
+          <text class="box-sub" x="144" y="251.5">CodexAdapterV2</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="368" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="236.5">Claude</text>
+          <text class="box-sub" x="484" y="251.5">ClaudeAdapterV2 (server)</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="708" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="236.5">Cursor</text>
+          <text class="box-sub" x="824" y="251.5">provider-cursor adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="1048" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="236.5">Grok</text>
+          <text class="box-sub" x="1164" y="251.5">provider-grok adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="28" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="406.5">OpenCode</text>
+          <text class="box-sub" x="144" y="421.5">provider-opencode adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="368" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="406.5">Antigravity</text>
+          <text class="box-sub" x="484" y="421.5">AntigravityAdapterV2</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="708" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="406.5">Kiro</text>
+          <text class="box-sub" x="824" y="421.5">provider-kiro adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="1048" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="406.5">Pi (reference)</text>
+          <text class="box-sub" x="1164" y="421.5">provider-pi adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="28" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="576.5">Muse</text>
+          <text class="box-sub" x="144" y="591.5">provider-muse adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="368" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="576.5">fx</text>
+          <text class="box-sub" x="484" y="591.5">provider-fx adapter</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="708" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="576.5">API provider (new)</text>
+          <text class="box-sub" x="824" y="591.5">provider-api · agent loop</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="1048" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="576.5">Generic ACP Registry</text>
+          <text class="box-sub" x="1164" y="591.5">provider-acp-registry</text>
+        </g>
+        <g class="node tone-external">
+          <rect x="368" y="708" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="739">Provider runtimes</text>
+          <text class="box-sub" x="484" y="754">CLI processes · ACP agents ·</text>
+          <text class="box-sub" x="484" y="769">SDKs · HTTP APIs</text>
+        </g>
+      </svg>
+      <section>
+        <h2>Notes</h2>
+        <ul>
+          <li>
+            Orchestration and clients read declared capabilities, never provider names; routing is
+            by provider instance, not driver kind.
+          </li>
+          <li>
+            Generic ACP follows the ACP spec strictly for non-first-party agents; dedicated
+            drivers/vendored flavors are reserved for first-party integrations that need behavior
+            outside the spec.
+          </li>
+          <li>
+            The api provider is the exception with no local CLI process: its agent loop talks
+            HTTP/SSE to OpenAI- or Anthropic-style endpoints.
+          </li>
+        </ul>
+      </section>
+      <footer>
+        Generated from <code>providers.archify.json</code> in this folder. Self-contained: no
+        network assets; works offline in light and dark mode.
+      </footer>
+    </main>
+  </body>
+</html>
