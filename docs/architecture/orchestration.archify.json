@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "id": "orchestration",
+  "title": "Server orchestration (event-sourced)",
+  "subtitle": "Commands are decided without I/O, committed in one transaction, and only then acted on by workers.",
+  "notes": [
+    "A command acknowledgement means intent committed — not that provider, checkpoint, or follow-up work finished.",
+    "Projections are committed in the same transaction as the events that change them; they cannot be rebuilt from scratch from the log (only a bounded replay window is retained).",
+    "Read the prose version in docs/internals/01_architecture.md — this diagram is a map, not a duplicate."
+  ],
+  "components": [
+    {
+      "id": "client",
+      "label": "Client RPC command",
+      "sublabel": "request to change\ndomain state",
+      "tone": "client",
+      "col": 0,
+      "row": 0
+    },
+    {
+      "id": "orchestrator",
+      "label": "Orchestrator",
+      "sublabel": "serializes commands\ndecides events · no I/O",
+      "tone": "server",
+      "col": 1,
+      "row": 0
+    },
+    {
+      "id": "eventsink",
+      "label": "EventSink",
+      "sublabel": "one DB transaction: events +\nprojections + receipts + outbox",
+      "tone": "server",
+      "col": 2,
+      "row": 0
+    },
+    {
+      "id": "effectworker",
+      "label": "EffectWorker",
+      "sublabel": "runs outbox effects\nafter commit",
+      "tone": "core",
+      "col": 3,
+      "row": 0
+    },
+    {
+      "id": "projection",
+      "label": "Projection store",
+      "sublabel": "persisted read model\nsource of truth once applied",
+      "tone": "core",
+      "col": 2,
+      "row": 1
+    },
+    {
+      "id": "sessionmanager",
+      "label": "ProviderSessionManager",
+      "sublabel": "provider sessions\nper thread / instance",
+      "tone": "core",
+      "col": 3,
+      "row": 1
+    },
+    {
+      "id": "mcp",
+      "label": "MCP server",
+      "sublabel": "OrchestratorMcpService\ninjected into provider sessions",
+      "tone": "core",
+      "col": 1,
+      "row": 2
+    },
+    {
+      "id": "adapters",
+      "label": "Provider adapters",
+      "sublabel": "native protocol boundary\ncapabilities, not names",
+      "tone": "provider",
+      "col": 3,
+      "row": 2
+    }
+  ],
+  "relations": [
+    { "from": "client", "to": "orchestrator", "label": "command" },
+    { "from": "orchestrator", "to": "eventsink", "label": "decided events" },
+    { "from": "eventsink", "to": "projection", "label": "same transaction" },
+    { "from": "eventsink", "to": "effectworker", "label": "outbox effects" },
+    { "from": "effectworker", "to": "orchestrator", "label": "results back as commands" },
+    { "from": "effectworker", "to": "sessionmanager", "label": "start / continue turns" },
+    { "from": "sessionmanager", "to": "adapters", "label": "sessions" },
+    { "from": "adapters", "to": "mcp", "label": "agents call Ocean MCP tools" },
+    { "from": "mcp", "to": "orchestrator", "label": "tools dispatch commands & reads" }
+  ]
+}
