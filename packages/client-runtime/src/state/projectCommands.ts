@@ -231,6 +231,50 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    notebookGet: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:projects:notebook-get",
+      tag: WS_METHODS.projectsNotebookGet,
+      staleTimeMs: 0,
+      idleTtlMs: 5 * 60_000,
+    }),
+    notebookListRevisions: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:projects:notebook-list-revisions",
+      tag: WS_METHODS.projectsNotebookListRevisions,
+      staleTimeMs: 0,
+      idleTtlMs: 5 * 60_000,
+    }),
+    notebookGetRevision: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:projects:notebook-get-revision",
+      tag: WS_METHODS.projectsNotebookGetRevision,
+      staleTimeMs: 0,
+      idleTtlMs: 5 * 60_000,
+    }),
+    notebookGetCommand: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:notebook-get-command",
+      tag: WS_METHODS.projectsNotebookGet,
+    }),
+    notebookGetRevisionCommand: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:notebook-get-revision-command",
+      tag: WS_METHODS.projectsNotebookGetRevision,
+    }),
+    notebookSave: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:notebook-save",
+      tag: WS_METHODS.projectsNotebookSave,
+      scheduler: projectScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.projectId]),
+      },
+    }),
+    notebookRestoreRevision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:notebook-restore-revision",
+      tag: WS_METHODS.projectsNotebookRestoreRevision,
+      scheduler: projectScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.projectId]),
+      },
+    }),
     writeFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:write-file",
       tag: WS_METHODS.projectsWriteFile,

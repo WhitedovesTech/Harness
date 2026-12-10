@@ -76,6 +76,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  NotebookPen,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -1594,6 +1595,21 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "workflow");
+      },
+    });
+  }
+
+  if (activeThread !== null && activeThread.projectId) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-notebook",
+      searchTerms: ["notebook", "notes", "project notes"],
+      title: gt("Open notebook"),
+      icon: <NotebookPen className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "notebook.toggle",
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "notebook");
       },
     });
   }

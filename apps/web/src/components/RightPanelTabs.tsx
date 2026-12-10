@@ -51,6 +51,7 @@ import {
   Files,
   GlobeIcon,
   MessagesSquare,
+  NotebookPen,
   Plus,
   SlidersHorizontal,
   TerminalSquare,
@@ -160,6 +161,7 @@ export interface RightPanelTabsProps {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  onAddNotebook?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -169,6 +171,7 @@ export interface RightPanelTabsProps {
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
+  notebookAvailable?: boolean;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
@@ -204,6 +207,7 @@ const SURFACE_DISABLED_REASONS = {
   pullRequests: msg("This thread has no linked items."),
   device: msg("Devices are only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
+  notebook: msg("Notebook is only available when a project is open."),
 } as const;
 
 // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
@@ -224,6 +228,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   browser: msg("Only available in the desktop app."),
   terminal: msg("Available when a project is open."),
   files: msg("Available when a project is open."),
+  notebook: msg("Available when a project is open."),
   diff: msg("Available for Git repositories."),
   pullRequest: msg("No pull request on this branch yet."),
   pullRequests: msg("No linked items available."),
@@ -346,6 +351,7 @@ function RightPanelEmptyState(props: {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  onAddNotebook?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -355,6 +361,7 @@ function RightPanelEmptyState(props: {
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
+  notebookAvailable?: boolean | undefined;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
   onSelectContext?: (() => void) | undefined;
@@ -427,6 +434,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddNotebook
+      ? [
+          {
+            label: msg("Notebook"),
+            icon: NotebookPen,
+            shortcut: "N",
+            available: props.notebookAvailable === true,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.notebook),
+            onClick: props.onAddNotebook,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -649,6 +668,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "workflow":
       return resolve(msg("Agents"));
+    case "notebook":
+      return resolve(msg("Notebook"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -752,6 +773,8 @@ function SurfaceIcon({
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "workflow":
       return <Workflow className="size-3 shrink-0" />;
+    case "notebook":
+      return <NotebookPen className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1256,6 +1279,18 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddNotebook
+      ? [
+          {
+            label: msg("Notebook"),
+            icon: NotebookPen,
+            shortcut: "N",
+            available: props.notebookAvailable === true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.notebook),
+            onClick: props.onAddNotebook,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1839,6 +1874,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
+            onAddNotebook={props.onAddNotebook}
+            notebookAvailable={props.notebookAvailable}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}

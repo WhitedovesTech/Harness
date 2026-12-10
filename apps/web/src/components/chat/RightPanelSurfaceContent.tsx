@@ -29,6 +29,7 @@ import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
+import { ProjectNotebookPanel } from "../notebook/ProjectNotebookPanel";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -235,6 +236,13 @@ export function RightPanelSurfaceContent(props: {
       return <ThreadPullRequestsPanel threadRef={threadRef} />;
     case "workflow":
       return <AgentsWorkflowPanel threadRef={threadRef} />;
+    case "notebook":
+      return (
+        <ProjectNotebookPanel
+          environmentId={props.environmentId}
+          projectId={(props.files.projectId ?? null) as ProjectId | null}
+        />
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
