@@ -332,6 +332,15 @@ import {
   NotebookRevision,
 } from "./projectNotebook.ts";
 import {
+  TempItem,
+  TempItemNotFoundError,
+  TempItemOperationError,
+  TempKeepInput,
+  TempListInput,
+  TempListResult,
+  TempRemoveInput,
+} from "./tempStore.ts";
+import {
   TerminalAttachInput,
   TerminalObserveInput,
   TerminalAttachStreamEvent,
@@ -533,6 +542,9 @@ export const WS_METHODS = {
   projectsNotebookListRevisions: "projects.notebook.listRevisions",
   projectsNotebookGetRevision: "projects.notebook.getRevision",
   projectsNotebookRestoreRevision: "projects.notebook.restoreRevision",
+  tempList: "temp.list",
+  tempKeep: "temp.keep",
+  tempRemove: "temp.remove",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1788,6 +1800,30 @@ const WsProjectsNotebookRestoreRevisionRpc = Rpc.make(WS_METHODS.projectsNoteboo
   error: ProjectNotebookRpcError,
 });
 
+const TempRpcError = Schema.Union([
+  TempItemNotFoundError,
+  TempItemOperationError,
+  EnvironmentAuthorizationError,
+]);
+
+const WsTempListRpc = Rpc.make(WS_METHODS.tempList, {
+  payload: TempListInput,
+  success: TempListResult,
+  error: TempRpcError,
+});
+
+const WsTempKeepRpc = Rpc.make(WS_METHODS.tempKeep, {
+  payload: TempKeepInput,
+  success: TempItem,
+  error: TempRpcError,
+});
+
+const WsTempRemoveRpc = Rpc.make(WS_METHODS.tempRemove, {
+  payload: TempRemoveInput,
+  success: TempItem,
+  error: TempRpcError,
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2792,6 +2828,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsNotebookListRevisionsRpc,
   WsProjectsNotebookGetRevisionRpc,
   WsProjectsNotebookRestoreRevisionRpc,
+  WsTempListRpc,
+  WsTempKeepRpc,
+  WsTempRemoveRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

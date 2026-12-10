@@ -9,6 +9,7 @@ import {
   type TaskFolderError,
   type Project as ProjectRecord,
   type ProjectNotebookError,
+  type TempError,
   type ServerProvider,
   T3_PROJECT_FILE_NAME,
 } from "@ocean/contracts";
@@ -25,6 +26,7 @@ import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageInt
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectNotebookService from "../../../project/ProjectNotebookService.ts";
+import * as TempStoreService from "../../../temp/TempStoreService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -75,6 +77,14 @@ function notebookFailure(error: ProjectNotebookError) {
         ? "That notebook revision was not found."
         : "That text was not found in the notebook.";
   return new OrchestratorMcpFailure({ code: "invalid_request", message });
+}
+
+function tempFailure(error: TempError) {
+  if (error._tag === "TempItemOperationError") return unavailable();
+  return new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message: "That temp item was not found.",
+  });
 }
 
 function worktreeCheckHint(
@@ -703,6 +713,40 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       return yield* notebooks
         .replace({ projectId, find: input.find, replacement: input.replacement })
         .pipe(Effect.mapError(notebookFailure));
+    }),
+  ),
+  ocean_temp_create: McpToolAccess.writesEnvironment((input, check) =>
+    Effect.gen(function* () {
+      yield* check;
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const temp = yield* TempStoreService.TempStoreService;
+      return yield* temp
+        .create({
+          name: input.name,
+          source: input.source,
+          threadId: scope.thread?.threadId ?? null,
+        })
+        .pipe(Effect.mapError(tempFailure));
+    }),
+  ),
+  ocean_temp_list: McpToolAccess.reads(() =>
+    Effect.gen(function* () {
+      const temp = yield* TempStoreService.TempStoreService;
+      return { items: yield* temp.list().pipe(Effect.mapError(tempFailure)) };
+    }),
+  ),
+  ocean_temp_keep: McpToolAccess.writesEnvironment((input, check) =>
+    Effect.gen(function* () {
+      yield* check;
+      const temp = yield* TempStoreService.TempStoreService;
+      return yield* temp.markKept(input.id).pipe(Effect.mapError(tempFailure));
+    }),
+  ),
+  ocean_temp_remove: McpToolAccess.writesEnvironment((input, check) =>
+    Effect.gen(function* () {
+      yield* check;
+      const temp = yield* TempStoreService.TempStoreService;
+      return yield* temp.remove(input.id).pipe(Effect.mapError(tempFailure));
     }),
   ),
 });

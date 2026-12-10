@@ -35,6 +35,7 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectNotebookService from "../project/ProjectNotebookService.ts";
+import * as TempStoreService from "../temp/TempStoreService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -298,6 +299,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
         Layer.mergeAll(
           Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(ProjectNotebookService.ProjectNotebookService)({}),
+          Layer.mock(TempStoreService.TempStoreService)({}),
           VaultTestkit.layerUnused,
         ),
       ),
@@ -381,6 +383,7 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectNotebookService.ProjectNotebookService)({}),
+        Layer.mock(TempStoreService.TempStoreService)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         VaultTestkit.layerUnused,

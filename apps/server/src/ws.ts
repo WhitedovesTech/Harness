@@ -247,6 +247,7 @@ import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ProjectNotebookService from "./project/ProjectNotebookService.ts";
+import * as TempStoreService from "./temp/TempStoreService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "./project/ScratchThreadPromotion.ts";
@@ -1483,6 +1484,9 @@ export const layerWsRpc = (
       const projectService = yield* ProjectService.ProjectService;
       const projectNotebook = yield* ProjectNotebookService.ProjectNotebookService.pipe(
         Effect.provide(ProjectNotebookService.layer),
+      );
+      const tempStore = yield* TempStoreService.TempStoreService.pipe(
+        Effect.provide(TempStoreService.layer),
       );
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const scratchThreadPromotion = yield* ScratchThreadPromotion.ScratchThreadPromotion;
@@ -3260,6 +3264,9 @@ export const layerWsRpc = (
         [WS_METHODS.projectsNotebookGetRevision]: (input) => projectNotebook.getRevision(input),
         [WS_METHODS.projectsNotebookRestoreRevision]: (input) =>
           projectNotebook.restoreRevision(input),
+        [WS_METHODS.tempList]: () => tempStore.list().pipe(Effect.map((items) => ({ items }))),
+        [WS_METHODS.tempKeep]: (input) => tempStore.markKept(input.id),
+        [WS_METHODS.tempRemove]: (input) => tempStore.remove(input.id),
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>
