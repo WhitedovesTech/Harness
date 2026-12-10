@@ -34,6 +34,8 @@ interface Desktop {
   /** Fires when `click` starts, then holds the click until it is interrupted. */
   readonly clickStarted: Deferred.Deferred<void>;
   holdClicks: boolean;
+  readonly captureStarted: Deferred.Deferred<void>;
+  holdCapture: boolean;
 }
 
 /** A platform that records what it was asked and never touches the real screen, mouse or keyboard. */
@@ -44,12 +46,21 @@ const makeDesktop = Effect.fn("makeDesktop")(function* () {
     windows: [notepad],
     clickStarted: yield* Deferred.make<void>(),
     holdClicks: false,
+    captureStarted: yield* Deferred.make<void>(),
+    holdCapture: false,
   };
   const note = (call: string) => Effect.sync(() => void desktop.calls.push(call));
   const platform = BeastModePlatform.of({
     name: "test",
     supported: true,
     screenshot: note("screenshot").pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          desktop.holdCapture
+            ? Deferred.succeed(desktop.captureStarted, undefined).pipe(Effect.andThen(Effect.never))
+            : Effect.void,
+        ),
+      ),
       Effect.as({
         pngBase64: "AAAA",
         imageWidth: 1000,
@@ -186,6 +197,12 @@ describe("BeastModeService", () => {
           (yield* service.readAudit()).entries.map((entry) => entry.tool),
           ["click"],
         );
+
+        desktop.holdCapture = true;
+        const capture = yield* service.liveFrame.pipe(Effect.forkChild);
+        yield* Deferred.await(desktop.captureStarted);
+        yield* service.stop;
+        assert.isNull(yield* Fiber.join(capture));
       }),
     ),
   );
@@ -407,9 +424,27 @@ describe("BeastModeService", () => {
           desktop.windows = [notepad, { id: "7", app: "chrome", title: "Bank" }];
           const refused = yield* Effect.flip(service.focusWindow(caller, { target: "bank" }));
           assert.equal(refused.reason, "app_not_allowed");
+          const missing = yield* Effect.flip(service.focusWindow(caller, { target: "missing" }));
+          assert.equal(missing.reason, "app_not_allowed");
           assert.notInclude(desktop.calls.join("\n"), "focus");
           yield* service.focusWindow(caller, { target: "Untitled" });
-          assert.include(desktop.calls.join("\n"), "focus Untitled");
+          assert.include(desktop.calls.join("\n"), "focus 42");
+        }),
+      ),
+    );
+
+    it.effect("an approved input is rejected if the foreground window changes", () =>
+      withService(limited, (service, desktop) =>
+        Effect.gen(function* () {
+          const running = yield* service
+            .typeText(caller, { text: "sample", intent: "send" })
+            .pipe(Effect.forkChild);
+          const [request] = yield* untilPending(service);
+          desktop.foreground = { ...notepad, id: "43" };
+          yield* service.answerApproval({ id: request!.id, decision: "approve" });
+          const error = yield* Effect.flip(Fiber.join(running));
+          assert.equal(error.reason, "app_not_allowed");
+          assert.deepEqual(desktop.calls, []);
         }),
       ),
     );

@@ -500,7 +500,9 @@ async fn stop_beast_mode(state: &AppState) {
         return;
     };
     if let Err(error) = client
-        .post(format!("http://127.0.0.1:{port}/api/desktop/beast-mode/stop"))
+        .post(format!(
+            "http://127.0.0.1:{port}/api/desktop/beast-mode/stop"
+        ))
         .header("x-ocean-update-secret", secret)
         .send()
         .await
@@ -561,15 +563,13 @@ const POPOUT_CLOSED_EVENT: &str = "ocean://popout-closed";
 
 /// Pop-out windows are named by the web app, so the name is checked before it reaches a window.
 fn is_popout_label(label: &str) -> bool {
-    label
-        .strip_prefix(POPOUT_PREFIX)
-        .is_some_and(|rest| {
-            !rest.is_empty()
-                && rest.len() <= 48
-                && rest
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-        })
+    label.strip_prefix(POPOUT_PREFIX).is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.len() <= 48
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
 }
 
 /// Width and height of a new pop-out: a small picture-in-picture window, or an ordinary one.
@@ -619,18 +619,26 @@ fn popout_open(
     if window.label() != "main" {
         return Err("Only the main window opens pop-outs".into());
     }
+    let url: url::Url = url
+        .parse()
+        .map_err(|_| "Invalid pop-out address".to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    if url.scheme() != "http" || !is_local_app_url(&url, port) {
+        return Err("Pop-outs can only show Ocean".into());
+    }
     if let Some(existing) = app.get_webview_window(&label) {
+        if existing.url().map_err(|error| error.to_string())? != url {
+            existing.navigate(url).map_err(|error| error.to_string())?;
+            existing
+                .set_title(&title)
+                .map_err(|error| error.to_string())?;
+        }
         existing
             .set_always_on_top(floating)
             .map_err(|error| error.to_string())?;
         let _ = existing.unminimize();
         let _ = existing.set_focus();
         return Ok(());
-    }
-    let url: url::Url = url.parse().map_err(|_| "Invalid pop-out address".to_string())?;
-    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-    if url.scheme() != "http" || !is_local_app_url(&url, port) {
-        return Err("Pop-outs can only show Ocean".into());
     }
     let (width, height) = popout_default_size(floating);
     let nav_port = Arc::clone(state.inner());

@@ -7,6 +7,7 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "~/components/ui/button";
 import { isTauri } from "~/env";
+import { focusTerminal } from "~/lib/terminalFocus";
 import { type PopoutKind, type PopoutTarget, writePopoutGeometry } from "~/popout/popout.logic";
 import { useProject, useQuietThreadShell } from "~/state/entities";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
@@ -156,7 +157,7 @@ function ProjectSurface(props: {
         />
       );
     case "terminal":
-      return <PopoutTerminal target={target} threadRef={threadRef} />;
+      return <PopoutTerminal key={target.surfaceId} target={target} threadRef={threadRef} />;
     default:
       return (
         <PopoutFiles
@@ -176,14 +177,18 @@ function PopoutTerminal(props: {
 }) {
   const { target, threadRef } = props;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const activeTerminalId = target.activeTerminalId ?? target.terminalIds[0];
+  const [selectedTerminalId, setSelectedTerminalId] = useState(target.activeTerminalId);
+  const activeTerminalId =
+    selectedTerminalId !== null && target.terminalIds.includes(selectedTerminalId)
+      ? selectedTerminalId
+      : target.terminalIds[0];
   if (target.resourceId === null || activeTerminalId === undefined) return null;
   return (
     <PersistentThreadTerminalPanel
       visible
       threadRef={threadRef}
       surface={{
-        id: `terminal:${activeTerminalId}`,
+        id: `terminal:${target.resourceId}`,
         kind: "terminal",
         resourceId: target.resourceId,
         terminalIds: [...target.terminalIds],
@@ -191,12 +196,10 @@ function PopoutTerminal(props: {
       }}
       launchContext={null}
       keybindings={keybindings}
-      onAddTerminalContext={noop}
-      onSplitTerminal={noop}
-      onSplitTerminalVertical={noop}
-      onNewTerminal={noop}
-      onActiveTerminalChange={noop}
-      onCloseTerminal={noop}
+      onActiveTerminalChange={(terminalId) => {
+        setSelectedTerminalId(terminalId);
+        focusTerminal(threadRef, terminalId);
+      }}
     />
   );
 }

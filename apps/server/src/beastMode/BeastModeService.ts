@@ -368,6 +368,12 @@ const make = Effect.gen(function* () {
         if (Option.isNone(answer)) return yield* failure("approval_timeout");
         if (answer.value === "deny") return yield* failure("approval_denied");
         yield* Ref.set(approval, "approved");
+        if (action.needsAllowedForeground === true) {
+          const current = yield* platform.foreground;
+          if (current?.id !== front?.id || current?.app !== front?.app) {
+            return yield* failure("app_not_allowed", "The foreground app changed during approval.");
+          }
+        }
       }
       return yield* action.run;
     });
@@ -488,8 +494,12 @@ const make = Effect.gen(function* () {
   );
 
   const liveFrame = Effect.gen(function* () {
+    const kill = yield* Ref.get(killSwitch);
     if (!(yield* isActive)) return null;
-    const shot = yield* platform.screenshot;
+    const shot = yield* platform.screenshot.pipe(
+      Effect.raceFirst(Deferred.await(kill).pipe(Effect.as(null))),
+    );
+    if (shot === null) return null;
     return {
       at: yield* nowIso,
       pngBase64: shot.pngBase64,
@@ -554,9 +564,10 @@ const make = Effect.gen(function* () {
           // Checked before focusing, so a window outside the list is never brought forward.
           if (allowedApps.length > 0) {
             const match = matchWindow(yield* platform.windows, target);
-            if (match !== undefined && !appIsAllowed(allowedApps, match)) {
+            if (match === undefined || !appIsAllowed(allowedApps, match)) {
               return yield* failure("app_not_allowed");
             }
+            return yield* platform.focus(match.id);
           }
           return yield* platform.focus(target);
         }),
