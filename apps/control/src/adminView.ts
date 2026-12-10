@@ -25,7 +25,7 @@ const groups = [
     ],
   ],
 ] as const;
-const tabs = groups.flatMap(([, links]) => links);
+const tabs = groups.flatMap<readonly [string, string]>(([, links]) => links);
 
 const escape = (value: string | number) =>
   String(value)
