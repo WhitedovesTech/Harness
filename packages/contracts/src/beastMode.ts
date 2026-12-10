@@ -93,6 +93,8 @@ export const BeastModeState = Schema.Struct({
   supported: Schema.Boolean,
   platform: Schema.String,
   pendingApprovals: Schema.Array(BeastModeApproval),
+  /** The newest action this run, finished or not allowed; null until one happens. */
+  lastAction: Schema.NullOr(BeastModeAuditEntry),
 });
 export type BeastModeState = typeof BeastModeState.Type;
 
@@ -102,6 +104,9 @@ export type BeastModeGetStateInput = typeof BeastModeGetStateInput.Type;
 /** Enabling is an explicit act: the client sends it only after the user confirms the warning. */
 export const BeastModeEnableInput = Schema.Struct({ acknowledged: Schema.Literal(true) });
 export type BeastModeEnableInput = typeof BeastModeEnableInput.Type;
+
+export const BeastModeSubscribeInput = Schema.Struct({});
+export type BeastModeSubscribeInput = typeof BeastModeSubscribeInput.Type;
 
 export const BeastModeStopInput = Schema.Struct({});
 export type BeastModeStopInput = typeof BeastModeStopInput.Type;

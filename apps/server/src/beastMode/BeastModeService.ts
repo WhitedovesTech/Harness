@@ -23,7 +23,9 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../serverSettings.ts";
 import { makeAuditLog } from "./BeastModeAuditLog.ts";
@@ -103,6 +105,8 @@ export class BeastModeService extends Context.Service<
   BeastModeService,
   {
     readonly getState: Effect.Effect<BeastModeState, BeastModeError>;
+    /** The current state, then a new one after every change: on or off, an approval asked or answered, an action. */
+    readonly subscribe: Stream.Stream<BeastModeState, BeastModeError>;
     /** Only the explicit permission action calls this. */
     readonly enable: Effect.Effect<BeastModeState, BeastModeError>;
     /**
@@ -182,7 +186,13 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const audit = yield* makeAuditLog();
 
-  const killed = yield* Ref.make(false);
+  const changes = yield* PubSub.unbounded<void>();
+  const changed = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
+  const lastAction = yield* Ref.make<BeastModeAuditEntry | null>(null);
+
+  // Off after every start, whatever was saved: only `enable` turns it on, so a restart never
+  // leaves a computer under an agent's control.
+  const killed = yield* Ref.make(true);
   const killSwitch = yield* Ref.make(yield* Deferred.make<void>());
   const pending = yield* Ref.make<ReadonlyMap<string, Pending>>(new Map());
   const lastScreenshot = yield* Ref.make<
@@ -218,6 +228,7 @@ const make = Effect.gen(function* () {
       supported: platform.supported,
       platform: platform.name,
       pendingApprovals: [...waiting.values()].map((entry) => entry.approval),
+      lastAction: yield* Ref.get(lastAction),
     } satisfies BeastModeState;
   });
 
@@ -227,6 +238,18 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError((cause) => failure("failed", `Could not save settings: ${cause.message}`)),
       );
+
+  const resetOnStart = readSettings.pipe(
+    Effect.flatMap((beastMode) =>
+      beastMode.enabled ? writeBeastMode({ enabled: false }) : Effect.void,
+    ),
+    Effect.catch((error) =>
+      Effect.logWarning("Beast Mode stays off, but turning it off could not be saved", {
+        reason: error.reason,
+      }),
+    ),
+  );
+  yield* resetOnStart;
 
   const nowIso = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
@@ -250,8 +273,9 @@ const make = Effect.gen(function* () {
       const next = new Map(current);
       next.delete(id);
       return next;
-    });
+    }).pipe(Effect.andThen(changed));
     yield* Ref.update(pending, (current) => new Map(current).set(id, { approval, answer }));
+    yield* changed;
     return yield* Deferred.await(answer).pipe(
       Effect.timeoutOption(APPROVAL_TIMEOUT),
       Effect.ensuring(remove),
@@ -287,8 +311,8 @@ const make = Effect.gen(function* () {
     const at = yield* nowIso;
     const record = (result: BeastModeAuditResult, detail?: string) =>
       Ref.get(approval).pipe(
-        Effect.flatMap((status) =>
-          audit.append({
+        Effect.flatMap((status) => {
+          const entry: BeastModeAuditEntry = {
             id,
             at,
             threadId: action.caller.threadId,
@@ -298,8 +322,11 @@ const make = Effect.gen(function* () {
             approval: status,
             result,
             ...(detail === undefined ? {} : { detail }),
-          }),
-        ),
+          };
+          return audit
+            .append(entry)
+            .pipe(Effect.andThen(Ref.set(lastAction, entry)), Effect.andThen(changed));
+        }),
       );
 
     if (!(yield* isActive)) {
@@ -399,6 +426,7 @@ const make = Effect.gen(function* () {
     yield* writeBeastMode({ enabled: true, enabledAt: yield* nowIso });
     yield* Ref.set(killSwitch, yield* Deferred.make<void>());
     yield* Ref.set(killed, false);
+    yield* changed;
     return yield* state;
   }).pipe(Effect.withSpan("BeastModeService.enable"));
 
@@ -421,12 +449,38 @@ const make = Effect.gen(function* () {
         supported: platform.supported,
         platform: platform.name,
         pendingApprovals: [],
+        lastAction: null,
       })),
+      Effect.tap(() => changed),
     );
   }).pipe(Effect.withSpan("BeastModeService.stop"));
 
+  const subscribe = Stream.unwrap(
+    Effect.gen(function* () {
+      // Subscribe before reading so a change during the read is not lost.
+      const subscription = yield* PubSub.subscribe(changes);
+      const settingsChanges = yield* settings.subscribeChanges;
+      return Stream.concat(
+        Stream.fromEffect(state),
+        Stream.merge(Stream.fromSubscription(subscription), settingsChanges).pipe(
+          Stream.mapEffect(() => state),
+        ),
+      );
+    }),
+  ).pipe(
+    Stream.changesWith(
+      (a, b) =>
+        a.enabled === b.enabled &&
+        a.lastAction?.id === b.lastAction?.id &&
+        a.allowedApps.join("|") === b.allowedApps.join("|") &&
+        a.pendingApprovals.map((approval) => approval.id).join() ===
+          b.pendingApprovals.map((approval) => approval.id).join(),
+    ),
+  );
+
   return BeastModeService.of({
     getState: state,
+    subscribe,
     isActive,
     enable,
     stop,

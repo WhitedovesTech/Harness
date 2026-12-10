@@ -214,6 +214,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.tempKeep]: "workspace",
   [WS_METHODS.tempRemove]: "workspace",
   [WS_METHODS.beastModeGetState]: "beastMode",
+  [WS_METHODS.beastModeSubscribe]: "beastMode",
   [WS_METHODS.beastModeEnable]: "beastMode",
   [WS_METHODS.beastModeStop]: "beastMode",
   [WS_METHODS.beastModeAnswerApproval]: "beastMode",
