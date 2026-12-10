@@ -4,7 +4,24 @@ import {
   AGENT_FEEDBACK_INSTRUCTIONS,
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
+  resolveContextLevel,
 } from "./runtimeInstructions.ts";
+
+describe("resolveContextLevel", () => {
+  it("uses explicit choices and conservative model defaults", () => {
+    assert.strictEqual(resolveContextLevel("lean", "api", "haiku"), "lean");
+    assert.strictEqual(resolveContextLevel("guided", "codex", "gpt-6-sol"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-opus-5"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-fable"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6.1-terra"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6-sol"), "lean");
+    assert.strictEqual(resolveContextLevel("auto", "api", "gpt-6-sol"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "opencode", "free-model"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "claude", "claude-haiku"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "gpt-6-luna"), "guided");
+    assert.strictEqual(resolveContextLevel("auto", "codex", "unknown"), "guided");
+  });
+});
 
 describe("buildRuntimeInstructions", () => {
   it("leaves PR linking to a session that already carries it, and keeps runtime identity", () => {

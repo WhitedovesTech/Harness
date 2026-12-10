@@ -2,6 +2,20 @@ import type { AgentFeedbackMode } from "@ocean/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
+export function resolveContextLevel(
+  level: "auto" | "lean" | "guided",
+  providerDriverKind: string,
+  model: string,
+): "lean" | "guided" {
+  if (level !== "auto") return level;
+  const driver = providerDriverKind.toLowerCase();
+  const name = model.toLowerCase();
+  if (driver === "api" || /haiku|luna/.test(name)) return "guided";
+  if (driver === "claude" && /opus|fable/.test(name)) return "lean";
+  if (driver === "codex" && /sol|terra/.test(name)) return "lean";
+  return "guided";
+}
+
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
