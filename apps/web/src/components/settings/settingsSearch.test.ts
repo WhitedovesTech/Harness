@@ -110,6 +110,15 @@ describe("searchSettings", () => {
     }
   });
 
+  it("finds the Temp folder page in nav and search", () => {
+    expect(settingsNavGroups(false).flatMap((group) => group.paths)).toContain("/settings/temp");
+    expect(searchSettings("temp folder")[0]).toMatchObject({
+      id: "temp-folder",
+      to: "/settings/temp",
+    });
+    expect(searchSettings("temporary downloads").map((item) => item.id)).toContain("temp-folder");
+  });
+
   it("finds the Scheduled tasks page", () => {
     expect(searchSettings("scheduled tasks")[0]).toMatchObject({
       id: "scheduled-tasks",
