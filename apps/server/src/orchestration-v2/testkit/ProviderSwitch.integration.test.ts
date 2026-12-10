@@ -4416,12 +4416,12 @@ describe("orchestration v2 provider switching", () => {
       { background: false, queued: false, sharedHistory: false },
     ],
     [
-      "queues the hand-off while the previous instance still runs background work",
-      { background: true, queued: false, sharedHistory: false },
+      "hands off after a usage limit while the previous provider still runs background work",
+      { background: true, queued: false, sharedHistory: false, usageLimit: true },
     ],
     [
       "keeps a user-held queue paused when background work ends",
-      { background: true, queued: false, sharedHistory: false, stop: true },
+      { background: true, queued: false, sharedHistory: true, stop: true },
     ],
     [
       "queues a Claude relaunch refused before the prompt while background work runs",
@@ -4455,12 +4455,15 @@ describe("orchestration v2 provider switching", () => {
       const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
       const firstStarted = yield* Deferred.make<void>();
       const releaseFirst = yield* Deferred.make<void>();
-      const secondSelection: ModelSelection = {
-        ...CLAUDE_MODEL_SELECTION,
-        ...("relaunch" in scenario
-          ? { model: "claude-haiku-4-5" }
-          : { instanceId: ProviderInstanceId.make("claude-second-account") }),
-      };
+      const secondSelection: ModelSelection =
+        "usageLimit" in scenario
+          ? CODEX_MODEL_SELECTION
+          : {
+              ...CLAUDE_MODEL_SELECTION,
+              ...("relaunch" in scenario
+                ? { model: "claude-haiku-4-5" }
+                : { instanceId: ProviderInstanceId.make("claude-second-account") }),
+            };
       const adapters = [
         makeTestAdapter({
           instanceId: CLAUDE_MODEL_SELECTION.instanceId,
@@ -4474,12 +4477,23 @@ describe("orchestration v2 provider switching", () => {
           refuseStarts,
           refusalCause: new ClaudeBackgroundWorkBlocksQueryReplacementError(),
           closedSessions,
+          ...("usageLimit" in scenario
+            ? {
+                failedRunOrdinals: new Set([1]),
+                failure: makeProviderFailure({
+                  message: "Usage limit reached",
+                  class: "usage_limit",
+                  code: "usage_limit",
+                }),
+              }
+            : {}),
           ...(queued ? { holdFirstTurn: firstStarted, releaseFirstTurn: releaseFirst } : {}),
         }),
         makeTestAdapter({
           instanceId: secondSelection.instanceId,
-          driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          driver: "usageLimit" in scenario ? CODEX_DRIVER : CLAUDE_DRIVER,
+          capabilities:
+            "usageLimit" in scenario ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
           modelSelection: secondSelection,
           responseByRunOrdinal: { 2: "Second account complete" },
           capturedTurns,
@@ -4614,7 +4628,7 @@ describe("orchestration v2 provider switching", () => {
         );
         assert.equal(firstSession?.status, "ready");
 
-        if (background) {
+        if (background && (sharedHistory || "relaunch" in scenario)) {
           // Native subagents live only in the adapter's roster, so the projection's
           // pendingBackgroundTasks stays empty while the probe still reports work.
           assert.deepEqual(afterFirst.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
@@ -4654,6 +4668,10 @@ describe("orchestration v2 provider switching", () => {
           }
         } else {
           yield* send(2, secondSelection);
+          if ("usageLimit" in scenario) {
+            const starting = yield* orchestrator.getThreadProjection(handoffThreadId);
+            assert.notEqual(starting.runs[1]?.status, "queued");
+          }
         }
 
         yield* worker.drain();
@@ -4664,20 +4682,22 @@ describe("orchestration v2 provider switching", () => {
         assert.deepEqual(
           projection.runs.map((run) => [run.providerInstanceId, run.status]),
           [
-            [CLAUDE_MODEL_SELECTION.instanceId, "completed"],
+            [CLAUDE_MODEL_SELECTION.instanceId, "usageLimit" in scenario ? "failed" : "completed"],
             [secondSelection.instanceId, "completed"],
           ],
         );
         assert.lengthOf(afterSecond.contextHandoffs, "relaunch" in scenario ? 0 : 1);
         assert.lengthOf(yield* Ref.get(capturedTurns), 2);
-        assert.deepEqual(
+        assert.sameMembers(
           projection.providerSessions.map((session) => session.providerInstanceId),
-          [secondSelection.instanceId],
+          "usageLimit" in scenario
+            ? [CLAUDE_MODEL_SELECTION.instanceId, secondSelection.instanceId]
+            : [secondSelection.instanceId],
         );
         // The detached event alone hides the session; the runtime must also close.
         assert.deepEqual(
           yield* Ref.get(closedSessions),
-          "relaunch" in scenario ? [] : [firstSession!.id],
+          "relaunch" in scenario || "usageLimit" in scenario ? [] : [firstSession!.id],
         );
       }).pipe(
         Effect.provide(
@@ -4824,9 +4844,9 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  // regression: a session kept by a queued hand-off is probed when a later change detaches it
+  // A retained session may still own background work when the user switches providers again.
   it.live(
-    "refuses a later instance change while a retained hand-off session runs background work",
+    "allows a later instance change while a retained hand-off session runs background work",
     () =>
       Effect.gen(function* () {
         const cwd = yield* checkpointWorkspace("retained-session-background");
@@ -4891,20 +4911,19 @@ describe("orchestration v2 provider switching", () => {
           );
           assert.equal(codexSession?.status, "ready");
 
-          const refused = yield* selectGrok("busy").pipe(Effect.flip);
-          assert.include(String(refused.cause), "still running background agents or commands");
+          yield* selectGrok("busy");
           yield* worker.drain();
-          const unchanged = yield* orchestrator.getThreadProjection(threadId);
-          assert.equal(unchanged.thread.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+          const selected = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(selected.thread.providerInstanceId, GROK_MODEL_SELECTION.instanceId);
           assert.include(
-            unchanged.providerSessions.map((session) => session.id),
+            selected.providerSessions.map((session) => session.id),
             codexSession!.id,
           );
 
           yield* Ref.set(codexBackgroundWork, false);
-          yield* selectGrok("idle");
+          yield* send(3, GROK_MODEL_SELECTION);
           yield* worker.drain();
-          const switched = yield* orchestrator.getThreadProjection(threadId);
+          const switched = yield* waitForIdle(threadId);
           assert.equal(switched.thread.providerInstanceId, GROK_MODEL_SELECTION.instanceId);
           assert.notInclude(
             switched.providerSessions.map((session) => session.id),

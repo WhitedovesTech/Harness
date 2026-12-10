@@ -4976,6 +4976,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         session.status !== "stopped" &&
         session.status !== "error",
     );
+    let sessionsToDetach = liveSessions;
     if (
       command.type !== "thread.archive" &&
       command.type !== "thread.settle" &&
@@ -4988,15 +4989,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           omitSettledSubagentRecords: true,
         })
         .pipe(mapDispatchError(command));
+      sessionsToDetach = [];
       for (const session of liveSessions) {
-        if (yield* sessionHasBackgroundWork(session, providerThreads)) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause:
-              "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.",
-          });
+        if (!(yield* sessionHasBackgroundWork(session, providerThreads))) {
+          sessionsToDetach.push(session);
+          continue;
         }
+        if (providerSwitchPlan?.transition.type === "create_with_handoff") continue;
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause:
+            "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.",
+        });
       }
     }
 
@@ -5950,9 +5955,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* closePendingLinkRequests({ command, events, threadId: command.threadId, now });
     }
 
-    if (liveSessions.length > 0) {
+    if (sessionsToDetach.length > 0) {
       yield* Effect.forEach(
-        liveSessions,
+        sessionsToDetach,
         (session) =>
           Effect.gen(function* () {
             yield* emit(
@@ -8252,6 +8257,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(freshContext ? sessionsReleasedByFreshContext(projection, activeProviderThread) : []),
     ]);
     const sessionsToDetach: Array<OrchestrationV2ProviderSession> = [];
+    const startsIndependentHandoff = providerSwitchPlan?.transition.type === "create_with_handoff";
     const blockingSessions = new Set(
       projection.runs.flatMap((run) =>
         run.status === "queued" ? (run.queueBlockedByBackgroundWork ?? []) : [],
@@ -8261,7 +8267,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       for (const session of releasableSessions) {
         if (!(yield* sessionHasBackgroundWork(session, projection.providerThreads))) {
           sessionsToDetach.push(session);
-        } else if (!freshContext || command.scheduledTaskId === undefined) {
+        } else if (
+          !startsIndependentHandoff &&
+          (!freshContext || command.scheduledTaskId === undefined)
+        ) {
           blockingSessions.add(session.id);
         }
       }
@@ -8269,6 +8278,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const backgroundHold =
       blockingSessions.size > 0 &&
       startsOrQueuesRun &&
+      !startsIndependentHandoff &&
       !isBufferedProviderNotification(incomingMessage)
         ? [...blockingSessions]
         : null;
