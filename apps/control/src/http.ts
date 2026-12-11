@@ -298,6 +298,7 @@ export async function createControlServer(
       api(ControlApi.getVault, (_, token) => auth.getVault(token)),
       api(ControlApi.putVault, (input, token) => auth.putVault(token, input)),
       api(ControlApi.getConfig, (_, token) => settings.getConfig(token)),
+      api(ControlApi.liveToken, (_, token) => settings.liveToken(token)),
       api(ControlApi.checkUpdate, (input, token) =>
         releases.check(token, input.target, input.current_version),
       ),

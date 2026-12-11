@@ -338,6 +338,14 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     yield* attempt(() => user(token));
   });
 
+  // Each Live token is a billable upstream session, so one account gets a small fixed budget.
+  const limitLiveToken = Effect.fn("Auth.limitLiveToken")(function* (token: string) {
+    yield* attempt(() => {
+      const account = user(token);
+      rate("live-token-user", account.id, 10, clock.currentTimeMillisUnsafe());
+    });
+  });
+
   const forgotPassword = Effect.fn("Auth.forgotPassword")(function* (
     input: Input<"forgotPassword">,
     ip: string,
@@ -630,6 +638,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     heartbeat,
     devices,
     requireUser,
+    limitLiveToken,
     adminLogin,
     adminSession,
     adminLogout,
