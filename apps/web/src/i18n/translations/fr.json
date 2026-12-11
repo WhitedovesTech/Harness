@@ -625,7 +625,6 @@
   "95415031a0ab40f5": "Le relais n’a pas pu associer l’environnement ({reason}).",
   "cf6c0a128ca2424d": "Le relais ne peut pas provisionner le point de terminaison géré ({reason}). Étape en échec : {stage}.",
   "b3ba3316beb56b56": "Le relais ne peut pas provisionner le point de terminaison géré ({reason}).",
-  "fbec79a378d65278": "Le relais a refusé l’association : ce compte a déjà atteint son maximum de {maxTunnels} tunnels gérés. Dissociez un environnement, ou associez un compte T3 Chat payant dans les paramètres de votre compte Ocean Connect sur le web ou sur desktop. Pro relève la limite par défaut à {pro} et Premier à {premier}.",
   "3fa8dd65853cde4a": "Le relais a refusé l’association : ce compte a déjà atteint son maximum de {maxTunnels} tunnels gérés. Dissociez un environnement pour en libérer un.",
   "5860595dfbdb353d": "Le relais a rejeté une preuve de publication d’activité d’agent expirée.",
   "a9c2a00bd53a7ad6": "Le relais a rejeté la preuve de publication d’activité d’agent ({reason}).",
@@ -687,8 +686,6 @@
   "65baf496e5c4d986": "Délai dépassé pour l’obtention du jeton de session Ocean Connect.",
   "71077cafadcff3e5": "Le jeton de session Ocean Connect n’est pas disponible.",
   "68412661ea181cb8": "Connectez-vous à Ocean Connect avant de désinscrire un environnement.",
-  "082bb6e3b2cb3f7d": "Connectez-vous à Ocean Connect avant d’associer T3 Chat.",
-  "40240cd478205daa": "Connectez-vous à Ocean Connect avant de dissocier T3 Chat.",
   "a742e89140684394": "Connectez-vous à Ocean Connect avant de charger les données du relais.",
   "ea0397dd8567201d": "Impossible de charger les données Ocean Connect.",
   "815d11d0059f89b0": "Cette connexion nécessite {scope}.",
@@ -5403,66 +5400,6 @@
     "."
   ],
   "3bd17825c03a079e": "Retirer de cet appareil",
-  "f3bdbe32888cd619": "Associez un compte T3 Chat payant pour plus de tunnels Ocean Connect : jusqu’à {pro} avec Pro, {premier} avec Premier.",
-  "fa83ec856513632c": "Non associé",
-  "24bab46ab33849d8": "Vous confirmez l’association sur t3.chat.",
-  "beee4f20216dd965": "Dissociation…",
-  "ce63a11bca54e095": "Dissocier",
-  "33816562fde5450a": "Ouverture…",
-  "059a4cf9769039b8": "Associer T3 Chat",
-  "7a61689a0b789db0": [
-    "Premier · jusqu’à ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnels"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · jusqu’à ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnels.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Passez à Premier sur T3 Chat"
-    },
-    " ",
-    "pour en avoir ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Passez à l’offre supérieure sur T3 Chat"
-    },
-    " ",
-    "pour plus de tunnels"
-  ],
-  "c62b030942233a2e": "Impossible de charger l’association T3 Chat",
-  "16f0d93ae48d0207": "Ce serveur Ocean Connect ne prend pas en charge l’association à T3 Chat.",
-  "ac298836b1483a1a": [
-    "Confirmez sur",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    ", puis sélectionnez Actualiser."
-  ],
   "fea33a2cb2492001": "Réessayer Ocean Connect",
   "3011f3fd56243757": "Se connecter à Ocean Connect",
   "b28a147f66b0e088": "Date d’association indisponible",
@@ -5489,13 +5426,10 @@
     " » sera retiré de ce compte."
   ],
   "080922ff6105eccf": "L’accès Ocean Connect sera révoqué, tout tunnel géré sera supprimé et un emplacement d’hôte se libérera. Les connexions locales de vos appareils ne sont pas modifiées.",
-  "7364ee75aca1673d": "Passer à l’offre supérieure sur T3 Chat",
   "b9e19f1970d3ff8d": "Impossible de charger les environnements Ocean Connect",
   "6e9c36110fff2893": "Chargement des environnements…",
   "4a25b834c868e164": "Aucun environnement Ocean Connect",
   "a781423e2493c002": "Associez un environnement depuis ses Paramètres locaux pour le rendre disponible via Ocean Connect.",
-  "4ca5cd9620f5034e": "Impossible de lancer l’association",
-  "cb9a3a318d10fcbf": "Impossible de dissocier T3 Chat",
   "c752acb0b7088295": "Connecté",
   "a097631b7acab9d8": "En attente d’approbation…",
   "aabd9632196ee7e5": "Reconnexion…",
@@ -5570,17 +5504,11 @@
     " en local."
   ],
   "f042fc0f38af7e57": "Télécharger et installer",
-  "ac6b00c217d156e2": "Associez T3 Chat Pro pour jusqu’à {pro} tunnels, ou Premier pour jusqu’à {premier}.",
-  "4c7f00b3a935fda0": "Passez à T3 Chat Pro pour jusqu’à {pro} tunnels, ou Premier pour jusqu’à {premier}.",
-  "94d4efdfa061e791": "Passez à T3 Chat Premier pour jusqu’à {premier} tunnels.",
   "c514527399c1187f": "{used} tunnels utilisés sur {limit}",
   "502992258058e397": "Tunnels Ocean Connect utilisés",
-  "43c211068ab48950": "Passez à Tailscale ou obtenez plus de tunnels en associant votre abonnement T3 Chat (désolé !)",
-  "0d2e28cc30790c9f": "Passez à Tailscale ou obtenez plus de tunnels en améliorant votre abonnement T3 Chat (désolé !)",
-  "897c43fea0cdd373": "Passez à Tailscale ou désinscrivez un environnement que vous n’utilisez plus (désolé !)",
-  "2e8204f5adb9ab51": "Associer T3 Chat",
-  "15d0b952ce2b6cf7": "Gérer les tunnels",
   "2851d4a61427a90d": "Vous n’avez plus de tunnels (ils nous coûtent de l’argent).",
+  "549b57b33a2159a5": "Switch to Tailscale or deregister an environment you no longer use (sorry!)",
+  "15d0b952ce2b6cf7": "Gérer les tunnels",
   "a80895f122d7020f": "Impossible d’ouvrir le lien",
   "2a1758375b2701f3": "Impossible d’ajouter le backend",
   "6730fa8ae68fad99": "Échec de l’ajout du backend.",
@@ -10303,7 +10231,6 @@
   "0e4f42dd41b74e9a": "Cliquez sur « Ajouter un environnement » pour appairer un autre environnement.",
   "579a261154e2db62": "Copier l’URL MCP",
   "4a1e6124e121d54f": "Copier l’ID de trace",
-  "8693499e957364d1": "Obtenir plus de tunnels",
   "903d91cbbe864b52": "Aucun environnement distant enregistré",
   "d1800696738e0855": "Sur webhook",
   "ded467fac40e823e": "Une fois, {time}",

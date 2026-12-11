@@ -625,7 +625,6 @@
   "95415031a0ab40f5": "El relay no pudo vincular el entorno ({reason}).",
   "cf6c0a128ca2424d": "El relay no puede aprovisionar el endpoint gestionado ({reason}). Fase fallida: {stage}.",
   "b3ba3316beb56b56": "El relay no puede aprovisionar el endpoint gestionado ({reason}).",
-  "fbec79a378d65278": "El relay rechazó el vínculo: esta cuenta ya tiene el máximo de {maxTunnels} túneles gestionados. Desvincula un entorno o vincula una cuenta de pago de T3 Chat en los ajustes de tu cuenta de Ocean Connect en la web o en el escritorio. Pro sube el límite predeterminado a {pro} y Premier a {premier}.",
   "3fa8dd65853cde4a": "El relay rechazó el vínculo: esta cuenta ya tiene el máximo de {maxTunnels} túneles gestionados. Desvincula un entorno para liberar uno.",
   "5860595dfbdb353d": "El relay rechazó una prueba caducada de publicación de actividad de agentes.",
   "a9c2a00bd53a7ad6": "El relay rechazó la prueba de publicación de actividad de agentes ({reason}).",
@@ -687,8 +686,6 @@
   "65baf496e5c4d986": "Se agotó el tiempo al obtener el token de sesión de Ocean Connect.",
   "71077cafadcff3e5": "El token de sesión de Ocean Connect no está disponible.",
   "68412661ea181cb8": "Inicia sesión en Ocean Connect antes de dar de baja un entorno.",
-  "082bb6e3b2cb3f7d": "Inicia sesión en Ocean Connect antes de vincular T3 Chat.",
-  "40240cd478205daa": "Inicia sesión en Ocean Connect antes de desvincular T3 Chat.",
   "a742e89140684394": "Inicia sesión en Ocean Connect antes de cargar los datos del relay.",
   "ea0397dd8567201d": "No se pudieron cargar los datos de Ocean Connect.",
   "815d11d0059f89b0": "Esta conexión requiere {scope}.",
@@ -5402,66 +5399,6 @@
     "."
   ],
   "3bd17825c03a079e": "Quitar de este dispositivo",
-  "f3bdbe32888cd619": "Vincula una cuenta de pago de T3 Chat para tener más túneles de Ocean Connect: hasta {pro} con Pro y {premier} con Premier.",
-  "fa83ec856513632c": "No vinculado",
-  "24bab46ab33849d8": "Confirmas el vínculo en t3.chat.",
-  "beee4f20216dd965": "Desvinculando…",
-  "ce63a11bca54e095": "Desvincular",
-  "33816562fde5450a": "Abriendo…",
-  "059a4cf9769039b8": "Vincular T3 Chat",
-  "7a61689a0b789db0": [
-    "Premier · hasta ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " túneles"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · hasta ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " túneles.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Mejora en T3 Chat"
-    },
-    " ",
-    "a Premier para tener ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Mejora en T3 Chat"
-    },
-    " ",
-    "para tener más túneles"
-  ],
-  "c62b030942233a2e": "No se pudo cargar el vínculo con T3 Chat",
-  "16f0d93ae48d0207": "Este servidor de Ocean Connect no permite vincular T3 Chat.",
-  "ac298836b1483a1a": [
-    "Confirma en",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    " y selecciona Actualizar."
-  ],
   "fea33a2cb2492001": "Reintentar Ocean Connect",
   "3011f3fd56243757": "Iniciar sesión en Ocean Connect",
   "b28a147f66b0e088": "Fecha de vinculación no disponible",
@@ -5488,13 +5425,10 @@
     "» se quitará de esta cuenta."
   ],
   "080922ff6105eccf": "Se revocará el acceso a Ocean Connect, se quitará cualquier túnel gestionado y quedará disponible una plaza de host. Las conexiones locales de tus dispositivos no cambian.",
-  "7364ee75aca1673d": "Mejora en T3 Chat",
   "b9e19f1970d3ff8d": "No se pudieron cargar los entornos de Ocean Connect",
   "6e9c36110fff2893": "Cargando entornos…",
   "4a25b834c868e164": "No hay entornos de Ocean Connect",
   "a781423e2493c002": "Vincula un entorno desde sus ajustes locales para que esté disponible a través de Ocean Connect.",
-  "4ca5cd9620f5034e": "No se pudo iniciar la vinculación",
-  "cb9a3a318d10fcbf": "No se pudo desvincular T3 Chat",
   "c752acb0b7088295": "Conectado",
   "a097631b7acab9d8": "Esperando aprobación…",
   "aabd9632196ee7e5": "Reconectando…",
@@ -5569,17 +5503,11 @@
     " en local."
   ],
   "f042fc0f38af7e57": "Descargar e instalar",
-  "ac6b00c217d156e2": "Vincula T3 Chat Pro para tener hasta {pro} túneles, o Premier para hasta {premier}.",
-  "4c7f00b3a935fda0": "Mejora a T3 Chat Pro para tener hasta {pro} túneles, o a Premier para hasta {premier}.",
-  "94d4efdfa061e791": "Mejora a T3 Chat Premier para tener hasta {premier} túneles.",
   "c514527399c1187f": "{used} de {limit} túneles en uso",
   "502992258058e397": "Túneles de Ocean Connect en uso",
-  "43c211068ab48950": "Cámbiate a Tailscale o consigue más túneles vinculando tu suscripción de T3 Chat (¡lo sentimos!)",
-  "0d2e28cc30790c9f": "Cámbiate a Tailscale o consigue más túneles mejorando tu suscripción de T3 Chat (¡lo sentimos!)",
-  "897c43fea0cdd373": "Cámbiate a Tailscale o da de baja un entorno que ya no uses (¡lo sentimos!)",
-  "2e8204f5adb9ab51": "Vincular T3 Chat",
-  "15d0b952ce2b6cf7": "Gestionar túneles",
   "2851d4a61427a90d": "Te has quedado sin túneles (nos cuestan dinero).",
+  "549b57b33a2159a5": "Switch to Tailscale or deregister an environment you no longer use (sorry!)",
+  "15d0b952ce2b6cf7": "Gestionar túneles",
   "a80895f122d7020f": "No se pudo abrir el enlace",
   "2a1758375b2701f3": "No se pudo añadir el backend",
   "6730fa8ae68fad99": "No se pudo añadir el backend.",
@@ -10301,7 +10229,6 @@
   "0e4f42dd41b74e9a": "Haz clic en «Añadir entorno» para emparejar otro entorno.",
   "579a261154e2db62": "Copiar URL de MCP",
   "4a1e6124e121d54f": "Copiar ID de traza",
-  "8693499e957364d1": "Obtener más túneles",
   "903d91cbbe864b52": "No hay entornos remotos guardados",
   "d1800696738e0855": "Al recibir un webhook",
   "ded467fac40e823e": "Una vez, {time}",

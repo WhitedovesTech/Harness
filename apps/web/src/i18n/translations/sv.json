@@ -625,7 +625,6 @@
   "95415031a0ab40f5": "Reläet kunde inte länka miljön ({reason}).",
   "cf6c0a128ca2424d": "Reläet kan inte etablera den hanterade slutpunkten ({reason}). Misslyckat steg: {stage}.",
   "b3ba3316beb56b56": "Reläet kan inte etablera den hanterade slutpunkten ({reason}).",
-  "fbec79a378d65278": "Reläet nekade länken: kontot har redan sitt maximala antal på {maxTunnels} hanterade tunnlar. Ta bort länken till en miljö, eller länka ett betalt T3 Chat-konto i kontoinställningarna för Ocean Connect på webben eller i skrivbordsappen. Pro höjer standardgränsen till {pro} och Premier till {premier}.",
   "3fa8dd65853cde4a": "Reläet nekade länken: kontot har redan sitt maximala antal på {maxTunnels} hanterade tunnlar. Ta bort länken till en miljö för att frigöra en.",
   "5860595dfbdb353d": "Reläet avvisade ett utgånget bevis för publicering av agentaktivitet.",
   "a9c2a00bd53a7ad6": "Reläet avvisade beviset för publicering av agentaktivitet ({reason}).",
@@ -687,8 +686,6 @@
   "65baf496e5c4d986": "Tidsgränsen nåddes när sessionstoken för Ocean Connect skulle hämtas.",
   "71077cafadcff3e5": "Sessionstoken för Ocean Connect är inte tillgänglig.",
   "68412661ea181cb8": "Logga in på Ocean Connect innan du avregistrerar en miljö.",
-  "082bb6e3b2cb3f7d": "Logga in på Ocean Connect innan du länkar T3 Chat.",
-  "40240cd478205daa": "Logga in på Ocean Connect innan du tar bort länken till T3 Chat.",
   "a742e89140684394": "Logga in på Ocean Connect innan du läser in reläets data.",
   "ea0397dd8567201d": "Kunde inte läsa in data från Ocean Connect.",
   "815d11d0059f89b0": "Den här anslutningen kräver {scope}.",
@@ -5403,66 +5400,6 @@
     " för att avregistrera den där."
   ],
   "3bd17825c03a079e": "Ta bort från den här enheten",
-  "f3bdbe32888cd619": "Länka ett betalt T3 Chat-konto för fler Ocean Connect-tunnlar: upp till {pro} med Pro, {premier} med Premier.",
-  "fa83ec856513632c": "Inte länkat",
-  "24bab46ab33849d8": "Du bekräftar länken på t3.chat.",
-  "beee4f20216dd965": "Tar bort länk…",
-  "ce63a11bca54e095": "Ta bort länk",
-  "33816562fde5450a": "Öppnar…",
-  "059a4cf9769039b8": "Länka T3 Chat",
-  "7a61689a0b789db0": [
-    "Premier · upp till ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnlar"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · upp till ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnlar.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Uppgradera på T3 Chat"
-    },
-    " ",
-    "till Premier för ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Uppgradera på T3 Chat"
-    },
-    " ",
-    "för fler tunnlar"
-  ],
-  "c62b030942233a2e": "Kunde inte läsa in T3 Chat-länken",
-  "16f0d93ae48d0207": "Den här Ocean Connect-servern stöder inte länkning till T3 Chat.",
-  "ac298836b1483a1a": [
-    "Bekräfta på",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    " och välj sedan Uppdatera."
-  ],
   "fea33a2cb2492001": "Försök med Ocean Connect igen",
   "3011f3fd56243757": "Logga in på Ocean Connect",
   "b28a147f66b0e088": "Länkdatumet är inte tillgängligt",
@@ -5489,13 +5426,10 @@
     "” tas bort från det här kontot."
   ],
   "080922ff6105eccf": "Åtkomsten till Ocean Connect återkallas, eventuella hanterade tunnlar tas bort och en värdplats blir ledig. Lokala anslutningar på dina enheter ändras inte.",
-  "7364ee75aca1673d": "Uppgradera på T3 Chat",
   "b9e19f1970d3ff8d": "Kunde inte läsa in Ocean Connect-miljöer",
   "6e9c36110fff2893": "Läser in miljöer…",
   "4a25b834c868e164": "Inga Ocean Connect-miljöer",
   "a781423e2493c002": "Länka en miljö från dess lokala inställningar för att göra den tillgänglig via Ocean Connect.",
-  "4ca5cd9620f5034e": "Kunde inte starta länkningen",
-  "cb9a3a318d10fcbf": "Kunde inte ta bort länken till T3 Chat",
   "c752acb0b7088295": "Ansluten",
   "a097631b7acab9d8": "Väntar på godkännande…",
   "aabd9632196ee7e5": "Återansluter…",
@@ -5570,17 +5504,11 @@
     " lokalt."
   ],
   "f042fc0f38af7e57": "Ladda ned och installera",
-  "ac6b00c217d156e2": "Länka T3 Chat Pro för upp till {pro} tunnlar eller Premier för upp till {premier}.",
-  "4c7f00b3a935fda0": "Uppgradera till T3 Chat Pro för upp till {pro} tunnlar eller Premier för upp till {premier}.",
-  "94d4efdfa061e791": "Uppgradera till T3 Chat Premier för upp till {premier} tunnlar.",
   "c514527399c1187f": "{used} av {limit} tunnlar används",
   "502992258058e397": "Ocean Connect-tunnlar som används",
-  "43c211068ab48950": "Byt till Tailscale eller få fler tunnlar genom att länka ditt T3 Chat-abonnemang (förlåt!)",
-  "0d2e28cc30790c9f": "Byt till Tailscale eller få fler tunnlar genom att uppgradera ditt T3 Chat-abonnemang (förlåt!)",
-  "897c43fea0cdd373": "Byt till Tailscale eller avregistrera en miljö som du inte längre använder (förlåt!)",
-  "2e8204f5adb9ab51": "Länka T3 Chat",
-  "15d0b952ce2b6cf7": "Hantera tunnlar",
   "2851d4a61427a90d": "Du har slut på tunnlar (de kostar oss pengar).",
+  "549b57b33a2159a5": "Switch to Tailscale or deregister an environment you no longer use (sorry!)",
+  "15d0b952ce2b6cf7": "Hantera tunnlar",
   "a80895f122d7020f": "Kunde inte öppna länken",
   "2a1758375b2701f3": "Kunde inte lägga till backend",
   "6730fa8ae68fad99": "Det gick inte att lägga till backend.",
@@ -10311,7 +10239,6 @@
   "0e4f42dd41b74e9a": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
   "579a261154e2db62": "Kopiera MCP-URL",
   "4a1e6124e121d54f": "Kopiera spårnings-ID",
-  "8693499e957364d1": "Skaffa fler tunnlar",
   "903d91cbbe864b52": "Inga sparade fjärrmiljöer",
   "d1800696738e0855": "Vid webhook",
   "ded467fac40e823e": "En gång, {time}",
