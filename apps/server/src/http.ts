@@ -786,6 +786,16 @@ const SPA_FRAME_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
+const spaHtmlHeaders = (config: ServerConfig.ServerConfig["Service"], staticDir: string) => {
+  // NTREA: Restrict the managed desktop document to the local renderer's required origins.
+  if (config.tauriManagedClient && !config.devUrl && staticDir) {
+    return {
+      "Content-Security-Policy": `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data: blob:; media-src 'self' data: blob: http: https:; connect-src 'self' ws://127.0.0.1:${config.port} http://ipc.localhost https://ipc.localhost ipc: http: https: ws: wss:; worker-src 'self' blob:; frame-src 'self' blob: http: https:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    };
+  }
+  return SPA_FRAME_HEADERS;
+};
+
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
   function* (immutableBuildAssets: ReadonlySet<string>) {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -886,7 +896,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     };
     const headers: Record<string, string> = {
       "Cache-Control": cacheControl,
-      ...(isHtml ? SPA_FRAME_HEADERS : {}),
+      ...(isHtml ? spaHtmlHeaders(config, staticDir) : {}),
       ...validators(fileInfo),
     };
     const etag = headers.ETag;
@@ -923,7 +933,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       return HttpServerResponse.uint8Array(bytes, {
         headers: {
           "Cache-Control": cacheControl,
-          ...(isHtml ? SPA_FRAME_HEADERS : {}),
+          ...(isHtml ? spaHtmlHeaders(config, staticDir) : {}),
           ...validators({ ...info, size: ByteSize.bytes(bytes.byteLength) }),
         },
         contentType,

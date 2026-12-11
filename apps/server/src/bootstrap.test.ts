@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { vi } from "vite-plus/test";
 import * as HostProcess from "@ocean/shared/HostProcess";
 
-import { readBootstrapEnvelope } from "./bootstrap.ts";
+import { captureTauriManagedClient, readBootstrapEnvelope } from "./bootstrap.ts";
 import { assertNone, assertSome } from "@effect/vitest/utils";
 
 const openSyncInterceptor = vi.hoisted(() => ({
@@ -121,4 +121,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
       assertNone(payload);
     }),
   );
+});
+
+it.effect("captures and removes the managed Tauri client marker", () => {
+  const env = { OCEAN_TAURI_MANAGED_CLIENT: "1" };
+  expect(captureTauriManagedClient(env)).toBe(true);
+  expect(env.OCEAN_TAURI_MANAGED_CLIENT).toBeUndefined();
 });

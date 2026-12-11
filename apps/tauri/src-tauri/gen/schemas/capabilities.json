@@ -1,50 +1,15 @@
 {
   "default": {
     "identifier": "default",
-    "description": "Default capability for the Ocean main window",
-    "remote": {
-      "urls": [
-        "http://127.0.0.1:*",
-        "http://127.0.0.1:*/*",
-        "http://localhost:*",
-        "http://localhost:*/*"
-      ]
-    },
+    "description": "Splash startup capability",
     "local": true,
     "windows": ["main"],
     "permissions": [
-      "core:default",
-      "core:event:allow-listen",
-      "core:window:allow-close",
-      "core:window:allow-minimize",
-      "core:window:allow-toggle-maximize",
-      "core:window:allow-start-dragging",
-      "core:webview:deny-internal-toggle-devtools",
-      "allow-pick-folder",
-      "allow-open-external-url",
       "allow-get-startup-state",
       "allow-show-main-window",
       "allow-retry-start-server",
-      "allow-check-for-updates",
-      "allow-set-beast-mode-hotkey",
-      "allow-popout-open",
-      "allow-popout-set-always-on-top",
-      "allow-popout-close"
+      "core:event:allow-listen",
+      "core:webview:deny-internal-toggle-devtools"
     ]
-  },
-  "popout": {
-    "identifier": "popout",
-    "description": "A pop-out window may pin or close itself and nothing else",
-    "remote": {
-      "urls": [
-        "http://127.0.0.1:*",
-        "http://127.0.0.1:*/*",
-        "http://localhost:*",
-        "http://localhost:*/*"
-      ]
-    },
-    "local": true,
-    "windows": ["popout-*"],
-    "permissions": ["allow-popout-set-always-on-top", "allow-popout-close"]
   }
 }
