@@ -45,9 +45,6 @@ const OPENROUTER_CATALOG_URL =
 const GEMINI_LIVE_MODEL = "models/gemini-transcribe-live-1";
 const GEMINI_LIVE_WS_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-// Ephemeral tokens from Control only open against the constrained v1alpha endpoint.
-const GEMINI_LIVE_TOKEN_WS_URL =
-  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained";
 const GEMINI_PCM_CHUNK_BYTES = 16_000;
 const GEMINI_SETUP_TIMEOUT_MS = 15_000;
 const GEMINI_POST_END_SETTLE_MS = 1_500;
@@ -268,7 +265,7 @@ type GeminiLiveSessionHandle = {
 // NTREA: the URL carries a credential; keep it out of logs and error messages.
 function geminiLiveUrl(credential: { readonly key: string } | { readonly token: string }) {
   return "token" in credential
-    ? `${GEMINI_LIVE_TOKEN_WS_URL}?access_token=${encodeURIComponent(credential.token)}`
+    ? `${GEMINI_LIVE_WS_URL}?access_token=${encodeURIComponent(credential.token)}`
     : `${GEMINI_LIVE_WS_URL}?key=${encodeURIComponent(credential.key)}`;
 }
 

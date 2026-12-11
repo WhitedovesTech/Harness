@@ -375,7 +375,7 @@ test("Gemini Live tokens are minted per request, rate limited, and never expose 
     expect(issued.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(googleCalls).toEqual([
       {
-        url: "https://generativelanguage.googleapis.com/v1alpha/auth_tokens",
+        url: "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
         apiKey: key,
         body: expect.objectContaining({
           uses: 1,

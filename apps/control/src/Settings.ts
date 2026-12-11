@@ -23,7 +23,7 @@ const iso = (time: number) => DateTime.formatIso(DateTime.makeUnsafe(time));
 // Only this function sees the operator key in a request; the response carries a single-use token.
 async function mintGeminiLiveToken(key: string, now: number) {
   // @effect-diagnostics-next-line globalFetch:off -- Control is the only process that holds the operator key.
-  const response = await fetch("https://generativelanguage.googleapis.com/v1alpha/auth_tokens", {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({

@@ -331,9 +331,7 @@ it.effect(
         "auth_tokens/control-2",
       ]);
       expect(parsed.map((url) => url.searchParams.get("key"))).toEqual([null, "user-key", null]);
-      expect(parsed[0]!.pathname).toContain(
-        "v1alpha.GenerativeService.BidiGenerateContentConstrained",
-      );
+      expect(parsed[0]!.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
       expect(parsed[1]!.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
     }),
 );
@@ -643,7 +641,7 @@ it.effect("streams live Gemini partial and finalized transcripts and preserves e
     const liveUrl = new URL(sockets[0]!.url);
     expect(liveUrl.searchParams.get("key")).toBeNull();
     expect(liveUrl.searchParams.get("access_token")).toMatch(/^auth_tokens\/control-\d+$/);
-    expect(liveUrl.pathname).toContain("BidiGenerateContentConstrained");
+    expect(liveUrl.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
     expect(updates).toEqual([
       { committed: "", tentative: "hel" },
       { committed: "", tentative: "hello oc" },
