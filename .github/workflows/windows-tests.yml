@@ -49,7 +49,7 @@ jobs:
       - name: Resolve package cache path
         id: package_cache_path
         shell: pwsh
-        run: '"path=$(vp pm cache dir)" >> $env:GITHUB_OUTPUT'
+        run: '"path=$(vp pm cache dir)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append'
 
       - name: Cache packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
