@@ -34,7 +34,7 @@ Product UI must use the primitives in `apps/web/src/components/ui` (`Button`, `I
 
 Styling lives as Tailwind classes in the component that renders the element.
 
-- Flag new rules added to `apps/web/src/index.css` or any other `.css` file when the same styling could be Tailwind classes on the owning component. New global CSS is acceptable only for things Tailwind cannot express at the owner: generated markdown or imperative DOM, custom elements and shadow roots, animations, runtime theme variables, and browser or Electron integration.
+- Flag new rules added to `apps/web/src/index.css` or any other `.css` file when the same styling could be Tailwind classes on the owning component. New global CSS is acceptable only for things Tailwind cannot express at the owner: generated markdown or imperative DOM, custom elements and shadow roots, animations, runtime theme variables, and browser or desktop shell integration.
 - Flag new `style={{ ... }}` objects or inline `<style>` blocks that carry static values a Tailwind class already covers. Dynamic values computed at runtime are fine.
 - Flag theme-only declarations that use raw `.dark` selectors instead of `@variant dark` / `@variant light`.
 
