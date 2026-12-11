@@ -23,7 +23,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import { readBootstrapEnvelope } from "../bootstrap.ts";
+import { readBootstrapEnvelope, tauriReadinessSecret } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
@@ -378,7 +378,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   );
   const desktopBootstrapToken = bootstrap?.desktopBootstrapToken;
   const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
-  const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
+  const desktopReadinessSecret = bootstrap?.desktopReadinessSecret ?? tauriReadinessSecret;
   const shellEnvironmentPrepared =
     bootstrap?.shellEnvironmentPrepared ?? env.shellEnvironmentPrepared;
   const desktopTelemetryFd = bootstrap?.desktopTelemetryFd;

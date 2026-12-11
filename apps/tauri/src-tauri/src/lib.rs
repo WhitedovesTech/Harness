@@ -5,11 +5,14 @@ mod webview;
 mod window_chrome;
 
 use serde::{Deserialize, Serialize};
-use server::{is_local_app_url, stop_child, ManagedServer};
+use server::{
+    is_embedded_splash_url, is_exact_managed_origin, splash_url, stop_child, ManagedServer,
+};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use tauri::ipc::CapabilityBuilder;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -23,6 +26,7 @@ struct AppState {
     server: Mutex<Option<ManagedServer>>,
     child: Arc<Mutex<Option<Child>>>,
     startup_lock: Mutex<()>,
+    granted_port: Mutex<Option<u16>>,
     exiting: AtomicBool,
     window_ready: AtomicBool,
     update_check_in_progress: AtomicBool,
@@ -356,6 +360,22 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
         if state.exiting.load(Ordering::SeqCst) {
             return;
         }
+        if let Some(main) = app.get_webview_window("main") {
+            if let Ok(splash) = splash_url().parse() {
+                let _ = main.navigate(splash);
+            }
+        }
+        for (label, window) in app.webview_windows() {
+            if label.starts_with("popout-") {
+                let _ = window.close();
+            }
+        }
+        if let Ok(mut port) = state.port.lock() {
+            *port = None;
+        }
+        if let Ok(mut url) = state.url.lock() {
+            *url = None;
+        }
         if let Ok(mut guard) = state.server.lock() {
             guard.take();
         }
@@ -365,12 +385,54 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
             resource_dir.as_deref(),
             Arc::clone(&state.child),
             &state.exiting,
+            state.granted_port.lock().ok().and_then(|port| *port),
         ) {
             Ok(managed) => {
                 if state.exiting.load(Ordering::SeqCst) {
                     return;
                 }
                 let port = managed.port;
+                if let Ok(mut granted) = state.granted_port.lock() {
+                    if granted.is_none() {
+                        *granted = Some(port);
+                    }
+                }
+                let origin = format!("http://127.0.0.1:{port}/*");
+                // NTREA: Runtime grants follow the per-launch readiness proof and bind to one origin.
+                let main = CapabilityBuilder::new("managed-main")
+                    .local(false)
+                    .remote(origin.clone())
+                    .window("main")
+                    .permission("allow-pick-folder")
+                    .permission("allow-open-external-url")
+                    .permission("allow-check-for-updates")
+                    .permission("allow-set-beast-mode-hotkey")
+                    .permission("allow-popout-open")
+                    .permission("core:event:allow-listen")
+                    .permission("core:event:allow-unlisten")
+                    .permission("core:window:allow-is-maximized")
+                    .permission("core:window:allow-close")
+                    .permission("core:window:allow-minimize")
+                    .permission("core:window:allow-toggle-maximize")
+                    .permission("core:window:allow-start-dragging")
+                    .permission("core:webview:deny-internal-toggle-devtools");
+                let popout = CapabilityBuilder::new("managed-popout")
+                    .local(false)
+                    .remote(origin)
+                    .window("popout-*")
+                    .permission("allow-popout-set-always-on-top")
+                    .permission("allow-popout-close");
+                if let Err(err) = app
+                    .add_capability(main)
+                    .and_then(|_| app.add_capability(popout))
+                {
+                    stop_child(&state.child);
+                    if let Ok(mut e) = state.error.lock() {
+                        *e = Some(format!("Could not grant managed server permissions: {err}"));
+                    }
+                    emit_startup_state(&app, "startup-error", &state);
+                    return;
+                }
                 let app_url = managed.app_url.clone();
                 let logs = managed.recent_logs();
 
@@ -595,7 +657,7 @@ fn authorize_popout_caller(
     }
     let url = window.url().map_err(|err| err.to_string())?;
     let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-    if window.label() == target && url.scheme() == "http" && is_local_app_url(&url, port) {
+    if window.label() == target && url.scheme() == "http" && is_exact_managed_origin(&url, port) {
         Ok(())
     } else {
         Err("Unauthorized webview origin".into())
@@ -623,7 +685,7 @@ fn popout_open(
         .parse()
         .map_err(|_| "Invalid pop-out address".to_string())?;
     let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-    if url.scheme() != "http" || !is_local_app_url(&url, port) {
+    if url.scheme() != "http" || !is_exact_managed_origin(&url, port) {
         return Err("Pop-outs can only show Ocean".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
@@ -654,7 +716,7 @@ fn popout_open(
         .initialization_script("window.__OCEAN_TAURI__ = true;")
         .on_navigation(move |url| {
             let port = nav_port.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-            if is_local_app_url(url, port) {
+            if is_exact_managed_origin(url, port) {
                 true
             } else {
                 let _ = open_url_in_system_browser(&nav_app, url.as_str());
@@ -663,7 +725,8 @@ fn popout_open(
         })
         .on_new_window(move |url, _features| {
             let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-            if (url.scheme() == "http" || url.scheme() == "https") && !is_local_app_url(&url, port)
+            if (url.scheme() == "http" || url.scheme() == "https")
+                && !is_exact_managed_origin(&url, port)
             {
                 let _ = open_url_in_system_browser(&new_win_app, url.as_str());
             }
@@ -801,7 +864,7 @@ fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
         if let Err(error) = window_chrome::uninstall(&window) {
             eprintln!("Could not restore the startup window frame: {error}");
         }
-        if let Ok(splash) = "tauri://localhost/index.html".parse() {
+        if let Ok(splash) = splash_url().parse() {
             let _ = window.navigate(splash);
         }
     }
@@ -942,7 +1005,7 @@ pub fn run() {
                 })
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-                    if is_local_app_url(url, port) {
+                    if is_embedded_splash_url(url) || is_exact_managed_origin(url, port) {
                         true
                     } else {
                         let _ = open_url_in_system_browser(&nav_app, url.as_str());
@@ -952,7 +1015,7 @@ pub fn run() {
                 .on_new_window(move |url, _features| {
                     let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
                     if (url.scheme() == "http" || url.scheme() == "https")
-                        && !is_local_app_url(&url, port)
+                        && !is_exact_managed_origin(&url, port)
                     {
                         let _ = open_url_in_system_browser(&new_win_app, url.as_str());
                     }

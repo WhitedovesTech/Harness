@@ -1,3 +1,5 @@
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -10,6 +12,87 @@ use url::Url;
 
 const MAX_LOG_LINES: usize = 80;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const READINESS_TIMEOUT: Duration = Duration::from_secs(5);
+const READINESS_PATH: &str = "/.well-known/t3/desktop-readiness";
+
+type HmacSha256 = Hmac<Sha256>;
+
+fn readiness_proof(secret: &str, challenge: &str) -> String {
+    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
+    mac.update(format!("t3-desktop-readiness:{challenge}").as_bytes());
+    mac.finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn verify_readiness_proof(secret: &str, challenge: &str, proof: &str) -> bool {
+    if proof.len() != 64 {
+        return false;
+    }
+    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
+    mac.update(format!("t3-desktop-readiness:{challenge}").as_bytes());
+    let Ok(bytes) = hex_decode(proof) else {
+        return false;
+    };
+    mac.verify_slice(&bytes).is_ok()
+}
+
+fn hex_decode(value: &str) -> Result<Vec<u8>, ()> {
+    if value.len() % 2 != 0
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(());
+    }
+    value
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let digit = |b: u8| if b <= b'9' { b - b'0' } else { b - b'a' + 10 };
+            Ok(digit(pair[0]) * 16 + digit(pair[1]))
+        })
+        .collect()
+}
+
+fn check_readiness(port: u16, secret: &str) -> Result<(), String> {
+    let mut entropy = [0_u8; 16];
+    getrandom::fill(&mut entropy)
+        .map_err(|e| format!("Could not generate readiness challenge: {e}"))?;
+    let challenge: String = entropy.iter().map(|b| format!("{b:02x}")).collect();
+    let address = format!("127.0.0.1:{port}").parse().unwrap();
+    let mut stream = TcpStream::connect_timeout(&address, READINESS_TIMEOUT)
+        .map_err(|e| format!("Readiness connection failed: {e}"))?;
+    stream
+        .set_read_timeout(Some(READINESS_TIMEOUT))
+        .map_err(|e| e.to_string())?;
+    stream
+        .set_write_timeout(Some(READINESS_TIMEOUT))
+        .map_err(|e| e.to_string())?;
+    write!(stream, "GET {READINESS_PATH}?challenge={challenge} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").map_err(|e| e.to_string())?;
+    let mut response = Vec::new();
+    stream
+        .take(4097)
+        .read_to_end(&mut response)
+        .map_err(|e| e.to_string())?;
+    if response.len() > 4096 {
+        return Err("Readiness response exceeded 4 KB".into());
+    }
+    let response = std::str::from_utf8(&response).map_err(|_| "Invalid readiness response")?;
+    let (headers, body) = response
+        .split_once("\r\n\r\n")
+        .ok_or("Malformed readiness response")?;
+    if !headers.starts_with("HTTP/1.1 200") && !headers.starts_with("HTTP/1.0 200") {
+        return Err("Readiness endpoint did not return 200".into());
+    }
+    let body = body.trim();
+    if !verify_readiness_proof(secret, &challenge, body) {
+        return Err("Managed server readiness proof failed".into());
+    }
+    Ok(())
+}
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -68,22 +151,25 @@ pub fn resolve_node_bin_from(resource_dir: Option<&Path>, env_override: Option<&
 }
 
 /// Return true if `url` belongs to Tauri's splash origin or the local Ocean server.
-pub fn is_local_app_url(url: &Url, server_port: u16) -> bool {
-    match url.scheme() {
-        "tauri" | "about" => true,
-        "http" | "https" => {
-            let host = url.host_str().unwrap_or("");
-            if host.eq_ignore_ascii_case("tauri.localhost") {
-                return true;
-            }
-            let is_loopback = host == "127.0.0.1"
-                || host.eq_ignore_ascii_case("localhost")
-                || host == "::1"
-                || host == "[::1]";
-            is_loopback && url.port_or_known_default() == Some(server_port)
-        }
-        _ => false,
+pub fn is_embedded_splash_url(url: &Url) -> bool {
+    (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
+        || url.as_str() == "about:blank"
+}
+
+pub fn splash_url() -> &'static str {
+    #[cfg(windows)]
+    {
+        "http://tauri.localhost/index.html"
     }
+    #[cfg(not(windows))]
+    {
+        "tauri://localhost/index.html"
+    }
+}
+
+pub fn is_exact_managed_origin(url: &Url, server_port: u16) -> bool {
+    url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(server_port)
 }
 
 /// Resolve `apps/server/dist/bin.mjs` from env override, bundled resources, or workspace.
@@ -238,14 +324,21 @@ impl ManagedServer {
         resource_dir: Option<&Path>,
         slot: Arc<Mutex<Option<Child>>>,
         exiting: &std::sync::atomic::AtomicBool,
+        retained_port: Option<u16>,
     ) -> Result<Self, String> {
         let entry = resolve_server_entry(resource_dir)?;
-        let port = pick_free_port()?;
+        let port = match retained_port {
+            Some(port) => port,
+            None => pick_free_port()?,
+        };
         let node_bin = resolve_node_bin(resource_dir);
         let mut entropy = [0_u8; 32];
         getrandom::fill(&mut entropy)
             .map_err(|err| format!("Could not generate update credential: {err}"))?;
         let update_secret: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
+        getrandom::fill(&mut entropy)
+            .map_err(|err| format!("Could not generate readiness secret: {err}"))?;
+        let readiness_secret: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
 
         let mut cmd = Command::new(&node_bin);
         cmd.arg(&entry)
@@ -287,6 +380,7 @@ impl ManagedServer {
 
         cmd.env_remove("OCEAN_LAN")
             .env("OCEAN_TAURI_UPDATE_SECRET", &update_secret)
+            .env("OCEAN_TAURI_READINESS_SECRET", &readiness_secret)
             .env("OCEAN_TAURI_VERSION", env!("CARGO_PKG_VERSION"))
             .env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
@@ -402,6 +496,12 @@ impl ManagedServer {
             }
         };
 
+        // NTREA: Prove this exact listener inherited the launch secret before trusting its URL.
+        if let Err(err) = check_readiness(port, &readiness_secret) {
+            stop_child(&slot);
+            return Err(err);
+        }
+
         Ok(Self {
             update_secret,
             child: slot,
@@ -499,6 +599,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn readiness_proof_matches_only_the_challenge_and_secret() {
+        let proof = readiness_proof("launch-secret", "abcd1234");
+        assert!(verify_readiness_proof("launch-secret", "abcd1234", &proof));
+        assert!(!verify_readiness_proof(
+            "launch-secret",
+            "different",
+            &proof
+        ));
+        assert!(!verify_readiness_proof("wrong-secret", "abcd1234", &proof));
+    }
+
+    #[test]
     fn parses_pairing_url_from_stdout_line() {
         assert_eq!(
             parse_pairing_url("Pairing URL: http://127.0.0.1:14321/pair#token=ABC123"),
@@ -566,36 +678,27 @@ mod tests {
     }
 
     #[test]
-    fn identifies_local_vs_external_urls() {
-        let local_cases = [
+    fn separates_splash_and_exact_managed_origins() {
+        for raw in [
             "tauri://localhost/index.html",
-            "about:blank",
             "http://tauri.localhost/index.html",
-            "https://tauri.localhost/",
-            "http://127.0.0.1:14321/pair#token=xyz",
-            "http://localhost:14321/",
-            "http://LOCALHOST:14321/settings",
-            "http://[::1]:14321/",
-        ];
-        for raw in local_cases {
+            "https://tauri.localhost/index.html",
+            "about:blank",
+        ] {
             let url = Url::parse(raw).unwrap();
-            assert!(is_local_app_url(&url, 14321), "expected local for {raw}");
+            assert!(is_embedded_splash_url(&url), "expected splash for {raw}");
         }
-
-        let external_cases = [
-            "http://127.0.0.1:9999/",
-            "http://localhost:9999/",
-            "http://localhost.evil.com:14321/",
-            "http://127.0.0.1.nip.io:14321/",
-            "https://auth.openai.com/oauth/authorize",
-            "file:///C:/Windows/win.ini",
-            "javascript:alert(1)",
-        ];
-        for raw in external_cases {
+        let evil = Url::parse("http://tauri.localhost.evil.com/").unwrap();
+        assert!(!is_embedded_splash_url(&evil));
+        for raw in [
+            "http://127.0.0.1:14321/pair",
+            "http://localhost:14321/",
+            "https://127.0.0.1:14321/",
+        ] {
             let url = Url::parse(raw).unwrap();
-            assert!(
-                !is_local_app_url(&url, 14321),
-                "expected external for {raw}"
+            assert_eq!(
+                is_exact_managed_origin(&url, 14321),
+                raw.starts_with("http://127.0.0.1")
             );
         }
     }
