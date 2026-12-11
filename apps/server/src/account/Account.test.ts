@@ -330,6 +330,15 @@ it.live(
             })
           ).status,
         ).toBe(404);
+        // A presented secret of another length is a plain mismatch, never a 500.
+        expect(
+          (
+            await fetchLocal(DESKTOP_UPDATE_ACCESS_PATH, {
+              method: "POST",
+              headers: { "x-ocean-update-secret": "a".repeat(32) },
+            })
+          ).status,
+        ).toBe(404);
 
         // Sign up + verify signs in and populates Gemini key + device heartbeat.
         const signup = await callAccount({
@@ -452,3 +461,14 @@ it.live(
       ),
     ),
 );
+
+it("treats a launch secret of another length as a mismatch instead of throwing", () => {
+  const secret = "c".repeat(64);
+  expect(AccountHttp.isDesktopShell(secret, secret)).toBe(true);
+  expect(AccountHttp.isDesktopShell("d".repeat(64), secret)).toBe(false);
+  expect(AccountHttp.isDesktopShell("c".repeat(32), secret)).toBe(false);
+  expect(AccountHttp.isDesktopShell(secret, "a short secret")).toBe(false);
+  expect(AccountHttp.isDesktopShell(undefined, secret)).toBe(false);
+  expect(AccountHttp.isDesktopShell(secret, "")).toBe(false);
+  expect(AccountHttp.isDesktopShell(secret, undefined)).toBe(false);
+});
