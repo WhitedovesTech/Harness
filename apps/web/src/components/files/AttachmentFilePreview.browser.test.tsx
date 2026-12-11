@@ -1119,16 +1119,19 @@ describe("large text preview recovery", () => {
       const before = visibleRow().dataset.previewRow;
       const offset =
         visibleRow().getBoundingClientRect().top - viewport().getBoundingClientRect().top;
-      await screen.rerender(view(1_000_000));
+      const indexedCount = 1_000_000;
+      await screen.rerender(view(indexedCount));
       await vi.waitFor(() => {
         expect(visibleRow().dataset.previewRow).toBe(before);
+        // One rounded scroll pixel can move a taller row farther on the scaled track.
+        const scaledRowHeight = viewport().scrollHeight / indexedCount;
         expect(
           Math.abs(
             visibleRow().getBoundingClientRect().top -
               viewport().getBoundingClientRect().top -
               offset,
           ),
-        ).toBeLessThan(Math.max(5, visibleRow().offsetHeight / 29 + 1));
+        ).toBeLessThan(Math.max(5, visibleRow().offsetHeight / scaledRowHeight + 1));
       });
     },
   );
