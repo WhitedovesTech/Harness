@@ -91,10 +91,16 @@ jobs:
         run: npm install --global agent-device@0.21.41
 
       - name: Capture iOS showcase
-        run: pnpm screenshots:mobile --platform ios --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}"
+        env:
+          APPEARANCE: ${{ inputs.appearance }}
+          THEME: ${{ inputs.theme }}
+        run: pnpm screenshots:mobile --platform ios --appearance "$APPEARANCE" --theme "$THEME"
 
       - name: Validate App Store Connect assets
-        run: pnpm screenshots:mobile --platform ios --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}" --validate-only
+        env:
+          APPEARANCE: ${{ inputs.appearance }}
+          THEME: ${{ inputs.theme }}
+        run: pnpm screenshots:mobile --platform ios --appearance "$APPEARANCE" --theme "$THEME" --validate-only
 
       - name: Upload iOS screenshots
         if: always()
@@ -159,6 +165,9 @@ jobs:
 
       - name: Capture Android showcase
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          APPEARANCE: ${{ inputs.appearance }}
+          THEME: ${{ inputs.theme }}
         with:
           api-level: 36
           target: google_apis
@@ -168,10 +177,13 @@ jobs:
           cores: 8
           ram-size: 4096M
           disable-animations: false
-          script: pnpm screenshots:mobile --platform android --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}"
+          script: pnpm screenshots:mobile --platform android --appearance "$APPEARANCE" --theme "$THEME"
 
       - name: Validate Google Play assets
-        run: pnpm screenshots:mobile --platform android --appearance "${{ inputs.appearance }}" --theme "${{ inputs.theme }}" --validate-only
+        env:
+          APPEARANCE: ${{ inputs.appearance }}
+          THEME: ${{ inputs.theme }}
+        run: pnpm screenshots:mobile --platform android --appearance "$APPEARANCE" --theme "$THEME" --validate-only
 
       - name: Upload Android screenshots
         if: always()

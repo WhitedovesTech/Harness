@@ -191,9 +191,12 @@ jobs:
       - name: Resolve staged install cache
         id: stage_pnpm
         shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_ARCH: ${{ inputs.arch }}
         run: |
           echo "dir=$RUNNER_TEMP/desktop-stage-pnpm" >> "$GITHUB_OUTPUT"
-          echo "prefix=desktop-stage-pnpm-v2-${{ inputs.platform }}-${{ inputs.arch }}-$(date -u +%G-%V)-" >> "$GITHUB_OUTPUT"
+          echo "prefix=desktop-stage-pnpm-v2-$RELEASE_PLATFORM-$RELEASE_ARCH-$(date -u +%G-%V)-" >> "$GITHUB_OUTPUT"
 
       - name: Restore staged install cache
         id: stage_pnpm_cache
@@ -270,7 +273,10 @@ jobs:
           cat "$config_path" >> "$GITHUB_ENV"
 
       - name: Align package versions to release version
-        run: node scripts/update-release-package-versions.ts "${{ inputs.version }}"
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/update-release-package-versions.ts "$RELEASE_VERSION"
 
       # The artifact root is `apps/` (upload-artifact keeps the least common
       # ancestor of its paths), so extracting into `apps` restores
@@ -301,7 +307,10 @@ jobs:
       - name: Build resource monitor
         if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
         shell: bash
-        run: cargo ${{ inputs.platform == 'win' && 'xwin build' || 'build' }} --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ inputs.rust_target }}"
+        env:
+          RESOURCE_MONITOR_BUILD: ${{ inputs.platform == 'win' && 'xwin build' || 'build' }}
+          RELEASE_RUST_TARGET: ${{ inputs.rust_target }}
+        run: cargo $RESOURCE_MONITOR_BUILD --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$RELEASE_RUST_TARGET"
 
       # Off Windows, scripts/lib/windows-jsign.ts signs through jsign instead of
       # the TrustedSigning PowerShell module.
@@ -324,9 +333,11 @@ jobs:
       - name: Apply web client branding
         if: inputs.cli_archive
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           brand=production
-          if [[ "${{ inputs.version }}" =~ -nightly\.[0-9]{8}\.[0-9]+$ ]]; then brand=nightly; fi
+          if [[ "$RELEASE_VERSION" =~ -nightly\.[0-9]{8}\.[0-9]+$ ]]; then brand=nightly; fi
           node scripts/apply-web-brand-assets.ts "$brand" apps/server/dist/client
 
       - name: Resolve target Node.js for the CLI executable
@@ -354,9 +365,10 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.target_node.outputs.version }}
+          RELEASE_ARCH: ${{ inputs.arch }}
         run: |
           set -euo pipefail
-          name="node-v$VERSION-win-${{ inputs.arch }}"
+          name="node-v$VERSION-win-$RELEASE_ARCH"
           dir="$RUNNER_TEMP/node-download"
           mkdir -p "$dir"
           fetch=(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 10 --speed-limit 102400 --speed-time 30)
@@ -377,11 +389,12 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.target_node.outputs.version }}
+          RELEASE_ARCH: ${{ inputs.arch }}
         run: |
           set -euo pipefail
-          name="node-v$VERSION-win-${{ inputs.arch }}"
+          name="node-v$VERSION-win-$RELEASE_ARCH"
           dir="$RUNNER_TEMP/node-download"
-          dest="${XDG_CACHE_HOME:-$HOME/.cache}/tsdown/node/v$VERSION/win-${{ inputs.arch }}"
+          dest="${XDG_CACHE_HOME:-$HOME/.cache}/tsdown/node/v$VERSION/win-$RELEASE_ARCH"
           mkdir -p "$dest"
           (cd "$dir" && grep " $name.zip\$" SHASUMS256.txt | sha256sum -c -)
           unzip -p "$dir/$name.zip" "$name/node.exe" > "$dest/node.exe"
@@ -396,7 +409,8 @@ jobs:
           # The executable bundles the server again, so it needs the same stamp
           # as release.yml's JS bundle.
           OCEAN_TELEMETRY_CHANNEL: ${{ github.repository == 'ocean-app/ocean' && inputs.release_channel || 'dev' }}
-        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
+          RELEASE_TARGET_ARGS: ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
+        run: node apps/server/scripts/cli.ts build-exe --verbose $RELEASE_TARGET_ARGS
 
       - name: Import macOS signing certificate for the CLI archive
         if: inputs.cli_archive && inputs.platform == 'mac'
@@ -432,15 +446,19 @@ jobs:
       - name: Stage resource monitor for the CLI archive
         if: inputs.cli_archive
         shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_RUST_TARGET: ${{ inputs.rust_target }}
+          RELEASE_RESOURCE_KEY: ${{ inputs.resource_key }}
         run: |
           set -euo pipefail
           binary_name="t3-resource-monitor"
-          if [[ "${{ inputs.platform }}" == "win" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "win" ]]; then
             binary_name="${binary_name}.exe"
           fi
-          target_dir="$RUNNER_TEMP/cli-resource-monitor/${{ inputs.resource_key }}"
+          target_dir="$RUNNER_TEMP/cli-resource-monitor/$RELEASE_RESOURCE_KEY"
           mkdir -p "$target_dir"
-          cp "native/resource-monitor/target/${{ inputs.rust_target }}/release/${binary_name}" "$target_dir/$binary_name"
+          cp "native/resource-monitor/target/$RELEASE_RUST_TARGET/release/${binary_name}" "$target_dir/$binary_name"
 
       - uses: ./.github/actions/setup-apt-mirrors
         if: inputs.platform == 'linux'
@@ -468,10 +486,13 @@ jobs:
           AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
           AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
           AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_ARCH: ${{ inputs.arch }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           extra_args=()
-          if [[ "${{ inputs.platform }}" == "mac" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "mac" ]]; then
             if [[ -n "${APPLE_API_KEY:-}" ]]; then
               key_dir="$(mktemp -d "$RUNNER_TEMP/t3-cli-notary.XXXXXXXX")"
               trap 'rm -rf "$key_dir"' EXIT
@@ -487,9 +508,9 @@ jobs:
             fi
           fi
           node scripts/build-cli-archive.ts \
-            --platform "${{ inputs.platform }}" \
-            --arch "${{ inputs.arch }}" \
-            --version "${{ inputs.version }}" \
+            --platform "$RELEASE_PLATFORM" \
+            --arch "$RELEASE_ARCH" \
+            --version "$RELEASE_VERSION" \
             --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
             --output-dir release-cli \
             ${extra_args[@]+"${extra_args[@]}"}
@@ -497,7 +518,9 @@ jobs:
       - name: Smoke-test CLI archive
         if: inputs.cli_archive && inputs.verify_runner == ''
         shell: bash
-        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "${{ inputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$RELEASE_VERSION"
 
       # macOS uploads its archive after "Await CLI notarization" instead.
       - name: Upload CLI archive
@@ -612,16 +635,21 @@ jobs:
           AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
           AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME }}
           AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_TARGET: ${{ inputs.target }}
+          RELEASE_ARCH: ${{ inputs.arch }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_VERIFY_RUNNER: ${{ inputs.verify_runner }}
         run: |
           args=(
-            --platform "${{ inputs.platform }}"
-            --target "${{ inputs.target }}"
-            --arch "${{ inputs.arch }}"
-            --build-version "${{ inputs.version }}"
+            --platform "$RELEASE_PLATFORM"
+            --target "$RELEASE_TARGET"
+            --arch "$RELEASE_ARCH"
+            --build-version "$RELEASE_VERSION"
             --skip-build
             --verbose
           )
-          if [[ -n "${{ inputs.verify_runner }}" ]]; then
+          if [[ -n "$RELEASE_VERIFY_RUNNER" ]]; then
             args+=(--keep-stage)
           fi
 
@@ -634,7 +662,7 @@ jobs:
             return 0
           }
 
-          if [[ "${{ inputs.platform }}" == "mac" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "mac" ]]; then
             if has_all "$CSC_LINK" "$CSC_KEY_PASSWORD" "$APPLE_API_KEY" "$APPLE_API_KEY_ID" "$APPLE_API_ISSUER"; then
               if ! has_all "$APPLE_TEAM_ID" "$MACOS_PROVISIONING_PROFILE"; then
                 echo "macOS signing is configured, but APPLE_TEAM_ID or MACOS_PROVISIONING_PROFILE is missing." >&2
@@ -656,10 +684,10 @@ jobs:
             else
               echo "macOS signing disabled (missing one or more Apple signing secrets)."
             fi
-          elif [[ "${{ inputs.platform }}" == "win" ]]; then
+          elif [[ "$RELEASE_PLATFORM" == "win" ]]; then
             # Embed the Linux CLI archive built by the same-arch Linux job as
             # the WSL runtime. Required for a working WSL backend on Windows.
-            args+=(--wsl-runtime "$GITHUB_WORKSPACE"/wsl-runtime/t3-*-linux-${{ inputs.arch }}.tar.gz)
+            args+=(--wsl-runtime "$GITHUB_WORKSPACE"/wsl-runtime/t3-*-linux-$RELEASE_ARCH.tar.gz)
             if has_all \
               "$AZURE_TENANT_ID" \
               "$AZURE_CLIENT_ID" \
@@ -674,7 +702,7 @@ jobs:
               echo "Windows signing disabled (missing one or more Azure Trusted Signing secrets)."
             fi
           else
-            echo "Signing disabled for ${{ inputs.platform }}."
+            echo "Signing disabled for $RELEASE_PLATFORM."
           fi
 
           vp run dist:desktop:artifact "${args[@]}"
@@ -735,10 +763,12 @@ jobs:
       - name: Launch check
         if: inputs.launch_check
         shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ inputs.platform }}
         run: |
           set -euo pipefail
           check=(node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/desktop-launch-check")
-          if [[ "${{ inputs.platform }}" == "mac" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "mac" ]]; then
             mount="$RUNNER_TEMP/desktop-launch-dmg"
             hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls "$GITHUB_WORKSPACE"/release/*.dmg)"
             trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
@@ -766,10 +796,12 @@ jobs:
       - name: Stage verification inputs
         if: inputs.verify_runner != ''
         shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ inputs.platform }}
         run: |
           set -euo pipefail
           mkdir -p verify
-          unpacked=$(ls -d "${TMPDIR:-/tmp}"/ocean-desktop-${{ inputs.platform }}-stage-*/app/dist/"$UNPACKED_DIR")
+          unpacked=$(ls -d "${TMPDIR:-/tmp}"/ocean-desktop-$RELEASE_PLATFORM-stage-*/app/dist/"$UNPACKED_DIR")
           tar -C "$(dirname "$unpacked")" -cf verify/unpacked.tar "$(basename "$unpacked")"
           esbuild=scripts/node_modules/.bin/esbuild
           banner="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);"
@@ -793,6 +825,10 @@ jobs:
 
       - name: Collect release assets
         shell: bash
+        env:
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_ARCH: ${{ inputs.arch }}
         run: |
           set -euo pipefail
           mkdir -p release-publish
@@ -808,7 +844,7 @@ jobs:
           # Preview builds have no publish config, so electron-builder writes
           # no feed manifest for them, but it still emits blockmaps beside the
           # installers. Neither belongs on a release no updater may follow.
-          if [[ "${{ inputs.release_channel }}" != "preview" ]]; then
+          if [[ "$RELEASE_CHANNEL" != "preview" ]]; then
             patterns+=("release/*.blockmap" "release/*.yml")
           fi
           for pattern in "${patterns[@]}"; do
@@ -817,10 +853,10 @@ jobs:
             done
           done
 
-          if [[ "${{ inputs.platform }}" == "mac" && "${{ inputs.arch }}" != "arm64" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "mac" && "$RELEASE_ARCH" != "arm64" ]]; then
             shopt -s nullglob
             for manifest in release-publish/*-mac.yml; do
-              mv "$manifest" "${manifest%.yml}-${{ inputs.arch }}.yml"
+              mv "$manifest" "${manifest%.yml}-$RELEASE_ARCH.yml"
             done
           fi
 
@@ -829,23 +865,27 @@ jobs:
           # arm64 jobs would upload the same name. Suffix each per-arch copy;
           # the release job merges them back into one manifest per channel.
           # builder-debug.yml is electron-builder's config dump, not a feed.
-          if [[ "${{ inputs.platform }}" == "win" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "win" ]]; then
             for manifest in release-publish/*.yml; do
               [[ "$manifest" == */builder-debug.yml ]] && continue
-              mv "$manifest" "${manifest%.yml}-win-${{ inputs.arch }}.yml"
+              mv "$manifest" "${manifest%.yml}-win-$RELEASE_ARCH.yml"
             done
           fi
 
       - name: Collect resource monitor
         shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_RUST_TARGET: ${{ inputs.rust_target }}
+          RELEASE_RESOURCE_KEY: ${{ inputs.resource_key }}
         run: |
           set -euo pipefail
           binary_name="t3-resource-monitor"
-          if [[ "${{ inputs.platform }}" == "win" ]]; then
+          if [[ "$RELEASE_PLATFORM" == "win" ]]; then
             binary_name="${binary_name}.exe"
           fi
-          source_path="native/resource-monitor/target/${{ inputs.rust_target }}/release/${binary_name}"
-          target_dir="resource-monitor-publish/${{ inputs.resource_key }}"
+          source_path="native/resource-monitor/target/$RELEASE_RUST_TARGET/release/${binary_name}"
+          target_dir="resource-monitor-publish/$RELEASE_RESOURCE_KEY"
           mkdir -p "$target_dir"
           cp "$source_path" "$target_dir/$binary_name"
 
@@ -887,17 +927,22 @@ jobs:
 
       - name: Verify packaged natives
         shell: bash
+        env:
+          RELEASE_ARCH: ${{ inputs.arch }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           tar -C verify -xf verify/unpacked.tar
           node verify/verify-windows-desktop-artifact.mjs \
             --app-dir "$(cygpath -w "$PWD/verify/$UNPACKED_DIR")" \
-            --arch "${{ inputs.arch }}" --build-version "${{ inputs.version }}" --verbose
+            --arch "$RELEASE_ARCH" --build-version "$RELEASE_VERSION" --verbose
 
       - name: Smoke-test CLI archive
         if: inputs.cli_archive
         shell: bash
-        run: node verify/smoke-cli-archive.mjs --archive release-cli/* --expect-version "${{ inputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node verify/smoke-cli-archive.mjs --archive release-cli/* --expect-version "$RELEASE_VERSION"
 
       # cargo-xwin links this binary on Linux, and nothing else runs it before users do.
       # Node rather than pwsh: PowerShell on Windows ARM crashes intermittently

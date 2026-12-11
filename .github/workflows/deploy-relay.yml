@@ -70,8 +70,10 @@ jobs:
               - --filter=ocean-relay...
 
       - name: Deploy production relay stage
-        run: vp run --filter ocean-relay deploy --stage prod --yes --no-input ${{ inputs.force && '--force' || '' }}
+        run: vp run --filter ocean-relay deploy --stage prod --yes --no-input $FORCE_ARG
         env:
+          # Passed through the environment so a dispatch input never becomes shell text.
+          FORCE_ARG: ${{ inputs.force && '--force' || '' }}
           # The PublishClientConfig action writes the client env here instead
           # of the repo-root .env; nothing on the runner reads it.
           OCEAN_RELAY_CLIENT_CONFIG_ENV: ${{ runner.temp }}/relay-client-config.env
