@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ocean system overview — Ocean architecture</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --panel: #fff;
+        --ink: #17202a;
+        --muted: #5b6b7a;
+        --line: #94a3b8;
+        --border: #cbd5e1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --ink: #e6edf3;
+          --muted: #9fb0c3;
+          --line: #6e7f94;
+          --border: #30363d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+      }
+      .legend span {
+        margin-right: 14px;
+      }
+      .sw {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke-width: 2;
+      }
+      .box-label {
+        font-size: 14px;
+        font-weight: 650;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .box-sub {
+        font-size: 11.5px;
+        fill: var(--muted);
+        text-anchor: middle;
+      }
+      .box-file {
+        font-size: 10px;
+        fill: var(--muted);
+        text-anchor: end;
+        font-family: ui-monospace, monospace;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1.6;
+      }
+      .edge.dashed {
+        stroke-dasharray: 6 5;
+      }
+      .edge-label {
+        font-size: 11px;
+        fill: var(--muted);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: var(--panel);
+        stroke-width: 4px;
+      }
+      .tone-client rect {
+        stroke: #2f7de1;
+      }
+      .tone-client.sw {
+        background: #2f7de1;
+      }
+      .tone-server rect {
+        stroke: #7c5cd6;
+      }
+      .tone-server.sw {
+        background: #7c5cd6;
+      }
+      .tone-core rect {
+        stroke: #0e9a8a;
+      }
+      .tone-core.sw {
+        background: #0e9a8a;
+      }
+      .tone-provider rect {
+        stroke: #d97706;
+      }
+      .tone-provider.sw {
+        background: #d97706;
+      }
+      .tone-external rect {
+        stroke: #64748b;
+      }
+      .tone-external.sw {
+        background: #64748b;
+      }
+      .tone-feature rect {
+        stroke: #db2777;
+      }
+      .tone-feature.sw {
+        background: #db2777;
+      }
+      .tone-admin rect {
+        stroke: #059669;
+      }
+      .tone-admin.sw {
+        background: #059669;
+      }
+      section {
+        margin-top: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Ocean system overview</h1>
+      <p class="subtitle">
+        Clients, the shared client runtime, the environment server, Ocean Connect, and provider
+        runtimes — execution stays on the server's machine.
+      </p>
+      <p class="legend">
+        <span><i class="sw tone-admin"></i>admin</span>
+        <span><i class="sw tone-client"></i>client</span>
+        <span><i class="sw tone-core"></i>core</span>
+        <span><i class="sw tone-external"></i>external</span>
+        <span><i class="sw tone-server"></i>server</span>
+        <span><i class="sw tone-provider"></i>provider</span>
+      </p>
+      <svg viewBox="0 0 1308 658" role="img" aria-label="Ocean system overview diagram">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="#8a9ab0" />
+          </marker>
+        </defs>
+        <path class="edge" d="M 260 244 C 288 244, 340 244, 368 244" marker-end="url(#arrow)" />
+        <text class="edge-label" x="314" y="248">uses shared runtime</text>
+        <path
+          class="edge"
+          d="M 260 414 C 304.30911418658695 414, 323.69088581341305 244, 368 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="314" y="333">uses shared runtime</text>
+        <path
+          class="edge"
+          d="M 260 584 C 338.4829764980916 584, 289.5170235019084 244, 368 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="314" y="418">uses shared runtime</text>
+        <path class="edge" d="M 484 290 C 484 318, 484 340, 484 368" marker-end="url(#arrow)" />
+        <text class="edge-label" x="484" y="333">typed RPC</text>
+        <path
+          class="edge dashed"
+          d="M 600 414 C 628 414, 680 414, 708 414"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="418">same contracts server-side</text>
+        <path
+          class="edge"
+          d="M 600 244 C 644.309114186587 244, 663.690885813413 414, 708 414"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="654" y="326.5">authenticated RPC, direct</text>
+        <text class="edge-label" x="654" y="339.5">or via tunnel</text>
+        <path
+          class="edge"
+          d="M 260 414 C 358.56 414, 609.44 414, 708 414"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="418">bundles / hosts a server</text>
+        <path class="edge" d="M 260 74 C 358.56 74, 609.44 74, 708 74" marker-end="url(#arrow)" />
+        <text class="edge-label" x="484" y="78">control-plane admin</text>
+        <path
+          class="edge"
+          d="M 824 120 C 824 174.56, 824 313.44, 824 368"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="248">link + tunnel management</text>
+        <path
+          class="edge"
+          d="M 940 414 C 984.309114186587 414, 1003.690885813413 244, 1048 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="994" y="333">provider processes</text>
+        <path
+          class="edge"
+          d="M 940 414 C 984.309114186587 414, 1003.690885813413 584, 1048 584"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="994" y="503">owns workspace state</text>
+        <g class="node tone-admin">
+          <rect x="28" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="59">Control admin app</text>
+          <text class="box-sub" x="144" y="74">operator / account admin</text>
+          <text class="box-sub" x="144" y="89">apps/control</text>
+        </g>
+        <g class="node tone-client">
+          <rect x="28" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="236.5">Web app</text>
+          <text class="box-sub" x="144" y="251.5">React / Vite · apps/web</text>
+        </g>
+        <g class="node tone-client">
+          <rect x="28" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="399">Desktop app</text>
+          <text class="box-sub" x="144" y="414">Electron · apps/desktop</text>
+          <text class="box-sub" x="144" y="429">can also host a server</text>
+        </g>
+        <g class="node tone-client">
+          <rect x="28" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="576.5">Mobile app</text>
+          <text class="box-sub" x="144" y="591.5">React Native · apps/mobile</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="229">Client runtime</text>
+          <text class="box-sub" x="484" y="244">shared connection + domain state</text>
+          <text class="box-sub" x="484" y="259">packages/client-runtime</text>
+        </g>
+        <g class="node tone-core">
+          <rect x="368" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="484" y="399">Contracts</text>
+          <text class="box-sub" x="484" y="414">typed wire boundary</text>
+          <text class="box-sub" x="484" y="429">packages/contracts</text>
+        </g>
+        <g class="node tone-external">
+          <rect x="708" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="44">Ocean Connect relay + tunnel</text>
+          <text class="box-sub" x="824" y="59">links, bootstrap, tunnel</text>
+          <text class="box-sub" x="824" y="74">allocation</text>
+          <text class="box-sub" x="824" y="89">control plane only — not in data</text>
+          <text class="box-sub" x="824" y="104">path</text>
+        </g>
+        <g class="node tone-server">
+          <rect x="708" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="384">Ocean server (environment)</text>
+          <text class="box-sub" x="824" y="399">apps/server · orchestration,</text>
+          <text class="box-sub" x="824" y="414">RPC, MCP</text>
+          <text class="box-sub" x="824" y="429">owns durable state on its</text>
+          <text class="box-sub" x="824" y="444">machine</text>
+        </g>
+        <g class="node tone-provider">
+          <rect x="1048" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="229">Provider CLIs &amp; runtimes</text>
+          <text class="box-sub" x="1164" y="244">packages/provider-*</text>
+          <text class="box-sub" x="1164" y="259">reached only via adapters</text>
+        </g>
+        <g class="node tone-external">
+          <rect x="1048" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="1164" y="569">Project workspace &amp; Git</text>
+          <text class="box-sub" x="1164" y="584">files, terminals, checkpoints</text>
+          <text class="box-sub" x="1164" y="599">(hidden Git refs)</text>
+        </g>
+      </svg>
+      <section>
+        <h2>Notes</h2>
+        <ul>
+          <li>
+            The server (an environment) owns provider processes, terminals, Git, checkpoints,
+            durable state, and project files.
+          </li>
+          <li>
+            Ocean Connect's relay manages links, bootstrap credentials, and tunnel allocations;
+            regular HTTP/WebSocket traffic goes directly to the tunnel hostname, not through the
+            relay.
+          </li>
+          <li>
+            The desktop app bundles a server, but its renderer follows the same client boundary as
+            web and mobile.
+          </li>
+        </ul>
+      </section>
+      <footer>
+        Generated from <code>system-overview.archify.json</code> in this folder. Self-contained: no
+        network assets; works offline in light and dark mode.
+      </footer>
+    </main>
+  </body>
+</html>

@@ -65,42 +65,62 @@ const SUBPIXEL_ROUNDING = 0.001;
 export function NoticeText({
   children,
   className,
+  description,
+  descriptionClassName,
   detailsLabel,
 }: {
   readonly children: ReactNode;
   readonly className: string;
+  readonly description?: ReactNode;
+  readonly descriptionClassName?: string;
   readonly detailsLabel: string;
 }) {
   const gt = useGT();
   const textRef = useRef<HTMLSpanElement>(null);
+  const descriptionRef = useRef<HTMLSpanElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
   const [detailsAtWidth, setDetailsAtWidth] = useState<number | null>(null);
   const showDetails = detailsAtWidth !== null;
+  const hasDescription = description !== undefined && description !== null;
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- measures text overflow in the DOM via ResizeObserver and MutationObserver to show the details button
   useLayoutEffect(() => {
     const text = textRef.current;
     if (!text) return;
+    const desc = hasDescription ? descriptionRef.current : null;
+    const targets = desc ? [text, desc] : [text];
     const banner = text.closest("[data-slot=composer-banner]");
     const range = document.createRange();
+    const rangeOverflows = (element: Element, threshold: number) => {
+      range.selectNodeContents(element);
+      return (
+        range.getBoundingClientRect().width - element.getBoundingClientRect().width > threshold
+      );
+    };
     const measure = () => {
       // Ignore the space taken by the details button itself so it cannot
       // sustain its own overflow after the text would otherwise fit.
       const recoveredWidth = detailsRef.current ? detailsRef.current.offsetWidth + 4 : 0;
-      const hidden = getComputedStyle(text).position === "absolute";
+      const hidden = targets.some((target) => getComputedStyle(target).position === "absolute");
+      let topOverflow = 0;
+      let childOverflowing = false;
+      for (const target of targets) {
+        range.selectNodeContents(target);
+        topOverflow += Math.max(
+          0,
+          range.getBoundingClientRect().width - target.getBoundingClientRect().width,
+        );
+        if (!childOverflowing) {
+          for (const child of target.querySelectorAll("*")) {
+            if (rangeOverflows(child, recoveredWidth + SUBPIXEL_ROUNDING)) {
+              childOverflowing = true;
+              break;
+            }
+          }
+        }
+      }
       const overflowing =
-        hidden ||
-        [text, ...text.querySelectorAll("*")].some((element) => {
-          // A range spans laid-out content only; scrollWidth also counts positioned layers
-          // such as a link's touch hit area, which overflow without cutting any text.
-          // The two rects can disagree by float rounding (~0.00001px on phones); real
-          // overflow is at least one layout unit, 1/64 of a device pixel.
-          range.selectNodeContents(element);
-          return (
-            range.getBoundingClientRect().width >
-            element.getBoundingClientRect().width + recoveredWidth + SUBPIXEL_ROUNDING
-          );
-        });
+        hidden || topOverflow > recoveredWidth + SUBPIXEL_ROUNDING || childOverflowing;
       // The button's width can wrap the banner's actions onto a second row, which gives
       // the text room and removes the button, which unwraps the row again. Once shown,
       // the button stays until the banner itself gets wider than where it appeared.
@@ -114,27 +134,35 @@ export function NoticeText({
       );
     };
     measure();
-    const stopObserving = observeResize([text, banner ?? text], measure);
-    let content = text.textContent;
+    const stopObserving = observeResize([...targets, banner ?? text], measure);
+    let contents = targets.map((target) => target.textContent);
     const mutations = new MutationObserver(() => {
-      if (text.textContent !== content) {
-        content = text.textContent;
+      const nextContents = targets.map((target) => target.textContent);
+      if (nextContents.some((nextContent, index) => nextContent !== contents[index])) {
+        contents = nextContents;
         setDetailsAtWidth(null);
       }
       measure();
     });
-    mutations.observe(text, { childList: true, subtree: true, characterData: true });
+    for (const target of targets) {
+      mutations.observe(target, { childList: true, subtree: true, characterData: true });
+    }
     return () => {
       stopObserving();
       mutations.disconnect();
     };
-  }, []);
+  }, [hasDescription]);
 
   return (
     <span className="contents">
       <span ref={textRef} className={className}>
         {children}
       </span>
+      {hasDescription ? (
+        <span ref={descriptionRef} className={descriptionClassName}>
+          {description}
+        </span>
+      ) : null}
       {showDetails ? (
         <Popover>
           <PopoverTrigger
@@ -157,7 +185,16 @@ export function NoticeText({
             side="top"
             className="max-w-[min(30rem,calc(100vw-2rem))] whitespace-normal wrap-anywhere [--inline-button-text-align:start] [--inline-button-white-space:normal] [&_[data-slot=inline-button]]:max-w-full"
           >
-            <ComposerBanner.Scroll>{children}</ComposerBanner.Scroll>
+            <ComposerBanner.Scroll>
+              {hasDescription ? (
+                <div className="space-y-1">
+                  <div className="font-medium text-foreground">{children}</div>
+                  <div className="text-muted-foreground">{description}</div>
+                </div>
+              ) : (
+                children
+              )}
+            </ComposerBanner.Scroll>
           </PopoverPopup>
         </Popover>
       ) : null}
@@ -189,25 +226,15 @@ function NoticeCard({
           <NoticeText
             detailsLabel={
               typeof item.title === "string"
-                ? gt("Show full title: {title}", { title: item.title })
-                : gt("Show title details")
+                ? gt("Show details: {title}", { title: item.title })
+                : gt("Show notice details")
             }
             className="min-w-0 truncate font-medium leading-7 sm:leading-6"
+            description={item.description}
+            descriptionClassName="w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
           >
             {item.title}
           </NoticeText>
-          {item.description ? (
-            <NoticeText
-              detailsLabel={
-                typeof item.title === "string"
-                  ? gt("Show details: {title}", { title: item.title })
-                  : gt("Show notice details")
-              }
-              className="w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
-            >
-              {item.description}
-            </NoticeText>
-          ) : null}
         </ComposerBanner.Content>
         {item.actions || item.onDismiss ? (
           <ComposerBanner.Actions className="min-w-14 sm:min-w-12">

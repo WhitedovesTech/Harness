@@ -5,6 +5,7 @@ import {
   OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   OCEAN_ORCHESTRATION_INSTRUCTIONS,
   oceanAcpPromptWithInstructions,
+  oceanOrchestrationInstructions,
   oceanOrchestrationPrompt,
   oceanOrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
@@ -96,5 +97,119 @@ describe("Ocean device instructions", () => {
       "Again.",
     );
     assert.notInclude(oceanAcpPromptWithInstructions({ prompt: "Hi.", state }), "## Ocean devices");
+  });
+});
+
+describe("Ocean orchestration limits", () => {
+  const customLimits = { maxRunning: 7, maxPerSubscriptionAccount: 4 } as const;
+
+  it("state the live running caps and keep the default text for the defaults", () => {
+    assert.include(
+      oceanOrchestrationInstructions(customLimits),
+      "concurrent subagents at 7 (4 per subscription account)",
+    );
+    assert.include(
+      OCEAN_ORCHESTRATION_INSTRUCTIONS,
+      "concurrent subagents at 3 (2 per subscription account)",
+    );
+    assert.equal(oceanOrchestrationInstructions(), OCEAN_ORCHESTRATION_INSTRUCTIONS);
+  });
+
+  it("thread the live caps through every prompt shape", () => {
+    const expected = "concurrent subagents at 7 (4 per subscription account)";
+    assert.include(oceanOrchestrationSystemPrompt(true, false, customLimits) ?? "", expected);
+    assert.include(
+      oceanOrchestrationPrompt({
+        prompt: "Do the work.",
+        hasOceanMcp: true,
+        hasDeviceTools: false,
+        orchestrationDelivered: false,
+        deviceInstructionsDelivered: false,
+        subagentLimits: customLimits,
+      }),
+      expected,
+    );
+
+    const state = {
+      interactionMode: "default",
+      hasOceanMcp: true,
+      hasDeviceTools: false,
+      subagentLimits: customLimits,
+    } as const;
+    const { subagentLimits: _limits, ...stateBeforeLimits } = state;
+    assert.include(oceanAcpPromptWithInstructions({ prompt: "Do the work.", state }), expected);
+    assert.include(
+      oceanAcpPromptWithInstructions({
+        prompt: "Do the work.",
+        state,
+        previousState: stateBeforeLimits,
+      }),
+      expected,
+      "a changed cap reaches an ACP conversation that already had the instructions",
+    );
+  });
+});
+
+describe("Ocean context levels", () => {
+  const guided = {
+    prompt: "fix it",
+    hasOceanMcp: true,
+    hasDeviceTools: true,
+    deviceInstructionsDelivered: false,
+    providerInstructions: "Provider tools.",
+  } as const;
+
+  it("send Ocean's prose once per session in Guided, and none in Lean", () => {
+    const first = oceanOrchestrationPrompt({ ...guided, orchestrationDelivered: false });
+    assert.include(first, "## Ocean orchestration");
+    assert.include(first, "## Ocean devices");
+    assert.include(first, "Provider tools.");
+
+    const later = oceanOrchestrationPrompt({
+      ...guided,
+      orchestrationDelivered: true,
+      deviceInstructionsDelivered: true,
+      providerInstructionsDelivered: true,
+    });
+    assert.equal(later, "fix it");
+
+    assert.equal(
+      oceanOrchestrationPrompt({
+        ...guided,
+        orchestrationDelivered: false,
+        contextLevel: "lean",
+      }),
+      "fix it",
+    );
+    assert.isUndefined(oceanOrchestrationSystemPrompt(true, true, undefined, "lean"));
+    assert.include(
+      oceanOrchestrationSystemPrompt(true, true, undefined, "guided") ?? "",
+      "## Ocean orchestration",
+    );
+  });
+
+  it("send ACP agents the Guided index once, and again only when the level changes", () => {
+    const state = {
+      interactionMode: "default",
+      hasOceanMcp: true,
+      hasDeviceTools: false,
+      contextLevel: "guided",
+    } as const;
+    const first = oceanAcpPromptWithInstructions({ prompt: "go", state });
+    assert.include(first, "## Ocean orchestration");
+    assert.equal(
+      oceanAcpPromptWithInstructions({ prompt: "go", state, previousState: state }),
+      "go",
+    );
+
+    const lean = oceanAcpPromptWithInstructions({
+      prompt: "go",
+      state: { ...state, contextLevel: "lean" },
+      previousState: state,
+    });
+    assert.notInclude(lean, "## Ocean orchestration");
+    assert.notInclude(lean, "## Ocean browser");
+    assert.include(lean, "## Ocean interaction mode: Default");
+    assert.include(lean, "ACP fallback");
   });
 });

@@ -1,7 +1,9 @@
 import { AuthDiagnosticsReadScope } from "@ocean/contracts";
 import { AuthEnvironmentMaintainScope } from "@ocean/contracts";
+import { AuthOrchestrationReadScope } from "@ocean/contracts";
 import type {
   EnvironmentId,
+  HostResourcesSnapshot,
   ResourceTelemetryHistoryInput,
   ResourceTelemetrySnapshot,
 } from "@ocean/contracts";
@@ -63,6 +65,24 @@ export function useResourceTelemetry(
   // The live subscription keeps waiting for updates after its first snapshot.
   const isPending = query.isPending && query.data === null && query.error === null;
   return { ...query, isPending, retry };
+}
+
+/**
+ * Whole-host CPU and memory for one environment. Backed by the host-resources query atom,
+ * which re-samples every 2s only while mounted here and stops when the last reader leaves.
+ */
+export function useHostResources(
+  environmentId: EnvironmentId | null,
+): HostResourcesSnapshot | null {
+  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const resolve = useMessages();
+  const query = useEnvironmentQuery(
+    environmentId === null || !canRead
+      ? null
+      : serverEnvironment.hostResources({ environmentId, input: {} }),
+    resolve,
+  );
+  return query.data;
 }
 
 export function useResourceTelemetryHistory(

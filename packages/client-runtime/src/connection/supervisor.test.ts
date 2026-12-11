@@ -1743,6 +1743,86 @@ describe("EnvironmentSupervisor", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
+  it.effect("probes and replaces a silent socket when connectivity returns online", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeSilentSocketHarness();
+      const supervisor = yield* EnvironmentSupervisor.make(LAN_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+
+      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+      yield* harness.setNetworkStatus("offline");
+      yield* TestClock.adjust("100 millis");
+      yield* harness.setNetworkStatus("online");
+      yield* TestClock.adjust("500 millis");
+
+      yield* awaitState(
+        supervisor.state,
+        (state) => state.phase === "connected" && state.generation === 2,
+      );
+      expect(yield* Ref.get(harness.sessionCount)).toBe(2);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect(
+    "resets retry backoff and reconnects when connectivity returns online during backoff",
+    () =>
+      Effect.gen(function* () {
+        let failAttempt = true;
+        const harness = yield* makeHarness({
+          prepare: () =>
+            failAttempt
+              ? Effect.fail(transient("Temporary transport failure."))
+              : Effect.succeed(PREPARED_CONNECTION),
+        });
+        const supervisor = yield* EnvironmentSupervisor.make(RELAY_ENTRY, {
+          initiallyDesired: true,
+        }).pipe(Effect.provide(harness.dependencies));
+
+        yield* awaitState(
+          supervisor.state,
+          (state) => state.phase === "backoff" && state.attempt === 1,
+        );
+        yield* TestClock.adjust("5 seconds");
+        yield* awaitState(
+          supervisor.state,
+          (state) => state.phase === "backoff" && state.attempt === 2,
+        );
+
+        yield* harness.setNetworkStatus("offline");
+        yield* awaitState(supervisor.state, (state) => state.phase === "offline");
+
+        failAttempt = false;
+        yield* harness.setNetworkStatus("online");
+        const reconnected = yield* awaitState(
+          supervisor.state,
+          (state) => state.phase === "connected",
+        );
+        expect(reconnected.attempt).toBe(1);
+      }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("restarts an in-flight establishment when a network-changed wakeup arrives", () =>
+    Effect.gen(function* () {
+      const firstStarted = yield* Deferred.make<void>();
+      const harness = yield* makeHarness({
+        prepare: (attempt) =>
+          attempt === 1
+            ? Deferred.succeed(firstStarted, undefined).pipe(Effect.andThen(Effect.never))
+            : Effect.succeed(PREPARED_CONNECTION),
+      });
+      const supervisor = yield* EnvironmentSupervisor.make(RELAY_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+
+      yield* Deferred.await(firstStarted);
+      yield* harness.wake("network-changed");
+      const connected = yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+      expect(connected.attempt).toBe(1);
+      expect(yield* Ref.get(harness.prepareCount)).toBe(2);
+    }),
+  );
+
   it.effect("honors an explicit disconnect while a foreground probe is stalled", () =>
     Effect.gen(function* () {
       const probeStarted = yield* Deferred.make<void>();

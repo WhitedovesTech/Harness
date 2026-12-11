@@ -269,6 +269,7 @@
       </section>
     </main>
     <script>
+      window.addEventListener("contextmenu", (event) => event.preventDefault());
       const stage = document.getElementById("stage");
       const errorBox = document.getElementById("error-box");
       const errorTitle = document.getElementById("error-title");
@@ -281,6 +282,7 @@
         errorTitle.textContent = message || "Could not start Ocean server";
         errorLogs.textContent = Array.isArray(logs) ? logs.join("\n") : String(logs || "");
         errorBox.classList.add("visible");
+        void window.__TAURI_INTERNALS__?.invoke("show_main_window");
       }
 
       function enterApp(targetUrl) {
@@ -295,39 +297,75 @@
         window.location.replace(targetUrl);
       }
 
+      let pollDelayMs = 100;
+      let pollTimer = null;
+
+      function handleStartupState(state) {
+        if (navigating || !state) return false;
+        if (state.error) {
+          showError(state.error, state.logs || []);
+          return true;
+        }
+        if (state.url) {
+          enterApp(state.url);
+          return true;
+        }
+        return false;
+      }
+
+      function schedulePoll() {
+        if (navigating || pollTimer !== null) return;
+        const delay = pollDelayMs;
+        pollDelayMs = Math.min(pollDelayMs * 2, 1000);
+        pollTimer = setTimeout(() => {
+          pollTimer = null;
+          void pollStartupState();
+        }, delay);
+      }
+
+      // The Rust side emits as soon as the server is ready; the backing-off
+      // poll below only covers an event fired before this page registered.
+      async function listenForStartupState() {
+        const listen = window.__TAURI__?.event?.listen;
+        if (!listen) return;
+        try {
+          await listen("startup-ready", (event) => handleStartupState(event.payload));
+          await listen("startup-error", (event) => handleStartupState(event.payload));
+        } catch {}
+      }
+
       async function pollStartupState() {
         const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
         if (!invoke || navigating) return;
         try {
           const state = await invoke("get_startup_state");
-          if (state && state.error) {
-            showError(state.error, state.logs || []);
-            return;
-          }
-          if (state && state.url) {
-            enterApp(state.url);
-            return;
-          }
+          if (handleStartupState(state)) return;
         } catch {
           // Ignore transient IPC errors during initial window attach
         }
-        setTimeout(pollStartupState, 30);
+        schedulePoll();
       }
 
       retryBtn.addEventListener("click", async () => {
         const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
         if (!invoke) return;
         navigating = false;
+        pollDelayMs = 100;
+        if (pollTimer !== null) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
         errorBox.classList.remove("visible");
         try {
           await invoke("retry_start_server");
         } catch (err) {
           showError(String(err), []);
         }
-        pollStartupState();
+        void pollStartupState();
       });
 
-      pollStartupState();
+      void listenForStartupState();
+      void pollStartupState();
     </script>
   </body>
 </html>

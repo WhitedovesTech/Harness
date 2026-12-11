@@ -196,7 +196,9 @@ import * as AcpRegistrySupport from "@ocean/provider-acp-registry/server/AcpRegi
 import * as AcpRegistryRuntimeCoordinator from "@ocean/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
+import * as ProviderAutoScan from "./provider/providerAutoScan.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
+import * as ProviderInstanceRegistryMutator from "./provider/ProviderInstanceRegistryMutator.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as NpmRelease from "./cloud/npmRelease.ts";
 import * as RelayTracing from "./cloud/relayTracing.ts";
@@ -217,6 +219,7 @@ import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PanelControl from "./mcp/PanelControl.ts";
+import { readProviderMcpServers } from "./mcp/ProviderMcpServers.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
 import {
   attachmentRelativePath,
@@ -243,6 +246,9 @@ import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ProjectNotebookService from "./project/ProjectNotebookService.ts";
+import * as TempStoreService from "./temp/TempStoreService.ts";
+import * as BeastModeService from "./beastMode/BeastModeService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "./project/ScratchThreadPromotion.ts";
@@ -1477,6 +1483,12 @@ export const layerWsRpc = (
       const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const projectService = yield* ProjectService.ProjectService;
+      const projectNotebook = yield* ProjectNotebookService.ProjectNotebookService.pipe(
+        Effect.provide(ProjectNotebookService.layer),
+      );
+      const tempStore = yield* TempStoreService.TempStoreService.pipe(
+        Effect.provide(TempStoreService.layer),
+      );
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
       const scratchThreadPromotion = yield* ScratchThreadPromotion.ScratchThreadPromotion;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
@@ -1574,6 +1586,7 @@ export const layerWsRpc = (
       );
       const previewManager = yield* PreviewManager.PreviewManager;
       const panelControl = yield* PanelControl.PanelControl;
+      const beastMode = yield* BeastModeService.BeastModeService;
       const portDiscovery = yield* PortScanner.PortDiscovery;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -2625,6 +2638,26 @@ export const layerWsRpc = (
               yield* providerRegistry.refreshModelCatalog;
               return { providers: [] };
             }
+            if (
+              input.scanInstalled === true &&
+              input.instanceId === undefined &&
+              currentSession.scopes.includes(AuthProvidersManageScope)
+            ) {
+              const autoEnabled = yield* ProviderAutoScan.scanAndAutoEnableInstalledProviders();
+              if (autoEnabled.length > 0) {
+                const mutator = yield* Effect.serviceOption(
+                  ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
+                );
+                if (Option.isSome(mutator)) {
+                  const latestSettings = yield* serverSettings.getSettings.pipe(
+                    Effect.orElseSucceed(() => null),
+                  );
+                  if (latestSettings !== null) {
+                    yield* mutator.value.reconcile(latestSettings.providerInstances);
+                  }
+                }
+              }
+            }
             if (input.refreshModels) {
               yield* providerRegistry.invalidateModelCaches({
                 instanceId: input.instanceId,
@@ -2721,6 +2754,17 @@ export const layerWsRpc = (
               instanceId: input.instanceId,
               scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
             }),
+          };
+        }),
+        [WS_METHODS.serverGetProviderMcpServers]: Effect.fnUntraced(function* (input) {
+          const homeDir = yield* HostProcess.HomeDirectory;
+          const env = yield* HostProcess.Environment;
+          const cwd =
+            input.cwd === undefined
+              ? undefined
+              : yield* projectService.workspaceScanDirectory(input.cwd);
+          return {
+            servers: yield* Effect.promise(() => readProviderMcpServers({ homeDir, cwd, env })),
           };
         }),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
@@ -2886,7 +2930,10 @@ export const layerWsRpc = (
                   Effect.provide(deviceHostContext),
                 )
               : undefined;
-            const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
+            const nextPatch = BeastModeService.withoutBeastModeEnable({
+              ...patch,
+              ...(deviceHosts ? { deviceHosts } : {}),
+            });
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
@@ -3212,6 +3259,26 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [WS_METHODS.projectsNotebookGet]: (input) =>
+          projectNotebook.get(input.projectId).pipe(Effect.map(Option.getOrNull)),
+        [WS_METHODS.projectsNotebookSave]: (input) => projectNotebook.save(input),
+        [WS_METHODS.projectsNotebookListRevisions]: (input) =>
+          projectNotebook
+            .listRevisions(input.projectId)
+            .pipe(Effect.map((revisions) => ({ revisions }))),
+        [WS_METHODS.projectsNotebookGetRevision]: (input) => projectNotebook.getRevision(input),
+        [WS_METHODS.projectsNotebookRestoreRevision]: (input) =>
+          projectNotebook.restoreRevision(input),
+        [WS_METHODS.tempList]: () => tempStore.list().pipe(Effect.map((items) => ({ items }))),
+        [WS_METHODS.tempKeep]: (input) => tempStore.markKept(input.id),
+        [WS_METHODS.tempRemove]: (input) => tempStore.remove(input.id),
+        [WS_METHODS.beastModeGetState]: () => beastMode.getState,
+        [WS_METHODS.beastModeSubscribe]: () => beastMode.subscribe,
+        [WS_METHODS.beastModeEnable]: () => beastMode.enable,
+        [WS_METHODS.beastModeStop]: () => beastMode.stop,
+        [WS_METHODS.beastModeAnswerApproval]: (input) => beastMode.answerApproval(input),
+        [WS_METHODS.beastModeGetAudit]: (input) => beastMode.readAudit(input.limit),
+        [WS_METHODS.beastModeLiveFrame]: () => beastMode.liveFrame,
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>

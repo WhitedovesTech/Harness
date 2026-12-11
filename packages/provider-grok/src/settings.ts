@@ -15,7 +15,7 @@ export const GrokSettings = makeProviderSettingsSchema(
     binaryPath: makeBinaryPathSetting("grok").pipe(
       Schema.annotateKey({
         title: "Binary path",
-        description: "Path to the Grok CLI binary.",
+        description: "Path to the Grok Build CLI binary.",
         providerSettingsForm: { placeholder: "grok", clearWhenEmpty: "omit" },
       }),
     ),

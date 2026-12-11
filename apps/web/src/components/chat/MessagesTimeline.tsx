@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@ocean/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@ocean/client-runtime/state/models";
@@ -60,7 +61,6 @@ import type { CodexArtifactTemplate } from "@ocean/shared/codexArtifactTemplates
 import { type ChatFileAttachment, type TurnDiffSummary } from "../../types";
 import {
   ArrowRightIcon,
-  BotIcon,
   CircleAlertIcon,
   MessagesSquareIcon,
   Minimize2Icon,
@@ -1257,7 +1257,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     environment: parentThreadLink.environmentLabel,
                   })
             }
-            icon={parentThreadLink.sideChat ? MessagesSquareIcon : BotIcon}
+            icon={parentThreadLink.sideChat ? MessagesSquareIcon : AgentIcon}
             {...(parentThreadLink.open === undefined
               ? {}
               : {

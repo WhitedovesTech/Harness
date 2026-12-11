@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
+import { isTauri } from "~/env";
 import { ProcessSignalActions } from "./ProcessSignalActions";
 import { AuthEnvironmentMaintainScope } from "@ocean/contracts";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -312,6 +313,7 @@ function MetricPair({ label, value }: { label: string; value: string }) {
 
 function HealthSource({ label, health }: { label: string; health: ResourceTelemetrySourceHealth }) {
   const gt = useGT();
+  const tauri = isTauri();
   const expectedInBrowser =
     health.status === "unavailable" &&
     Option.exists(health.lastError, (error) => error.includes("'web' mode"));
@@ -321,7 +323,9 @@ function HealthSource({ label, health }: { label: string; health: ResourceTeleme
         <div className="text-sm font-medium text-foreground">{label}</div>
         <div className="mt-1 text-2xs leading-relaxed text-muted-foreground/65">
           {expectedInBrowser
-            ? gt("Available when this page runs inside the desktop app.")
+            ? tauri
+              ? gt("Not available in this desktop build.")
+              : gt("Available when this page runs inside the desktop app.")
             : Option.match(health.lastError, {
                 onNone: () => gt("No reported errors"),
                 onSome: (error) => error,
@@ -334,7 +338,7 @@ function HealthSource({ label, health }: { label: string; health: ResourceTeleme
         presentation={
           expectedInBrowser
             ? {
-                label: gt("Desktop only"),
+                label: tauri ? gt("Unavailable") : gt("Desktop only"),
                 tone: "neutral",
               }
             : undefined
@@ -1091,7 +1095,7 @@ function ResourceTelemetryDiagnosticsBody({
           <div className="flex flex-col gap-3 border-b border-border/60 bg-linear-to-r from-muted/45 via-muted/20 to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
               <div className="text-3xs font-semibold uppercase tracking-widest text-muted-foreground/70">
-                <T>T3 system footprint</T>
+                <T>Ocean system footprint</T>
               </div>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">
                 <T>

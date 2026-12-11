@@ -318,6 +318,43 @@ import {
   ProjectWriteFileResult,
 } from "./project.ts";
 import {
+  ProjectNotebook,
+  ProjectNotebookTooLargeError,
+  ProjectNotebookConflictError,
+  ProjectNotebookGetInput,
+  ProjectNotebookGetRevisionInput,
+  ProjectNotebookListRevisionsInput,
+  ProjectNotebookListRevisionsResult,
+  ProjectNotebookMatchNotFoundError,
+  ProjectNotebookOperationError,
+  ProjectNotebookRestoreRevisionInput,
+  ProjectNotebookRevisionNotFoundError,
+  ProjectNotebookSaveInput,
+  NotebookRevision,
+} from "./projectNotebook.ts";
+import {
+  BeastModeAnswerApprovalInput,
+  BeastModeAuditInput,
+  BeastModeAuditResultList,
+  BeastModeEnableInput,
+  BeastModeError,
+  BeastModeGetStateInput,
+  BeastModeLiveFrame,
+  BeastModeLiveFrameInput,
+  BeastModeState,
+  BeastModeStopInput,
+  BeastModeSubscribeInput,
+} from "./beastMode.ts";
+import {
+  TempItem,
+  TempItemNotFoundError,
+  TempItemOperationError,
+  TempKeepInput,
+  TempListInput,
+  TempListResult,
+  TempRemoveInput,
+} from "./tempStore.ts";
+import {
   TerminalAttachInput,
   TerminalObserveInput,
   TerminalAttachStreamEvent,
@@ -387,6 +424,8 @@ import {
   ServerProviderUpdatedPayload,
   ProviderRuntimeModeLimitsInput,
   ProviderRuntimeModeLimitsResult,
+  ProviderMcpServersInput,
+  ProviderMcpServersResult,
   ServerSelfUpdateError,
   ServerNpmRelease,
   ServerNpmReleaseError,
@@ -512,6 +551,21 @@ export const WS_METHODS = {
   projectsEnsureScratch: "projects.ensureScratch",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
+  projectsNotebookGet: "projects.notebook.get",
+  projectsNotebookSave: "projects.notebook.save",
+  projectsNotebookListRevisions: "projects.notebook.listRevisions",
+  projectsNotebookGetRevision: "projects.notebook.getRevision",
+  projectsNotebookRestoreRevision: "projects.notebook.restoreRevision",
+  tempList: "temp.list",
+  tempKeep: "temp.keep",
+  tempRemove: "temp.remove",
+  beastModeGetState: "beastMode.getState",
+  beastModeSubscribe: "beastMode.subscribe",
+  beastModeEnable: "beastMode.enable",
+  beastModeStop: "beastMode.stop",
+  beastModeAnswerApproval: "beastMode.answerApproval",
+  beastModeGetAudit: "beastMode.getAudit",
+  beastModeLiveFrame: "beastMode.liveFrame",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -605,6 +659,7 @@ export const WS_METHODS = {
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
+  serverGetProviderMcpServers: "server.getProviderMcpServers",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
@@ -807,6 +862,8 @@ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProv
     modelCatalogOnly: Schema.optional(Schema.Boolean),
     /** Read secret references again; unlocking a vault can prompt on the host, so only explicit user refreshes ask. */
     reloadSecrets: Schema.optional(Schema.Boolean),
+    /** Scan known CLI install directories beyond PATH and auto-enable newly discovered unconfigured providers. */
+    scanInstalled: Schema.optional(Schema.Boolean),
     /**
      * Reply without snapshots, or with only the requested instance's cwd snapshot. Snapshots then
      * reach the client only through these replies, so another client's scan shows on its next
@@ -840,6 +897,12 @@ const WsServerGetProviderRuntimeModeLimitsRpc = Rpc.make(
     error: EnvironmentAuthorizationError,
   },
 );
+
+const WsServerGetProviderMcpServersRpc = Rpc.make(WS_METHODS.serverGetProviderMcpServers, {
+  payload: ProviderMcpServersInput,
+  success: ProviderMcpServersResult,
+  error: EnvironmentAuthorizationError,
+});
 
 const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
   payload: ServerProviderUpdateInput,
@@ -1718,6 +1781,115 @@ const WsProjectsCreateFromThreadRpc = Rpc.make(WS_METHODS.projectsCreateFromThre
   payload: ProjectCreateFromThreadInput,
   success: ProjectCreateFromThreadResult,
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
+const ProjectNotebookRpcError = Schema.Union([
+  ProjectNotebookTooLargeError,
+  ProjectNotebookConflictError,
+  ProjectNotebookRevisionNotFoundError,
+  ProjectNotebookMatchNotFoundError,
+  ProjectNotebookOperationError,
+  EnvironmentAuthorizationError,
+]);
+
+const WsProjectsNotebookGetRpc = Rpc.make(WS_METHODS.projectsNotebookGet, {
+  payload: ProjectNotebookGetInput,
+  success: Schema.NullOr(ProjectNotebook),
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookSaveRpc = Rpc.make(WS_METHODS.projectsNotebookSave, {
+  payload: ProjectNotebookSaveInput,
+  success: ProjectNotebook,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookListRevisionsRpc = Rpc.make(WS_METHODS.projectsNotebookListRevisions, {
+  payload: ProjectNotebookListRevisionsInput,
+  success: ProjectNotebookListRevisionsResult,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookGetRevisionRpc = Rpc.make(WS_METHODS.projectsNotebookGetRevision, {
+  payload: ProjectNotebookGetRevisionInput,
+  success: NotebookRevision,
+  error: ProjectNotebookRpcError,
+});
+
+const WsProjectsNotebookRestoreRevisionRpc = Rpc.make(WS_METHODS.projectsNotebookRestoreRevision, {
+  payload: ProjectNotebookRestoreRevisionInput,
+  success: ProjectNotebook,
+  error: ProjectNotebookRpcError,
+});
+
+const TempRpcError = Schema.Union([
+  TempItemNotFoundError,
+  TempItemOperationError,
+  EnvironmentAuthorizationError,
+]);
+
+const WsTempListRpc = Rpc.make(WS_METHODS.tempList, {
+  payload: TempListInput,
+  success: TempListResult,
+  error: TempRpcError,
+});
+
+const WsTempKeepRpc = Rpc.make(WS_METHODS.tempKeep, {
+  payload: TempKeepInput,
+  success: TempItem,
+  error: TempRpcError,
+});
+
+const WsTempRemoveRpc = Rpc.make(WS_METHODS.tempRemove, {
+  payload: TempRemoveInput,
+  success: TempItem,
+  error: TempRpcError,
+});
+
+const BeastModeRpcError = Schema.Union([BeastModeError, EnvironmentAuthorizationError]);
+
+const WsBeastModeGetStateRpc = Rpc.make(WS_METHODS.beastModeGetState, {
+  payload: BeastModeGetStateInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeSubscribeRpc = Rpc.make(WS_METHODS.beastModeSubscribe, {
+  payload: BeastModeSubscribeInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+  stream: true,
+});
+
+const WsBeastModeEnableRpc = Rpc.make(WS_METHODS.beastModeEnable, {
+  payload: BeastModeEnableInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeStopRpc = Rpc.make(WS_METHODS.beastModeStop, {
+  payload: BeastModeStopInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeAnswerApprovalRpc = Rpc.make(WS_METHODS.beastModeAnswerApproval, {
+  payload: BeastModeAnswerApprovalInput,
+  success: BeastModeState,
+  error: BeastModeRpcError,
+});
+
+const WsBeastModeGetAuditRpc = Rpc.make(WS_METHODS.beastModeGetAudit, {
+  payload: BeastModeAuditInput,
+  success: BeastModeAuditResultList,
+  error: BeastModeRpcError,
+});
+
+/** Null while Beast Mode is off: a viewer never makes the server capture the screen then. */
+const WsBeastModeLiveFrameRpc = Rpc.make(WS_METHODS.beastModeLiveFrame, {
+  payload: BeastModeLiveFrameInput,
+  success: Schema.NullOr(BeastModeLiveFrame),
+  error: BeastModeRpcError,
 });
 
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
@@ -2618,6 +2790,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerDeleteAcpRegistrySessionRpc,
   WsServerListAcpRegistryProvidersRpc,
   WsServerGetProviderRuntimeModeLimitsRpc,
+  WsServerGetProviderMcpServersRpc,
   WsServerSetAcpRegistryProviderRpc,
   WsServerDisableAcpRegistryProviderRpc,
   WsServerLogoutAcpRegistryRpc,
@@ -2718,6 +2891,21 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
+  WsProjectsNotebookGetRpc,
+  WsProjectsNotebookSaveRpc,
+  WsProjectsNotebookListRevisionsRpc,
+  WsProjectsNotebookGetRevisionRpc,
+  WsProjectsNotebookRestoreRevisionRpc,
+  WsTempListRpc,
+  WsTempKeepRpc,
+  WsTempRemoveRpc,
+  WsBeastModeGetStateRpc,
+  WsBeastModeSubscribeRpc,
+  WsBeastModeEnableRpc,
+  WsBeastModeStopRpc,
+  WsBeastModeAnswerApprovalRpc,
+  WsBeastModeGetAuditRpc,
+  WsBeastModeLiveFrameRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,

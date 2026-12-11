@@ -1,4 +1,5 @@
 import {
+  ThreadId,
   type DesktopElectronProcessMetric,
   type DesktopHostTelemetrySnapshot,
   type ResourceMonitorProcessSample,
@@ -8,7 +9,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
-import { emptyTelemetryCounters, mergeProcesses, type MergeProcessesResult } from "./Model.ts";
+import {
+  emptyTelemetryCounters,
+  mergeProcesses,
+  type MergeProcessesInput,
+  type MergeProcessesResult,
+} from "./Model.ts";
 
 const SERVER_PID = 100;
 const BASE_TIME_MS = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-06-17T12:00:00.000Z"));
@@ -97,6 +103,7 @@ function merge(input: {
   readonly desktop?: DesktopHostTelemetrySnapshot;
   readonly previous?: MergeProcessesResult;
   readonly sidecarPid?: number;
+  readonly attributions?: MergeProcessesInput["attributions"];
 }): MergeProcessesResult {
   return mergeProcesses({
     serverPid: SERVER_PID,
@@ -104,6 +111,7 @@ function merge(input: {
     fallbackSampledAtMs: input.native.sampledAtUnixMs,
     nativeSnapshot: Option.some(input.native),
     desktopSnapshot: Option.fromUndefinedOr(input.desktop),
+    ...(input.attributions === undefined ? {} : { attributions: input.attributions }),
     previous: input.previous?.previous ?? new Map(),
     counters: input.previous?.counters ?? emptyTelemetryCounters(),
     updatePrevious: true,
@@ -600,5 +608,38 @@ describe("resource telemetry process model", () => {
     expect(reused.ioReadBytesPerSecond).toBe(0);
     expect(second.groups.backend.processStarts).toBe(3);
     expect(second.groups.backend.processExits).toBe(1);
+  });
+
+  it("attributes descendants to the nearest recorded spawn root", () => {
+    const threadA = ThreadId.make("thread-a");
+    const threadB = ThreadId.make("thread-b");
+    const result = merge({
+      native: nativeSnapshot(BASE_TIME_MS, [
+        processSample({ pid: SERVER_PID, ppid: 1, startTimeMs: 100 }),
+        processSample({ pid: 200, ppid: SERVER_PID, startTimeMs: 200, name: "codex" }),
+        processSample({ pid: 201, ppid: 200, startTimeMs: 300 }),
+        processSample({ pid: 202, ppid: 201, startTimeMs: 400 }),
+        processSample({ pid: 203, ppid: 202, startTimeMs: 500 }),
+        processSample({ pid: 300, ppid: SERVER_PID, startTimeMs: 600, name: "claude" }),
+        processSample({ pid: 400, ppid: SERVER_PID, startTimeMs: 700 }),
+      ]),
+      attributions: [
+        { pid: 200, threadId: threadA },
+        { pid: 202, threadId: threadB },
+        { pid: 999, threadId: threadA },
+      ],
+    });
+    const attributionByPid = new Map(
+      result.processes.map((process) => [process.identity.pid, process.attribution]),
+    );
+    expect(attributionByPid.get(SERVER_PID)).toBeUndefined();
+    expect(attributionByPid.get(200)).toEqual({ threadId: threadA });
+    expect(attributionByPid.get(201)).toEqual({ threadId: threadA });
+    // The nearer root wins over the outer spawn for its own subtree.
+    expect(attributionByPid.get(202)).toEqual({ threadId: threadB });
+    expect(attributionByPid.get(203)).toEqual({ threadId: threadB });
+    // Unattributed branches and roots absent from the sample stay unattributed.
+    expect(attributionByPid.get(300)).toBeUndefined();
+    expect(attributionByPid.get(400)).toBeUndefined();
   });
 });

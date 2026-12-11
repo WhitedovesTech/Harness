@@ -47,7 +47,6 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -62,10 +61,7 @@ import {
   type OnboardingProjectGroup,
   splitOnboardingProjectPath,
 } from "../../onboarding/projectImport.logic";
-import {
-  resolveOnboardingProviderInstallCommand,
-  resolveOnboardingProviderLoginCommand,
-} from "../../onboarding/providerReadiness.logic";
+import { resolveProviderCliSetup } from "../../onboarding/providerReadiness.logic";
 import {
   cliTerminalStep,
   codexCardProvider,
@@ -98,13 +94,15 @@ import { terminalEnvironment } from "../../state/terminal";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
-import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
+import { providerClients } from "../settings/providerDriverMeta";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { CodexSetupSection } from "../settings/CodexSetupSection";
 import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
+import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
+import { ProviderSetupSection, readAntigravityAuthMethod } from "../settings/ProviderSetupSection";
+import { SettingsGroup } from "../settings/SettingsGroup";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ACPRegistryIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -348,36 +346,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
   const telemetryOff = managedTelemetryOffMessage(useManagedPolicy(environmentId), messages);
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
-      {telemetryOff === undefined ? (
-        <T>
-          Ocean collects anonymous usage data to improve the app. To opt out, see the{" "}
-          <a
-            className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-            href={PRIVACY_POLICY_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            privacy policy
-          </a>
-          .
-        </T>
-      ) : (
-        <>
-          {telemetryOff}{" "}
-          <T>
-            See the{" "}
-            <a
-              className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-              href={PRIVACY_POLICY_URL}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              privacy policy
-            </a>
-            .
-          </T>
-        </>
-      )}
+      {telemetryOff ?? <T>Ocean collects anonymous usage data to improve the app.</T>}
     </p>
   );
 }
@@ -407,14 +376,9 @@ function RowIcon({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const INSTALLABLE_DRIVERS = ["codex", "claudeAgent"] as const;
-type OnboardingAgentDriver = (typeof INSTALLABLE_DRIVERS)[number];
-const isInstallableDriver = (driver: string): driver is OnboardingAgentDriver =>
-  (INSTALLABLE_DRIVERS as ReadonlyArray<string>).includes(driver);
-
 interface AgentTerminalSession {
   readonly environmentId: EnvironmentId;
-  readonly driver: OnboardingAgentDriver;
+  readonly driver: ServerProvider["driver"];
   readonly providerInstanceId: ServerProvider["instanceId"];
   readonly cwd: string;
   readonly command: string;
@@ -429,9 +393,17 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
   return {
     providers,
     serverConfig,
-    ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) =>
-      isManagedDriverAllowed(managedPolicy, provider.driver),
-    ),
+    ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) => {
+      if (!isManagedDriverAllowed(managedPolicy, provider.driver)) return false;
+      const client = providerClients.get(provider.driver);
+      if (client?.addable === false) {
+        return (
+          provider.enabled ||
+          serverConfig?.settings.providerInstances[provider.instanceId] !== undefined
+        );
+      }
+      return true;
+    }),
   };
 }
 
@@ -439,8 +411,6 @@ const isImportSource = Schema.is(AgentSessionSource);
 
 // The setup card opens below a long list, so bring it into view once.
 const revealOnMount = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
-
-const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 
 function AgentsSection({
   environmentId,
@@ -464,29 +434,52 @@ function AgentsSection({
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
-  const [addingProvider, setAddingProvider] = useState(false);
   const [codexSetupId, setCodexSetupId] = useState<ProviderInstanceId | null>(null);
+  const [authSetupId, setAuthSetupId] = useState<ProviderInstanceId | null>(null);
   const [cliTerminalFor, setCliTerminalFor] = useState<ProviderInstanceId | null>(null);
 
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- asks the environment to scan and refresh its provider list when the environment changes
   useEffect(() => {
-    void refreshProviders({ environmentId, input: {} });
-  }, [environmentId, refreshProviders]);
+    void refreshProviders({
+      environmentId,
+      input: canManageProviders ? { scanInstalled: true } : {},
+    });
+  }, [canManageProviders, environmentId, refreshProviders]);
 
   // Opened once the finished checks find nothing, since adding an agent is then the task. A first
   // status can be wrong, so this waits for the checks, and a later check never closes it.
   if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
   const showMore = moreOpen ?? false;
-  const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
+  const platformOs = serverConfig?.environment.platform.os ?? "unknown";
+  const cliSetupFor = (provider: ServerProvider) =>
+    resolveProviderCliSetup(provider, serverConfig?.settings, platformOs);
+  const usesInlineAuthCard = (provider: ServerProvider) => {
+    const state = stateOf(provider);
+    if (provider.driver === "antigravity") {
+      return state === "install" || state === "signIn";
+    }
+    return provider.installed && provider.setup?.canAuthenticate === true && state === "signIn";
+  };
   const needsInstallOrSignIn = (provider: ServerProvider) => {
     const state = stateOf(provider);
     return (
-      isInstallableDriver(provider.driver) &&
+      !usesInlineAuthCard(provider) &&
+      cliSetupFor(provider) !== null &&
       !isBrokenVersion(provider) &&
       (state === "install" || state === "signIn")
     );
   };
+  const authSetupProvider =
+    authSetupId === null
+      ? null
+      : (providers?.find((provider) => provider.instanceId === authSetupId) ?? null);
+  if (
+    authSetupProvider !== null &&
+    (stateOf(authSetupProvider) === "ready" || !usesInlineAuthCard(authSetupProvider))
+  ) {
+    setAuthSetupId(null);
+  }
   // Codex's card also offers ChatGPT sign-in, which still works when the CLI check failed.
   // Codex setup stays mounted by instance while its status changes, so a sign-in that starts
   // after an install is not lost when the agent moves between groups or briefly leaves the list.
@@ -506,8 +499,9 @@ function AgentsSection({
   if (listedCodex !== undefined && codexSetupProvider === null) setCodexSetupId(null);
 
   const openTerminal = (provider: ServerProvider) => {
+    const cliSetup = cliSetupFor(provider);
     if (
-      !isInstallableDriver(provider.driver) ||
+      cliSetup === null ||
       serverConfig === null ||
       !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
     )
@@ -517,16 +511,7 @@ function AgentsSection({
       driver: provider.driver,
       providerInstanceId: provider.instanceId,
       cwd: serverConfig.cwd,
-      command: provider.installed
-        ? resolveOnboardingProviderLoginCommand(
-            provider,
-            serverConfig.settings,
-            serverConfig.environment.platform.os,
-          )
-        : resolveOnboardingProviderInstallCommand(
-            provider.driver,
-            serverConfig.environment.platform.os,
-          ),
+      command: provider.installed ? cliSetup.loginCommand : cliSetup.installCommand,
       keybindings: serverConfig.keybindings,
     });
   };
@@ -617,6 +602,22 @@ function AgentsSection({
         </Button>
       );
     }
+    if (serverConfig !== null && usesInlineAuthCard(provider)) {
+      const open = authSetupId === provider.instanceId;
+      const actionLabel = state === "signIn" ? gt("Sign in") : gt("Set up");
+      return (
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label={gt("{action}: {agent}", { action: actionLabel, agent: name })}
+          aria-expanded={open}
+          disabled={!canManageProviders}
+          onClick={() => setAuthSetupId(open ? null : provider.instanceId)}
+        >
+          {actionLabel}
+        </Button>
+      );
+    }
     if (needsInstallOrSignIn(provider)) {
       return (
         <TerminalAction
@@ -645,11 +646,10 @@ function AgentsSection({
       ? gt("This connection cannot control terminals.")
       : null,
     !canManageProviders &&
-    (acpAllowed ||
-      [...found, ...available].some(
-        (provider) =>
-          stateOf(provider) === "disabled" || codexNeedsSetup(provider, serverConfig?.settings),
-      ))
+    [...found, ...available].some(
+      (provider) =>
+        stateOf(provider) === "disabled" || codexNeedsSetup(provider, serverConfig?.settings),
+    )
       ? gt("This connection cannot manage agents.")
       : null,
   ].filter((note) => note !== null);
@@ -661,6 +661,7 @@ function AgentsSection({
           key={provider.instanceId}
           provider={provider}
           state={stateOf(provider)}
+          hasCliInstall={cliSetupFor(provider) !== null}
           action={actionFor(provider)}
         />
       ))}
@@ -689,7 +690,7 @@ function AgentsSection({
           >
             {found.length > 0 ? gt("Add more agents") : gt("Set up an agent")}
           </span>
-          {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+          {showMore ? null : <AgentLogoStack providers={available} />}
           <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
         </CollapsibleTrigger>
         <CollapsiblePanel>
@@ -699,29 +700,12 @@ function AgentsSection({
                 key={provider.instanceId}
                 provider={provider}
                 state={stateOf(provider)}
+                hasCliInstall={cliSetupFor(provider) !== null}
                 compact
                 action={actionFor(provider)}
               />
             ))}
           </div>
-          {acpAllowed ? (
-            <div className="flex min-h-9 items-center gap-3">
-              <RowIcon>
-                <ACPRegistryIcon className="size-4" />
-              </RowIcon>
-              <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                <T>More agents in the ACP Registry</T>
-              </span>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canManageProviders}
-                onClick={() => setAddingProvider(true)}
-              >
-                <T>Browse</T>
-              </Button>
-            </div>
-          ) : null}
         </CollapsiblePanel>
       </Collapsible>
       {codexSetupProvider !== null && serverConfig !== null ? (
@@ -734,6 +718,34 @@ function AgentsSection({
               setCliTerminalFor(useCli ? codexSetupProvider.instanceId : null)
             }
           />
+        </div>
+      ) : null}
+      {authSetupProvider !== null && serverConfig !== null ? (
+        <div key={authSetupProvider.instanceId} ref={revealOnMount} className="mt-2">
+          <SettingsGroup>
+            {authSetupProvider.driver === "antigravity" ? (
+              <ProviderSetupSection
+                environmentId={environmentId}
+                environmentLabel={label}
+                instanceId={authSetupProvider.instanceId}
+                provider={authSetupProvider}
+                authMethod={readAntigravityAuthMethod(
+                  serverConfig.settings.providerInstances[authSetupProvider.instanceId]?.config,
+                )}
+                enabled={authSetupProvider.enabled}
+                readOnly={!canManageProviders}
+                onEnable={() => void turnOn(authSetupProvider)}
+              />
+            ) : (
+              <ProviderAuthenticationSection
+                environmentId={environmentId}
+                environmentLabel={label}
+                instanceId={authSetupProvider.instanceId}
+                provider={authSetupProvider}
+                readOnly={!canManageProviders}
+              />
+            )}
+          </SettingsGroup>
         </div>
       ) : null}
       {isPrimary ? <CliPathSetup /> : null}
@@ -753,33 +765,13 @@ function AgentsSection({
           }}
         />
       ) : null}
-      {addingProvider ? (
-        <AddProviderInstanceDialog
-          open
-          environmentId={environmentId}
-          environmentLabel={label}
-          showMoreProviders
-          onOpenChange={setAddingProvider}
-          onCreated={(_instanceId, driver) => {
-            void refreshProviders({ environmentId, input: {} });
-            // A new Claude Code, Codex, or Pi instance can bring more history to import.
-            if (isImportSource(driver)) onImportSourceEnabled();
-          }}
-        />
-      ) : null}
     </WelcomeSection>
   );
 }
 
 // A quiet preview of what the fold holds; the names are inside it.
-function AgentLogoStack({
-  providers,
-  acp,
-}: {
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly acp: boolean;
-}) {
-  if (providers.length === 0 && !acp) return null;
+function AgentLogoStack({ providers }: { readonly providers: ReadonlyArray<ServerProvider> }) {
+  if (providers.length === 0) return null;
   return (
     <span className="flex items-center gap-2 opacity-60 grayscale" aria-hidden>
       {providers.slice(0, 6).map((provider) => (
@@ -790,7 +782,6 @@ function AgentLogoStack({
           iconClassName="size-3.5"
         />
       ))}
-      {acp ? <ACPRegistryIcon className="size-3.5" /> : null}
     </span>
   );
 }
@@ -1220,11 +1211,13 @@ function TerminalAction({
 function AgentRow({
   provider,
   state,
+  hasCliInstall,
   action,
   compact = false,
 }: {
   readonly provider: ServerProvider;
   readonly state: ReturnType<typeof welcomeAgentState>;
+  readonly hasCliInstall: boolean;
   readonly action?: ReactNode;
   // A row in the "Add more agents" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
@@ -1232,13 +1225,13 @@ function AgentRow({
   const name = agentName(provider);
   const gt = useGT();
   const messages = useMessages();
-  // Claude Code and Codex tiles show Install or Set up; other agents that are on say why not.
+  // Agents with inline install commands show Install or Set up; other agents that are on say why not.
   const brokenMessage = isBrokenVersion(provider)
     ? (provider.compatibilityAdvisory?.message ?? null)
     : null;
   const detail =
     state === "install"
-      ? isInstallableDriver(provider.driver)
+      ? hasCliInstall
         ? null
         : gt("Not installed")
       : compact || state === "ready" || state === "checking"

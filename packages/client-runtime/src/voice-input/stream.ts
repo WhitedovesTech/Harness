@@ -42,6 +42,9 @@ export function openSpeechStream(input: {
   let finishing = false;
   let finishSent = false;
   let closed = false;
+  // Sending before "ready" is safe: the server processes frames serially behind
+  // its start command, so the bounded in-flight window overlaps upstream setup.
+  let started = false;
   let isReady = false;
   let revision = -1;
   let timer: ReturnType<typeof setTimeout>;
@@ -68,7 +71,7 @@ export function openSpeechStream(input: {
   };
   const abort = () => fail(translatableError(msg("Voice transcription was cancelled.")), false);
   const pump = () => {
-    if (!isReady || closed || finishSent) return;
+    if (!started || closed || finishSent) return;
     if (!input.canSend()) return fail(translatableError(msg("Voice consent was revoked.")));
     while (inFlight.length < 2 && queue.length) {
       const chunk = queue.shift()!;
@@ -86,7 +89,7 @@ export function openSpeechStream(input: {
   };
   socket.addEventListener("open", () => {
     if (!input.canSend()) return fail(translatableError(msg("Voice consent was revoked.")));
-    if (!closed)
+    if (!closed) {
       socket.send(
         JSON.stringify({
           type: "start",
@@ -94,6 +97,9 @@ export function openSpeechStream(input: {
           ...(input.provider ? { provider: input.provider } : {}),
         }),
       );
+      started = true;
+      pump();
+    }
   });
   socket.addEventListener("message", (event) => {
     if (closed) return;

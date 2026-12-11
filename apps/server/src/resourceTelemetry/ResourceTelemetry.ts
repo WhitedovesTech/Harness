@@ -29,6 +29,7 @@ import {
   type TelemetryCounters,
 } from "./Model.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
+import * as ProcessAttribution from "./ProcessAttribution.ts";
 import * as ResourceAttribution from "./ResourceAttribution.ts";
 import {
   buildResourceTelemetryHistory,
@@ -143,6 +144,9 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   const nativeClient = yield* NativeTelemetryClient.NativeTelemetryClient;
   const desktopReceiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
   const attribution = yield* ResourceAttribution.ResourceAttribution;
+  const processAttribution = Option.getOrUndefined(
+    yield* Effect.serviceOption(ProcessAttribution.ProcessAttribution),
+  );
   const mutex = yield* Semaphore.make(1);
   const changes = yield* PubSub.sliding<ResourceTelemetrySnapshot>(8);
   const initialReadAt = yield* DateTime.now;
@@ -277,6 +281,8 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
             process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
           ),
         );
+        const attributions =
+          processAttribution === undefined ? [] : yield* processAttribution.snapshot;
         const merged = mergeProcesses({
           serverPid: process.pid,
           sidecarPid: Option.map(nativeHealth.hello, (hello) => hello.sidecarPid),
@@ -285,6 +291,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           desktopSnapshot,
           electronRootPids,
           electronRootStartTimes,
+          attributions,
           previous: current.previous,
           counters: current.counters,
           updatePrevious: input.updatePrevious,

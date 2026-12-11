@@ -26,6 +26,7 @@ export function ThreadDetailsCard({
   handle,
   contentKey,
   onContextMenu,
+  embedded = false,
   children,
 }: {
   threadRef: ScopedThreadRef;
@@ -34,10 +35,12 @@ export function ThreadDetailsCard({
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  /** Renders in-flow (the Inspector's Context tab) instead of as a popover or canvas card. */
+  embedded?: boolean;
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
-  const detailsArea = workspaceAreaProps("details", 3, gt("Thread details"));
+  const detailsArea = workspaceAreaProps("details", 3, gt("Context"));
   const canvas = useChatCanvas();
   const preferredPlacement = canvas?.preferredDetailsCard ?? null;
   const placement = canvas?.detailsCardPlacement ?? null;
@@ -119,17 +122,31 @@ export function ThreadDetailsCard({
       className={cn(
         "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
         mode === "popover" &&
+          !embedded &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={!embedded && placement ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
       <ScrollArea scrollFade className="min-h-0">
-        <div ref={setContentElement}>{children(density)}</div>
+        <div ref={setContentElement}>{children(embedded ? "full" : density)}</div>
       </ScrollArea>
     </div>
   );
+  if (embedded) {
+    return (
+      <aside
+        {...detailsArea}
+        data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
+        className="flex min-h-0 flex-1 flex-col"
+        data-density="full"
+        data-thread-details-panel="embedded"
+      >
+        {card}
+      </aside>
+    );
+  }
   return (
     <Popover
       handle={handle}

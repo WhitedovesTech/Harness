@@ -13,7 +13,9 @@ import {
 } from "./index.ts";
 import {
   latestProviderTurnForAttempt,
+  OrchestrationV2AppThread,
   OrchestrationV2CheckpointFileSummary,
+  OrchestrationV2Command,
   repositoryRewindCheckpoint,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderThread,
@@ -46,7 +48,28 @@ const decodeOrchestrationV2ProviderCapabilities = Schema.decodeUnknownSync(
   OrchestrationV2ProviderCapabilities,
 );
 
+const decodeCommand = Schema.decodeSync(OrchestrationV2Command);
+
 describe("orchestration V2 contracts", () => {
+  it("reads a thread without a context level as unset, and takes only the three levels", () => {
+    const decodeLevel = Schema.decodeSync(
+      Schema.Struct({ contextLevel: OrchestrationV2AppThread.fields.contextLevel }),
+    );
+    expect(decodeLevel({}).contextLevel).toBeUndefined();
+    expect(decodeLevel({ contextLevel: "guided" }).contextLevel).toBe("guided");
+    expect(() => decodeLevel({ contextLevel: "verbose" } as never)).toThrow();
+  });
+
+  it("decodes the context level command", () => {
+    const command = decodeCommand({
+      type: "thread.context-level.set",
+      commandId: "command-1",
+      threadId: "thread-1",
+      contextLevel: "lean",
+    });
+    expect(command.type).toBe("thread.context-level.set");
+  });
+
   it("decodes thread event types from a newer server as skippable items", () => {
     const decodeWireItems = Schema.decodeUnknownSync(
       Schema.toCodecJson(Schema.Array(OrchestrationV2RpcSchemas.subscribeThread.output)),

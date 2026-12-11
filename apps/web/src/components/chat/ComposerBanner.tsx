@@ -93,7 +93,22 @@ function Dock({ className, ...props }: ComponentProps<"div">) {
   return (
     <Attachment
       className={cn(
-        "flex items-end gap-1 not-has-data-[composer-banner-surface=attached]:hidden",
+        "flex flex-col not-has-data-[composer-banner-surface=attached]:hidden",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function Tabs({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="composer-banner-tabs"
+      className={cn(
+        "flex w-full min-w-0 items-end gap-1 not-has-data-[composer-banner-surface=attached]:hidden",
+        // Tuck tabs behind the top banner's flat edge, past its rounded corners.
+        "has-[+[data-slot=composer-banner-column]_[data-composer-banner-surface=attached]]:-mb-[calc(1rem+1px)] has-[+[data-slot=composer-banner-column]_[data-composer-banner-surface=attached]]:px-4 has-[+[data-slot=composer-banner-column]_[data-composer-banner-surface=attached]]:[--chat-composer-attached-seam:transparent]",
         className,
       )}
       {...props}
@@ -104,8 +119,9 @@ function Dock({ className, ...props }: ComponentProps<"div">) {
 function Column({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
+      data-slot="composer-banner-column"
       className={cn(
-        "flex min-w-0 flex-1 flex-col empty:hidden",
+        "flex w-full min-w-0 flex-col empty:hidden",
         "[&>[data-slot=composer-banner-attachment]]:w-full [&>[data-slot=composer-banner-attachment]:last-child]:mb-0",
         className,
       )}
@@ -130,7 +146,7 @@ function Root({
         "min-w-0 px-1 py-(--composer-banner-padding-block) after:block after:h-(--chat-composer-attachment-overlap) text-xs/4 [--composer-banner-corner-top:var(--radius-xl)] [--composer-banner-icon-column:--spacing(7)] [--composer-banner-padding-block:--spacing(1)] sm:[--composer-banner-icon-column:--spacing(6)]",
         density === "comfortable" && "[--composer-banner-padding-block:--spacing(1.25)]",
         density === "spacious" && "px-3 [--composer-banner-padding-block:--spacing(3)]",
-        width === "content" ? "w-fit max-w-full flex-none" : "@container",
+        width === "content" ? "w-fit max-w-full flex-initial" : "@container",
         // A corner button nests inside the banner's radius only when the padding
         // is tight; spacious padding already leaves the default radius concentric.
         // Joined cards have a square top, and only detached cards round the bottom.
@@ -227,7 +243,7 @@ function Actions({ className, ...props }: ComponentProps<"span">) {
     <span
       data-slot="composer-banner-actions"
       className={cn(
-        "col-start-3 row-start-1 flex flex-wrap items-center justify-end gap-1",
+        "col-start-3 row-start-1 flex min-w-0 max-w-full flex-wrap items-center justify-end-safe gap-1",
         "group-data-[composer-banner-layout=approval]/banner-row:self-center group-data-[composer-banner-layout=approval]/banner-row:gap-1.5 @max-[560px]:group-data-[composer-banner-layout=approval]/banner-row:col-start-2 @max-[560px]:group-data-[composer-banner-layout=approval]/banner-row:col-end-4 @max-[560px]:group-data-[composer-banner-layout=approval]/banner-row:row-start-2",
         "group-data-[composer-banner-layout=wrap-actions]/banner-row:ms-auto",
         className,
@@ -310,6 +326,7 @@ export const ComposerBanner = {
   Surface,
   Attachment,
   Dock,
+  Tabs,
   Column,
   Root,
   Row,

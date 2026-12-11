@@ -31,6 +31,22 @@ export interface EnvironmentUsageStatus {
   readonly summary: UsageSummary | null;
 }
 
+export type LocalUsagePhase = "loading" | "empty" | "ready";
+
+/**
+ * An unanswered, error-free scan is still in flight; a finished scan with no
+ * tokens or cost is empty. These need different copy in the local usage meters.
+ */
+export function localUsagePhase(
+  statuses: readonly EnvironmentUsageStatus[],
+  hasData: boolean,
+): LocalUsagePhase {
+  if (statuses.some((status) => status.summary === null && status.error === null)) {
+    return "loading";
+  }
+  return hasData ? "ready" : "empty";
+}
+
 const usageByWindowAtom = Atom.family((windowKey: string) =>
   Atom.make((get): readonly EnvironmentUsageStatus[] => {
     const input = JSON.parse(windowKey) as UsageSummaryInput;

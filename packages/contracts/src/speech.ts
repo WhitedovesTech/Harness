@@ -13,7 +13,7 @@ export type CloudSpeechProvider = typeof CloudSpeechProvider.Type;
 export const CLOUD_SPEECH_LABELS = {
   openai: "OpenAI",
   xai: "Grok Voice Transcribe",
-  gemini: "Gemini 3.5 Transcribe Live",
+  gemini: "Gemini Transcribe Live 1",
   openrouter: "OpenRouter",
 } as const;
 export const CLOUD_SPEECH_PROVIDER_NAMES = {

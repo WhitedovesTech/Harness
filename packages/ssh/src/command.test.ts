@@ -5,6 +5,7 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -12,7 +13,13 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { baseSshArgs, parseSshResolveOutput, remoteStateKey, runSshCommand } from "./command.ts";
+import {
+  baseSshArgs,
+  controlMasterArgs,
+  parseSshResolveOutput,
+  remoteStateKey,
+  runSshCommand,
+} from "./command.ts";
 import { SshCommandError } from "./errors.ts";
 
 const encoder = new TextEncoder();
@@ -37,6 +44,16 @@ const makeFailedProcess = (input: { readonly stdout: string; readonly stderr?: s
 };
 
 describe("ssh command", () => {
+  it("passes control paths with spaces and backslashes as a single argument", () => {
+    assert.deepEqual(controlMasterArgs(String.raw`C:\Users\Test User\socket`), [
+      "-F",
+      "none",
+      "-S",
+      String.raw`C:\Users\Test User\socket`,
+      "-o",
+      "ProxyCommand=false",
+    ]);
+  });
   it.effect("parses resolved ssh config output into a target", () =>
     Effect.sync(() => {
       assert.deepEqual(
@@ -291,6 +308,40 @@ describe("ssh command", () => {
       assert.equal(failure.stdout, 'PROGRESS: extracting\n{"credential":"[redacted]"}\n');
       assert.equal(failure.stderr, "REMOTE: waiting for archive extraction\n");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, layerSpawner)));
+  });
+
+  it.effect.each([
+    { platform: "linux" as const, expected: "Install OpenSSH" },
+    { platform: "win32" as const, expected: "OpenSSH Client optional feature" },
+  ])("explains a missing ssh client on $platform", ({ platform, expected }) => {
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.fail(
+        PlatformError.systemError({
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+          description: "spawn ssh ENOENT",
+        }),
+      ),
+    );
+    return runSshCommand({ alias: "devbox", hostname: "devbox", username: null, port: null }).pipe(
+      Effect.flip,
+      Effect.map((error) => {
+        assert.isTrue(isSshCommandError(error));
+        if (isSshCommandError(error)) {
+          assert.include(error.message, expected);
+          assert.notInclude(error.message, "ENOENT");
+        }
+      }),
+      Effect.provideService(HostProcess.Platform, platform),
+      Effect.provide(
+        Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        ),
+      ),
+    );
   });
 
   const changedKeyStderr =

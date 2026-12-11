@@ -144,7 +144,11 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import { DelegationGuard } from "./DelegationGuard.ts";
+import {
+  DelegationGuard,
+  delegationGuardConfigFromSubagentLimits,
+  resolveDelegationGuardConfig,
+} from "./DelegationGuard.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -1430,6 +1434,11 @@ const make = Effect.gen(function* () {
       );
 
   const delegationGuard = new DelegationGuard();
+  // Read per admission, so a changed limit applies to the next delegation without a restart.
+  const liveDelegationGuardConfig = serverSettings.getSettings.pipe(
+    Effect.map((settings) => delegationGuardConfigFromSubagentLimits(settings.subagents)),
+    Effect.orElseSucceed(() => resolveDelegationGuardConfig()),
+  );
 
   // Runs on every MCP call, and long threads hold thousands of records; callers need only active runs.
   const loadCallerRecords = <K extends "runs">(threadId: ThreadId, fields: ReadonlyArray<K>) =>
@@ -3141,6 +3150,7 @@ const make = Effect.gen(function* () {
                   parentThreadId: scope.thread.threadId,
                   targetProvider: target.provider,
                   providers,
+                  config: yield* liveDelegationGuardConfig,
                 }),
               );
           const releaseSlot = reservation?.release ?? Effect.void;

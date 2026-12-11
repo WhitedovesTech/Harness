@@ -159,6 +159,8 @@ const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPol
     shouldRunOpportunisticWork: true,
     updatedAt: TEST_EPOCH,
   }),
+  streamChanges: Stream.empty,
+  subscribeChanges: Effect.succeed(Stream.empty),
   shouldRunScopeWork: () => Effect.succeed(true),
   shouldRunOpportunisticWork: Effect.succeed(true),
 });
@@ -2806,20 +2808,25 @@ it.layer(
         return yield* effect(shell);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-    it.effect.each([
-      {
-        name: "Windows PATH",
-        platform: "win32" as const,
-        path: "C:\\Windows",
-        expectedPath: "C:\\Windows;C:\\Tools",
-      },
-      {
-        name: "login-shell PATH",
-        platform: "linux" as const,
-        path: "/usr/bin",
-        expectedPath: "/opt/late:/usr/bin",
-      },
-    ])("rebuilds only instances missing their CLI when a refresh finds a new $name", (host) =>
+    it.effect.each(
+      [
+        {
+          name: "Windows PATH",
+          platform: "win32" as const,
+          path: "C:\\Windows",
+          expectedPath: "C:\\Windows;C:\\Tools",
+        },
+        {
+          name: "login-shell PATH",
+          platform: "linux" as const,
+          path: "/usr/bin",
+          expectedPath: "/opt/late:/usr/bin",
+        },
+      ].filter(
+        (host) =>
+          host.name !== "login-shell PATH" || HostProcess.Platform.defaultValue() !== "win32",
+      ),
+    )("rebuilds only instances missing their CLI when a refresh finds a new $name", (host) =>
       withLateLoginShell((shell) => {
         const env: NodeJS.ProcessEnv = { PATH: host.path, SHELL: shell };
         return Effect.gen(function* () {
@@ -4522,11 +4529,14 @@ it.layer(
           assert.strictEqual(initialCodex?.installed, false);
           assert.deepStrictEqual(spawnedCommands, [firstMissing]);
 
-          const pendingRebuild = yield* Stream.toPull(
-            codexSnapshots.pipe(
-              Stream.filter((provider) => provider.status === "warning" && !provider.installed),
-            ),
+          // Subscribe concurrently: the rebuilt instance's warning snapshot can publish
+          // before its probe starts, and a late subscription would miss it.
+          const pendingRebuilds = yield* Queue.unbounded<ServerProvider>();
+          const warningSnapshots = codexSnapshots.pipe(
+            Stream.filter((provider) => provider.status === "warning" && !provider.installed),
+            Stream.runForEach((provider) => Queue.offer(pendingRebuilds, provider)),
           );
+          yield* warningSnapshots.pipe(Effect.forkChild, Effect.asVoid);
           yield* serverSettings.updateSettings({
             providerInstances: {
               ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
@@ -4540,7 +4550,7 @@ it.layer(
           yield* Deferred.succeed(allowLazySettingsStream, undefined);
 
           yield* Deferred.await(secondProbeStarted);
-          yield* pendingRebuild;
+          yield* Queue.take(pendingRebuilds);
           const rebuiltError = yield* Stream.toPull(
             codexSnapshots.pipe(Stream.filter((provider) => provider.status === "error")),
           );

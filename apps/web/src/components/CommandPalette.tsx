@@ -76,6 +76,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  NotebookPen,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -523,7 +524,7 @@ function OpenCommandPaletteDialog(props: {
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
   const referenceThreadRef =
-    pathname === "/pull-requests"
+    pathname === "/settings/pull-requests"
       ? environments.some((environment) => environment.serverConfig !== null)
         ? PULL_REQUESTS_PANEL_REF
         : null
@@ -542,7 +543,8 @@ function OpenCommandPaletteDialog(props: {
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
   const activeThreadReferenceCopyTarget =
-    referenceThreadRef === null || (pathname === "/pull-requests" && !openPanelPullRequestUrl)
+    referenceThreadRef === null ||
+    (pathname === "/settings/pull-requests" && !openPanelPullRequestUrl)
       ? null
       : resolveThreadReferenceCopyTarget(
           {
@@ -1398,13 +1400,13 @@ function OpenCommandPaletteDialog(props: {
         searchTerms: ["new thread", "chat", "create", "draft"],
         title: (
           <T>
-            New thread in{" "}
+            New session in{" "}
             <span className="font-semibold">
               <Var>{activeProjectTitle}</Var>
             </span>
           </T>
         ),
-        searchTitle: gt("New thread in {project}", { project: activeProjectTitle }),
+        searchTitle: gt("New session in {project}", { project: activeProjectTitle }),
         icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "chat.newLocal",
         run: async () => {
@@ -1422,7 +1424,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "submenu",
       value: "action:new-thread-in",
       searchTerms: ["new thread", "project", "pick", "choose", "select"],
-      title: gt("New thread in..."),
+      title: gt("New session in..."),
       icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt("Projects"), items: projectThreadItems }],
@@ -1434,7 +1436,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:new-thread-without-project",
       searchTerms: ["new thread", "no project", "without project", "none", "chat"],
-      title: gt("New thread without a project"),
+      title: gt("New session without a project"),
       icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.newWithoutProject",
       run: () => startScratchThread(scratchTargetEnvironmentId),
@@ -1457,7 +1459,7 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "find-current-thread",
-      title: gt("Find in current thread"),
+      title: gt("Find in current session"),
       searchTerms: ["find", "search", "messages", "plans"],
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.find",
@@ -1540,11 +1542,11 @@ function OpenCommandPaletteDialog(props: {
       searchTerms:
         activeThreadReferenceCopyTarget.kind === "pull-request"
           ? ["copy", "pull request", "link", "reference"]
-          : ["copy", "thread", "thread id", "reference"],
+          : ["copy", "session", "session id", "thread", "reference"],
       title:
         activeThreadReferenceCopyTarget.kind === "pull-request"
           ? gt("Copy PR link")
-          : gt("Copy thread"),
+          : gt("Copy session"),
       description: activeThreadReferenceCopyTarget.description,
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "thread.copyReference",
@@ -1561,7 +1563,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:link-pull-request",
       searchTerms: ["link", "pull request", "pr", "attach", "stack"],
-      title: gt("Link pull request to thread"),
+      title: gt("Link pull request to session"),
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         openLinkPullRequestDialog(threadRef);
@@ -1597,6 +1599,21 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  if (activeThread !== null && activeThread.projectId) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-notebook",
+      searchTerms: ["notebook", "notes", "project notes"],
+      title: gt("Open notebook"),
+      icon: <NotebookPen className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "notebook.toggle",
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "notebook");
+      },
+    });
+  }
+
   if (currentProject && currentProject.isScratch !== true && canUseVaultInCurrentProject) {
     const target = {
       environmentId: currentProject.environmentId,
@@ -1607,7 +1624,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:open-vault",
       searchTerms: ["vault", "secret", "secrets", "key", "token", "credential", "password"],
-      title: gt("Open vault"),
+      title: gt("Open .env"),
       icon: <LockKeyholeIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         openVaultDialog(target);
@@ -1782,7 +1799,7 @@ function OpenCommandPaletteDialog(props: {
       title: gt("Open pull requests"),
       icon: <PullRequestGlyph.pullRequest className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/pull-requests", search: readPullRequestListPreferences() });
+        await navigate({ to: "/settings/pull-requests", search: readPullRequestListPreferences() });
       },
     });
   }
@@ -1799,7 +1816,7 @@ function OpenCommandPaletteDialog(props: {
       title: gt("Open issues"),
       icon: <IssueGlyph.issue className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/issues", search: readIssueListPreferences() });
+        await navigate({ to: "/settings/issues", search: readIssueListPreferences() });
       },
     });
   }
@@ -2799,7 +2816,7 @@ function OpenCommandPaletteDialog(props: {
       else
         toastManager.add({
           id: "thread-find-unavailable",
-          title: gt("Thread search is unavailable on this server."),
+          title: gt("Session search is unavailable on this server."),
           description: gt("Update the server to enable it."),
         });
       return;
@@ -3261,9 +3278,9 @@ function OpenCommandPaletteDialog(props: {
                       ),
                     }
                   : isThreadSearchPending
-                    ? { emptyStateMessage: gt("Searching thread messages…") }
+                    ? { emptyStateMessage: gt("Searching session messages…") }
                     : isThreadSearchFailed
-                      ? { emptyStateMessage: gt("Couldn't search thread messages.") }
+                      ? { emptyStateMessage: gt("Couldn't search session messages.") }
                       : {})}
         />
       </CommandPaletteThreadQueryContext>

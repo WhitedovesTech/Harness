@@ -1,6 +1,7 @@
 import {
   USAGE_MERGE_COMPATIBLE_SINCE,
   type EnvironmentId,
+  type ThreadId,
   type UsageBucket,
   type UsageProviderKind,
   type UsageSource,
@@ -23,6 +24,14 @@ export interface ProviderTotals {
   readonly sessions: number;
   readonly costShare: number;
   readonly tokenShare: number;
+}
+
+export interface ThreadTotals {
+  readonly threadId: ThreadId;
+  readonly environmentId: EnvironmentId;
+  readonly costUsd: number;
+  readonly totalTokens: number;
+  readonly records: number;
 }
 
 export interface ModelTotals {
@@ -98,6 +107,8 @@ export interface MergedUsage {
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
   readonly models: readonly ModelTotals[];
+  /** Usage the serving environments attributed to a thread, busiest first. Unattributed usage has no entry. */
+  readonly threads: readonly ThreadTotals[];
   readonly daily: readonly DailyTotals[];
   readonly hourly: readonly HourlyTotals[];
   readonly costQuality: CostQuality;
@@ -311,6 +322,7 @@ const EMPTY_MERGED: MergedUsage = {
   sessions: 0,
   providers: [],
   models: [],
+  threads: [],
   daily: [],
   hourly: [],
   costQuality: {
@@ -393,6 +405,16 @@ export function mergeUsage(
       unpricedTokens: number;
     }
   >();
+  const threadAccumulator = new Map<
+    string,
+    {
+      threadId: ThreadId;
+      environmentId: EnvironmentId;
+      costUsd: number;
+      totalTokens: number;
+      records: number;
+    }
+  >();
   const dailyAccumulator = new Map<
     string,
     {
@@ -458,6 +480,21 @@ export function mergeUsage(
       speedCost.fast += bucket.fastCostUsd ?? 0;
       speedCost.ultrafast += bucket.ultrafastCostUsd ?? 0;
       speedCost.premium += bucket.speedPremiumUsd ?? 0;
+
+      if (bucket.threadId !== undefined) {
+        const threadKey = `${environment.environmentId} ${bucket.threadId}`;
+        const thread = threadAccumulator.get(threadKey) ?? {
+          threadId: bucket.threadId,
+          environmentId: environment.environmentId,
+          costUsd: 0,
+          totalTokens: 0,
+          records: 0,
+        };
+        thread.costUsd += bucket.costUsd;
+        thread.totalTokens += tokens;
+        thread.records += bucket.records;
+        threadAccumulator.set(threadKey, thread);
+      }
 
       const provider = providerAccumulator.get(bucket.provider) ?? {
         costUsd: 0,
@@ -568,6 +605,10 @@ export function mergeUsage(
     }))
     .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens);
 
+  const threads: ThreadTotals[] = [...threadAccumulator.values()].sort(
+    (a, b) => b.totalTokens - a.totalTokens || b.costUsd - a.costUsd,
+  );
+
   const daily: DailyTotals[] = [...dailyAccumulator.entries()]
     .map(([day, totals]) => ({
       day,
@@ -593,6 +634,7 @@ export function mergeUsage(
     sessions,
     providers,
     models,
+    threads,
     daily,
     hourly,
     costQuality: {

@@ -33,6 +33,7 @@ import {
 } from "../../provider/codexUsageLimits.ts";
 import {
   type AgentFeedbackMode,
+  type SubagentLimits,
   CodexSettings,
   defaultInstanceIdForDriver,
   isOrchestrationV2WorkActive,
@@ -118,6 +119,7 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
 import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
@@ -919,6 +921,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly modelSelection: ModelSelection;
     readonly hasT3Mcp?: boolean;
     readonly agentFeedback?: AgentFeedbackMode;
+    readonly subagentLimits?: SubagentLimits;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
     /** ChatGPT token sharing does not accept service tiers. */
@@ -984,6 +987,8 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
               browser: input.browserToolsAvailable ?? true,
               device: input.deviceToolsAvailable ?? false,
             },
+            input.subagentLimits,
+            input.runtimePolicy.contextLevel,
           )
         : undefined;
     // Its own entry, so the folder list reaches the model without Ocean's MCP tools too.
@@ -1706,7 +1711,7 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
     .map(([name]) => name);
 }
 
-function codexThreadRuntimeParams(input: {
+export function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
@@ -1982,6 +1987,7 @@ export const layerAppServerClientFactory: Layer.Layer<
     const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
     const agentScope = yield* AgentScope;
     const portDiscovery = yield* PortScanner.PortDiscovery;
+    const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
 
     return CodexAppServerClientFactory.of({
       open: Effect.fn("CodexAdapterV2.open")(function* (input) {
@@ -2013,6 +2019,12 @@ export const layerAppServerClientFactory: Layer.Layer<
         yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
           Effect.sync(release),
         );
+        const unregisterSpawned = spawnedProcessRecorder.record({
+          pid: handle.pid,
+          threadId: input.threadId,
+          providerInstanceId: input.instanceId,
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(unregisterSpawned));
         const protocolLogger = makeCodexAppServerProtocolLogger({
           nativeEventLogger,
           providerSessionId: input.providerSessionId,
@@ -8101,6 +8113,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               modelSelection: turnInput.modelSelection,
               hasT3Mcp: mcpSession !== undefined,
               agentFeedback: turnInput.agentFeedback ?? "off",
+              ...(turnInput.subagentLimits === undefined
+                ? {}
+                : { subagentLimits: turnInput.subagentLimits }),
               browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
               deviceToolsAvailable: mcpSession?.capabilities?.has("device") ?? false,
               omitServiceTier: adapterOptions.resolveRuntime !== undefined,

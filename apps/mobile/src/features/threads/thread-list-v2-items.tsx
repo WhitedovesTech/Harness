@@ -1127,7 +1127,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(canShareWithGuest
         ? [{ id: "share-guest", title: gt("Share with guest"), image: "person.badge.plus" }]
         : []),
-      ...(canUseVault ? [{ id: "open-vault", title: gt("Vault"), image: "lock" }] : []),
+      ...(canUseVault ? [{ id: "open-vault", title: gt(".env"), image: "lock" }] : []),
     ];
     if (snoozedRow) {
       return layoutThreadListV2RowMenuActions(

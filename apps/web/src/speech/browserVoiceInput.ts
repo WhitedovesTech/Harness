@@ -95,22 +95,37 @@ export function createBrowserVoiceInputPlatform(input: {
       const geminiLive =
         input.cloudProvider === "gemini" && input.supportsCloudStreaming === true && canStream();
       if (geminiLive) options.onStreamingState?.("connecting");
-      await runEnvironmentSpeech(
-        requireCloudSpeechKey(input.prepared, input.cloudProvider),
-        options,
-      );
-      throwIfVoiceTranscriptionAborted(options.signal);
       const locale = effectiveSpeechLanguage(cloudSpeechLanguages, recordingOptions.speechLanguage);
-      if (!geminiLive || !canStream()) {
+      if (!geminiLive) {
+        await runEnvironmentSpeech(
+          requireCloudSpeechKey(input.prepared, input.cloudProvider),
+          options,
+        );
+        throwIfVoiceTranscriptionAborted(options.signal);
         return {
           locale,
           transcribe: transcribeRecording,
         };
       }
-      const url = await runEnvironmentSpeech(
+      // The key check and stream ticket are independent, so issue both now: opening
+      // the socket waits for the slower round trip, not both in series.
+      const streamUrl = runEnvironmentSpeech(
         getEnvironmentSpeechStreamUrl(input.prepared),
         options,
       );
+      void streamUrl.catch(() => undefined);
+      await runEnvironmentSpeech(
+        requireCloudSpeechKey(input.prepared, input.cloudProvider),
+        options,
+      );
+      throwIfVoiceTranscriptionAborted(options.signal);
+      if (!canStream()) {
+        return {
+          locale,
+          transcribe: transcribeRecording,
+        };
+      }
+      const url = await streamUrl;
       if (!canStream()) {
         return {
           locale,

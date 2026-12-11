@@ -12,7 +12,11 @@ import {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
   ProviderInteractionMode,
+  IsoDateTime,
   Project,
+  ProjectNotebook,
+  TempItem,
+  TempItemId,
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
@@ -33,6 +37,8 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ProjectNotebookService from "../../../project/ProjectNotebookService.ts";
+import * as TempStoreService from "../../../temp/TempStoreService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -128,6 +134,94 @@ const ProjectCloneTool = Tool.make("ocean_project_clone", {
 })
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
+const notebookShared = {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return" as const,
+  dependencies: [...shared.dependencies, ProjectNotebookService.ProjectNotebookService],
+};
+const ProjectNotebookReadTool = Tool.make("ocean_notebook_read", {
+  ...notebookShared,
+  description: "Read the project's notebook. Empty when nothing was saved yet.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+  }),
+  success: Schema.Struct({
+    projectId: ProjectId,
+    content: Schema.String,
+    revision: NonNegativeInt,
+    updatedAt: Schema.NullOr(IsoDateTime),
+  }),
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+const ProjectNotebookAppendTool = Tool.make("ocean_notebook_append", {
+  ...notebookShared,
+  description: "Append text to the project's notebook, saving a new revision.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+    content: Schema.NonEmptyString,
+  }),
+  success: ProjectNotebook,
+}).annotate(Tool.Destructive, true);
+const ProjectNotebookReplaceTool = Tool.make("ocean_notebook_replace", {
+  ...notebookShared,
+  description:
+    "Replace the first occurrence of `find` in the project's notebook, saving a new revision. Fails when `find` is absent.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: Schema.optional(ProjectId),
+    find: Schema.NonEmptyString,
+    replacement: Schema.String,
+  }),
+  success: ProjectNotebook,
+}).annotate(Tool.Destructive, true);
+const tempShared = {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return" as const,
+  dependencies: [...shared.dependencies, TempStoreService.TempStoreService],
+};
+const TempCreateTool = Tool.make("ocean_temp_create", {
+  ...tempShared,
+  description:
+    "Create a folder in Ocean's temp area for downloads needed only temporarily (a repo, tool, fixture). Download/clone into its `path`, not the project. When done, ask the user with the question tool whether to keep or remove it, then call `ocean_temp_keep` or `ocean_temp_remove`; no answer leaves it unreviewed.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    name: Schema.NonEmptyString,
+    source: Schema.String,
+  }),
+  success: TempItem,
+}).annotate(Tool.Destructive, true);
+const TempListTool = Tool.make("ocean_temp_list", {
+  ...tempShared,
+  description: "List Ocean temp items with size and status (`unreviewed` or `kept`).",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+  }),
+  success: Schema.Struct({ items: Schema.Array(TempItem) }),
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+const TempKeepTool = Tool.make("ocean_temp_keep", {
+  ...tempShared,
+  description:
+    "Mark a temp item kept, after the user chooses to keep it. Kept items stay until removed.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    id: TempItemId,
+  }),
+  success: TempItem,
+}).annotate(Tool.Destructive, true);
+const TempRemoveTool = Tool.make("ocean_temp_remove", {
+  ...tempShared,
+  description: "Delete a temp item's folder and record, after the user chooses to remove it.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    id: TempItemId,
+  }),
+  success: TempItem,
+}).annotate(Tool.Destructive, true);
 const ThreadLaunchTool = Tool.make("ocean_thread_launch", {
   ...shared,
   description:
@@ -201,4 +295,11 @@ export const ProjectToolkit = Toolkit.make(
   ProjectUpdateTool,
   ProjectDeleteTool,
   ProjectCloneTool,
+  ProjectNotebookReadTool,
+  ProjectNotebookAppendTool,
+  ProjectNotebookReplaceTool,
+  TempCreateTool,
+  TempListTool,
+  TempKeepTool,
+  TempRemoveTool,
 );

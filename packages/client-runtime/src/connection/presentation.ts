@@ -28,6 +28,8 @@ export interface EnvironmentConnectionPresentation {
    * says where to approve it and shows the code, and is not a failure.
    */
   readonly awaitingApproval?: true;
+  /** An older host is signed out, so it refuses this device until someone signs in there. */
+  readonly accountRequired?: true;
 }
 
 /**
@@ -88,6 +90,9 @@ export function presentConnectionState(
     case "blocked":
       return {
         phase: state.lastFailure?.reason === "unsupported" ? "unsupported" : "error",
+        ...(state.lastFailure?.failureCause === "account_required"
+          ? { accountRequired: true as const }
+          : {}),
         ...failureError(state.lastFailure),
       };
   }

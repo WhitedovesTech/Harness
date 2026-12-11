@@ -108,6 +108,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { useSidebarQuickFilterStore } from "../sidebarQuickFilterStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   pickableProjectGroups,
@@ -204,6 +205,8 @@ import {
   resolveSidebarThreadSection,
   resolveSidebarReorderableThreadKeys,
   searchSidebarThreads,
+  matchesSidebarQuickFilter,
+  type SidebarQuickFilter,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
   shouldNavigateAfterThreadPark,
@@ -281,6 +284,7 @@ import {
   useSidebarDrafts,
 } from "./sidebar/SidebarDraftBlock";
 import {
+  SidebarProjectActivity,
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
@@ -442,6 +446,7 @@ function useSidebarThreads(input: {
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
+  readonly quickFilter: SidebarQuickFilter;
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
   const {
@@ -456,6 +461,7 @@ function useSidebarThreads(input: {
     departingThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
+    quickFilter,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
@@ -508,18 +514,33 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const runningProjectKeys = new Set(
+    threads
+      .filter(
+        (thread) => thread.archivedAt === null && matchesSidebarQuickFilter(thread, "running"),
+      )
+      .map((thread) => `${thread.environmentId}:${thread.projectId}`),
+  );
+  const selectMatches = (threads: readonly EnvironmentThreadShell[]) =>
+    quickFilter === "all"
+      ? threads
+      : threads.filter((thread) => matchesSidebarQuickFilter(thread, quickFilter));
+  const pinnedThreads = selectMatches(partition.pinnedThreads);
+  const activeThreads = selectMatches(partition.activeThreads);
+  const workingThreads = selectMatches(partition.workingThreads);
+  const snoozedThreads = selectMatches(partition.snoozedThreads);
+  const settledThreads = selectMatches(partition.settledThreads);
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
-  const listedSettledThreads = settledThreads.filter(olderSettledShelf.isListed);
+  const listedSettledThreads = partition.settledThreads.filter(olderSettledShelf.isListed);
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettledThreads);
   const settledCount =
-    settledThreads.length + olderSettledShelf.unloadedCount(partition.visibleThreads);
+    settledThreads.length +
+    (quickFilter === "all" ? olderSettledShelf.unloadedCount(partition.visibleThreads) : 0);
   const visibleSettledThreads = (() => {
     const visible = listedSettledThreads.slice(0, settledVisibleCount);
     if (
@@ -533,17 +554,22 @@ function useSidebarThreads(input: {
     }
     return visible.length === settledThreads.length ? settledThreads : visible;
   })();
-  const renderedSettledThreads = settledShelfExpanded
-    ? visibleSettledThreads
-    : routeThreadOnly(visibleSettledThreads, shelfRouteThreadKey);
-  const visibleSnoozedThreads = snoozedShelfExpanded
-    ? snoozedThreads
-    : routeThreadOnly(snoozedThreads, shelfRouteThreadKey);
-  const visibleWorkingThreads = workingShelfExpanded
-    ? workingThreads
-    : routeThreadOnly(workingThreads, routeRowThreadKey);
+  const renderedSettledThreads =
+    quickFilter !== "all"
+      ? settledThreads
+      : settledShelfExpanded
+        ? visibleSettledThreads
+        : routeThreadOnly(visibleSettledThreads, shelfRouteThreadKey);
+  const visibleSnoozedThreads =
+    quickFilter !== "all" || snoozedShelfExpanded
+      ? snoozedThreads
+      : routeThreadOnly(snoozedThreads, shelfRouteThreadKey);
+  const visibleWorkingThreads =
+    quickFilter !== "all" || workingShelfExpanded
+      ? workingThreads
+      : routeThreadOnly(workingThreads, routeRowThreadKey);
   const projectFolders =
-    folderGroups === null
+    folderGroups === null || quickFilter !== "all"
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
           const collapsed = !resolveProjectExpanded(
@@ -585,12 +611,18 @@ function useSidebarThreads(input: {
     ...partition,
     threads,
     workingShelfEnabled,
+    runningProjectKeys,
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    snoozedThreads,
+    settledThreads,
     searchableThreads: [
-      ...pinnedThreads,
-      ...activeThreads,
-      ...workingThreads,
-      ...snoozedThreads,
-      ...settledThreads,
+      ...partition.pinnedThreads,
+      ...partition.activeThreads,
+      ...partition.workingThreads,
+      ...partition.snoozedThreads,
+      ...partition.settledThreads,
     ],
     settledVisibleCount,
     settledCount,
@@ -1044,6 +1076,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const quickFilter = useSidebarQuickFilterStore((state) => state.quickFilter);
+  const setQuickFilter = useSidebarQuickFilterStore((state) => state.setQuickFilter);
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
@@ -1142,6 +1176,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
+  const isQuickFiltering = !isSearchingThreads && quickFilter !== "all";
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -1297,7 +1332,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "new-thread", label: gt("New thread") },
+              { id: "new-thread", label: gt("New session") },
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1343,6 +1378,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreads,
     snoozeNow,
     searchableThreads,
+    runningProjectKeys,
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -1375,6 +1411,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: listedThreads,
+    quickFilter: isQuickFiltering ? quickFilter : "all",
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1474,7 +1511,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
-  const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;
+  const listedDraftIds = isSearchingThreads || isQuickFiltering ? EMPTY_DRAFT_IDS : draftIds;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
   const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
@@ -1782,6 +1819,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // Folder rows only drag out to the composer; folders own their order, so nothing drops in the list.
   const isContextDrag =
+    isQuickFiltering ||
     projectFolders !== null ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
@@ -1977,7 +2015,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top - listRect.top + SIDEBAR_DRAG_LABEL_HEIGHT * scale;
+        header.getBoundingClientRect().top -
+        listRect.top +
+        Math.max(header.offsetHeight, SIDEBAR_DRAG_LABEL_HEIGHT) * scale;
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2012,6 +2052,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         0
     ) {
       return [];
+    }
+    if (isQuickFiltering) {
+      return [
+        ...(pinnedThreads.length > 0 ? [{ kind: "marker", marker: "pinned-header" } as const] : []),
+        ...rowsOf(pinnedThreads, "pinned"),
+        ...rowsOf(activeThreads, "active"),
+        ...rowsOf(visibleWorkingThreads, "working"),
+        ...rowsOf(visibleSnoozedThreads, "snoozed"),
+        ...rowsOf(renderedSettledThreads, "settled"),
+      ];
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
@@ -2118,6 +2168,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const draggedFromSection = dragState?.activeSection;
   const dragActivationY = dragState?.activationY;
   const dndCollisionDetection = (() => {
+    if (isQuickFiltering) return createSidebarCollisionDetection(() => false);
     if (draggedThreadKey === undefined || draggedFromSection === undefined)
       return createSidebarCollisionDetection(() => true);
     const source = threadByKey.get(draggedThreadKey);
@@ -2151,7 +2202,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
   })();
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (isQuickFiltering || projectFolders !== null) return;
     const activeKey = String(event.active.id);
     const activeSection = sectionByThreadKey.get(activeKey);
     const target =
@@ -3094,6 +3145,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              quickFilter={quickFilter}
+              onQuickFilterChange={setQuickFilter}
               projectScope={
                 <Combobox
                   items={projectScopeItems}
@@ -3243,6 +3296,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                         }
                         const project = projectGroupByScopeKey.get(item.value) ?? null;
+                        const running = project?.memberProjectRefs.some((ref) =>
+                          runningProjectKeys.has(`${ref.environmentId}:${ref.projectId}`),
+                        );
                         const isSelected = project
                           ? projectScopeKeys.includes(item.value)
                           : projectScopeKeys.length === 0;
@@ -3266,6 +3322,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                             </ProjectScopeRowIcon>
                             <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            {running ? <SidebarProjectActivity /> : null}
                             {project && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
                                 group={project}
@@ -3357,7 +3414,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ref={searchResultsListRef}
                   id="sidebar-thread-search-results"
                   role="listbox"
-                  aria-label={gt("Thread search results")}
+                  aria-label={gt("Session search results")}
                   className="flex flex-col gap-px"
                 >
                   {threadSearchResults.map((thread, index) => {
@@ -3413,15 +3470,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
               >
                 {threadSearch.isPending
-                  ? gt("Searching thread messages…")
+                  ? gt("Searching session messages…")
                   : threadSearch.failed
-                    ? gt("Couldn't search thread messages")
-                    : gt("No threads found")}
+                    ? gt("Couldn't search session messages")
+                    : gt("No sessions found")}
               </p>
             )
           ) : null}
+          {isQuickFiltering && sidebarListItems.length === 0 ? (
+            <p className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
+              <T>No sessions found</T>
+            </p>
+          ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {!isSearchingThreads &&
+          !isQuickFiltering &&
           !hasProjectFolders &&
           visibleDraftSessionCount === 0 &&
           pinnedThreads.length +
@@ -3450,13 +3513,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <span>
                     {settledCount > 0
                       ? scopedProjectGroups.length > 1
-                        ? gt("No active threads in these projects")
-                        : gt("No active threads in {project}", {
+                        ? gt("No active sessions in these projects")
+                        : gt("No active sessions in {project}", {
                             project: scopedProjectGroups[0]!.displayName,
                           })
                       : scopedProjectGroups.length > 1
-                        ? gt("No threads in these projects yet")
-                        : gt("No threads in {project} yet", {
+                        ? gt("No sessions in these projects yet")
+                        : gt("No sessions in {project} yet", {
                             project: scopedProjectGroups[0]!.displayName,
                           })}
                   </span>
@@ -3469,7 +3532,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </button>
                 </>
               ) : (
-                <T>No threads yet</T>
+                <T>No sessions yet</T>
               )}
             </div>
           ) : null}
@@ -3532,7 +3595,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           variant={rowVariant}
                           navigationParent={
                             folderRow ??
-                            (section === "working" || section === "snoozed" || section === "settled"
+                            (!isQuickFiltering &&
+                            (section === "working" ||
+                              section === "snoozed" ||
+                              section === "settled")
                               ? `shelf:${section}`
                               : undefined)
                           }
@@ -3612,7 +3678,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const items: ReactNode[] = [
                       <SidebarDraftBlock
                         key="draft-sessions"
-                        draftIds={draftIds}
+                        draftIds={listedDraftIds}
                         routeDraftComposer={routeDraftComposer}
                         terminalLabels={draftTerminalLabels}
                         jumpLabelByDraftId={draftJumpLabelById}
@@ -3638,6 +3704,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              running={folder.group.memberProjectRefs.some((ref) =>
+                                runningProjectKeys.has(`${ref.environmentId}:${ref.projectId}`),
+                              )}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
@@ -3663,6 +3732,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="pinned-header"
                               label={gt("Pinned", { $context: "sidebar section" })}
                               visible={from !== null}
+                              persistent={pinnedThreads.length > 0}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -3734,7 +3804,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Archived", { $context: "sidebar section" })}
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
@@ -3750,7 +3820,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionPlaceholder
                               key="settled-placeholder"
                               marker="settled-placeholder"
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Archived", { $context: "sidebar section" })}
                               showHint={
                                 from !== null &&
                                 (renderedSettledThreads.length === 0 ||
@@ -3767,7 +3837,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {!isQuickFiltering && settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
                         type="button"
@@ -3786,7 +3856,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         {olderSettledShelf.loading
                           ? gt("Loading")
                           : olderSettledShelf.failed
-                            ? gt("Could not load older threads. Retry")
+                            ? gt("Could not load older sessions. Retry")
                             : gt(
                                 "{count, plural, one {Show {count} more} other {Show {count} more}}",
                                 {

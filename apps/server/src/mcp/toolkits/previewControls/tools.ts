@@ -2,11 +2,9 @@ import {
   clampedPositiveInt,
   NonNegativeInt,
   OrchestratorMcpFailure,
-  PanelControlTab,
   PreviewAutomationError,
   PreviewListResult,
   PreviewTabId,
-  ThreadId,
 } from "@ocean/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
@@ -14,7 +12,6 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as PreviewManager from "../../../preview/Manager.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import * as PanelControl from "../../PanelControl.ts";
 
 const shared = {
   failure: Schema.Union([PreviewAutomationError, OrchestratorMcpFailure]),
@@ -51,29 +48,4 @@ const PreviewCloseTool = Tool.make("ocean_preview_close", {
 })
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
-const PanelControlTool = Tool.make("ocean_panel_control", {
-  description:
-    "Control the right panel in the web or desktop client viewing this thread. Use open or close for panel visibility, select_tab with browser, changes, terminal, files, or workflow (Agents), open_thread with a related threadId, or focus_composer. This does not navigate a web page. Returns applied after the client accepts the action.",
-  parameters: Schema.Struct({
-    action: Schema.Literals(["open", "close", "select_tab", "open_thread", "focus_composer"]),
-    tab: Schema.optional(PanelControlTab),
-    threadId: Schema.optional(ThreadId),
-  }),
-  success: Schema.Struct({ applied: Schema.Literal(true) }),
-  failure: OrchestratorMcpFailure,
-  failureMode: "return",
-  dependencies: [
-    McpInvocationContext.McpInvocationContext,
-    ThreadManagementService.ThreadManagementService,
-    PanelControl.PanelControl,
-  ],
-})
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
-
-export const PreviewControlsToolkit = Toolkit.make(
-  PreviewListTool,
-  PreviewCloseTool,
-  PanelControlTool,
-);
+export const PreviewControlsToolkit = Toolkit.make(PreviewListTool, PreviewCloseTool);

@@ -1,3 +1,6 @@
+import { AgentIcon } from "~/components/Icons";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { IssueGlyph } from "../issue/issuePresentation";
 import {
   lazy,
   Suspense,
@@ -10,21 +13,23 @@ import {
 import {
   ArchiveIcon,
   FlaskConicalIcon,
-  BotIcon,
   createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
+  FolderIcon,
   FolderTreeIcon,
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
   MessageSquareTextIcon,
+  BotIcon,
   MessagesSquareIcon,
   PanelsTopLeftIcon,
   KeyboardIcon,
   KeyRoundIcon,
   MicIcon,
   PaletteIcon,
+  UserRoundIcon,
   SearchIcon,
   ServerIcon,
   Settings2Icon,
@@ -32,6 +37,7 @@ import {
   SmartphoneIcon,
   WrenchIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@ocean/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -93,6 +99,7 @@ const T3ConnectSidebarAvatar = lazy(() =>
 const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
+  "/settings/account": UserRoundIcon,
   "/settings/general": Settings2Icon,
   "/settings/diagnostics": WrenchIcon,
   "/settings/voice": MicIcon,
@@ -102,8 +109,11 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/projects": PanelsTopLeftIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/snap-shot": SnapShotIcon,
-  "/settings/providers": BotIcon,
+  "/settings/providers": AgentIcon,
   "/settings/threads": MessagesSquareIcon,
+  "/settings/pull-requests": PullRequestGlyph.pullRequest,
+  "/settings/issues": IssueGlyph.issue,
+  "/settings/subagents": BotIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,
   "/settings/scheduled-tasks": CalendarClockIcon,
@@ -113,6 +123,8 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/access": ShieldCheckIcon,
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
+  "/settings/beast-mode": ZapIcon,
+  "/settings/temp": FolderIcon,
   "/settings/labs": FlaskConicalIcon,
   "/settings/about": InfoIcon,
   "/settings/archived": ArchiveIcon,
@@ -121,7 +133,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
 // Detail pages without a nav entry highlight the page that links to them.
 const SETTINGS_DETAIL_PAGE_PARENTS: Readonly<Record<string, SettingsPath>> = {
   "/settings/diagnostics": "/settings/maintenance",
-  "/settings/open-source-licenses": "/settings/about",
 };
 
 // Attached only to the highlighted result, so it runs whenever the highlight lands on a row.
@@ -271,7 +282,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       {...navArea}
       role="navigation"
       className={cn(
-        "flex w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground max-md:w-14",
+        "flex w-60 shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground max-md:w-14",
         compactSearchOpen &&
           "max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-10 max-md:w-full",
       )}
@@ -281,7 +292,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           <div className="flex flex-col gap-2">
             <div
               className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                "flex h-8 items-center gap-2 rounded-lg bg-sidebar-row-hover/65 px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
                 !compactSearchOpen && "max-md:hidden",
               )}
             >

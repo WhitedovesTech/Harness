@@ -98,7 +98,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 - [Guest links](./guest-links.md) — Sharing a live thread with a teammate in their browser (no account needed).
 - [Outside agents](./outside-agents.md) — Connecting Claude Code, Codex, ChatGPT, or bots to Ocean over MCP, plus `t3 thread` host scripting.
 - [Secrets](./secrets.md) — 1Password CLI references and private in-thread agent secret cards.
-- [Vault](./vault.md) — per-project named secrets that agents use by name without the value entering chat.
+- [Account Vault and project .env](./vault.md) — save reusable credentials for agents.
 - [1Password service account](./secrets-1password-service-account.md) — Headless 1Password setup with a service account token.
 - [1Password Connect](./secrets-1password-connect.md) — Headless 1Password setup with a Connect server.
 
@@ -112,4 +112,3 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 - [Product usage data and diagnostics](./telemetry.md) — Telemetry opt-outs, agent feedback, mobile diagnostics, and OTLP export.
 - [Triage an issue](./triage.md) — Letting an agent investigate a Ocean bug and draft an issue.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.
-- [Open source licenses](./open-source-licenses.md) — Viewing third-party license notices in the app.

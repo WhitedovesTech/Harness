@@ -165,7 +165,31 @@ pub fn pick_free_port_from(env_port: Option<&str>) -> Result<u16, String> {
     Ok(port)
 }
 
+/// Startup logs are handed to the webview and shown in error screens people paste into reports,
+/// so credentials the server prints (the one-time pairing token, bearer values) never enter them.
+pub fn redact_log_line(line: &str) -> String {
+    let mut redacted = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = ["token=", "Bearer "]
+        .iter()
+        .filter_map(|marker| rest.find(marker).map(|at| (at, marker.len())))
+        .min()
+    {
+        let (at, marker_len) = start;
+        let value_start = at + marker_len;
+        redacted.push_str(&rest[..value_start]);
+        redacted.push_str("[redacted]");
+        let value_len = rest[value_start..]
+            .find(|ch: char| ch.is_whitespace() || matches!(ch, '&' | '"' | '\''))
+            .unwrap_or(rest.len() - value_start);
+        rest = &rest[value_start + value_len..];
+    }
+    redacted.push_str(rest);
+    redacted
+}
+
 fn push_log(logs: &Arc<Mutex<VecDeque<String>>>, line: String) {
+    let line = redact_log_line(&line);
     if let Ok(mut guard) = logs.lock() {
         if guard.len() >= MAX_LOG_LINES {
             guard.pop_front();
@@ -205,6 +229,7 @@ pub struct ManagedServer {
     child: Arc<Mutex<Option<Child>>>,
     pub port: u16,
     pub app_url: String,
+    pub update_secret: String,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -217,6 +242,10 @@ impl ManagedServer {
         let entry = resolve_server_entry(resource_dir)?;
         let port = pick_free_port()?;
         let node_bin = resolve_node_bin(resource_dir);
+        let mut entropy = [0_u8; 32];
+        getrandom::fill(&mut entropy)
+            .map_err(|err| format!("Could not generate update credential: {err}"))?;
+        let update_secret: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
 
         let mut cmd = Command::new(&node_bin);
         cmd.arg(&entry)
@@ -257,10 +286,16 @@ impl ManagedServer {
         }
 
         cmd.env_remove("OCEAN_LAN")
+            .env("OCEAN_TAURI_UPDATE_SECRET", &update_secret)
+            .env("OCEAN_TAURI_VERSION", env!("CARGO_PKG_VERSION"))
             .env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+
+        if let Ok(executable) = std::env::current_exe() {
+            cmd.env("OCEAN_ACCOUNT_SECURE_STORE", executable);
+        }
 
         #[cfg(windows)]
         {
@@ -368,6 +403,7 @@ impl ManagedServer {
         };
 
         Ok(Self {
+            update_secret,
             child: slot,
             port,
             app_url,
@@ -477,6 +513,26 @@ mod tests {
             None
         );
         assert_eq!(parse_pairing_url("Pairing URL: ftp://invalid"), None);
+    }
+
+    #[test]
+    fn redacts_credentials_from_startup_logs() {
+        assert_eq!(
+            redact_log_line("Pairing URL: http://127.0.0.1:14321/pair#token=ABC123"),
+            "Pairing URL: http://127.0.0.1:14321/pair#token=[redacted]"
+        );
+        assert_eq!(
+            redact_log_line("GET /x?token=abc&other=1 Authorization: Bearer s3cr3t-value done"),
+            "GET /x?token=[redacted]&other=1 Authorization: Bearer [redacted] done"
+        );
+        assert_eq!(
+            redact_log_line("Server ready on port 14321"),
+            "Server ready on port 14321"
+        );
+        assert_eq!(
+            redact_log_line("trailing token="),
+            "trailing token=[redacted]"
+        );
     }
 
     #[test]

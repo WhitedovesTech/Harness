@@ -20,6 +20,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   providerDisplayName: string;
+  showInstanceName?: boolean;
   providerAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
@@ -79,12 +80,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
         >
           {getDisplayModelName(model)}
           {/* The logo is decorative, so name the provider for screen readers. */}
-          <span className="sr-only">, {props.providerDisplayName}</span>
+          {props.showInstanceName ? null : (
+            <span className="sr-only">, {props.providerDisplayName}</span>
+          )}
         </div>
         {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-        {props.subProvider ? (
+        {props.subProvider || props.showInstanceName ? (
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
-            {props.subProvider}
+            {props.subProvider ?? props.providerDisplayName}
           </span>
         ) : null}
         {props.showNewBadge ? (

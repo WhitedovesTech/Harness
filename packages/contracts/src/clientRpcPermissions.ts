@@ -56,6 +56,15 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Writing a guide runs a model on this environment's providers, which reading one does not.
   [WS_METHODS.pullRequestsGenerateReviewGuide]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateFromThread]: AuthOrchestrationOperateScope,
+  [WS_METHODS.projectsNotebookSave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.projectsNotebookRestoreRevision]: AuthOrchestrationOperateScope,
+  [WS_METHODS.tempKeep]: AuthSettingsWriteScope,
+  [WS_METHODS.tempRemove]: AuthSettingsWriteScope,
+  // Turning it on lets agents drive this computer, so it takes the bar of changing settings.
+  [WS_METHODS.beastModeEnable]: AuthSettingsWriteScope,
+  // The kill switch and approvals are answered by whoever may run the agent.
+  [WS_METHODS.beastModeStop]: AuthOrchestrationOperateScope,
+  [WS_METHODS.beastModeAnswerApproval]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlStar]: AuthSourceControlWriteScope,
@@ -123,6 +132,15 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (
+    method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand &&
+    typeof input === "object" &&
+    input !== null &&
+    "type" in input &&
+    input.type === "thread.context-level.set"
+  ) {
+    return [AuthOrchestrationOperateScope];
+  }
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

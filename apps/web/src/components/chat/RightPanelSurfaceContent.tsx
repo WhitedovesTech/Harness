@@ -12,6 +12,7 @@ import type {
 } from "@ocean/contracts";
 import { scopedThreadKey } from "@ocean/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import { Button } from "../ui/button";
 import { AgentsWorkflowPanel } from "./AgentsWorkflowPanel";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -29,6 +30,11 @@ import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
+import { ProjectNotebookPanel } from "../notebook/ProjectNotebookPanel";
+import { BeastModeLivePanel } from "../beastMode/BeastModeLivePanel";
+import { popoutKey, popoutKindOf } from "../../popout/popout.logic";
+import { setSurfacePopoutMode } from "../../popout/popoutActions";
+import { selectPopoutMode, usePopoutStore } from "../../popout/popoutStore";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -90,7 +96,18 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const popoutMode = usePopoutStore(
+    selectPopoutMode(surface === null ? null : popoutKey(threadRef, surface.id)),
+  );
   if (surface === null) return null;
+  if (popoutMode !== "side" && popoutKindOf(surface) !== null) {
+    return (
+      <PoppedOutNotice
+        mode={popoutMode}
+        onReturn={() => void setSurfacePopoutMode({ threadRef, surface, mode: "side", title: "" })}
+      />
+    );
+  }
   switch (surface.kind) {
     case "preview":
       return (
@@ -235,6 +252,20 @@ export function RightPanelSurfaceContent(props: {
       return <ThreadPullRequestsPanel threadRef={threadRef} />;
     case "workflow":
       return <AgentsWorkflowPanel threadRef={threadRef} />;
+    case "notebook":
+      return (
+        <ProjectNotebookPanel
+          environmentId={props.environmentId}
+          projectId={(props.files.projectId ?? null) as ProjectId | null}
+        />
+      );
+    case "beast-mode-live":
+      return (
+        <BeastModeLivePanel
+          environmentId={props.environmentId}
+          visible={visible && surface.id === props.activeSurfaceId}
+        />
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
@@ -310,4 +341,23 @@ export function RightPanelSurfaceContent(props: {
       );
     }
   }
+}
+
+function PoppedOutNotice(props: {
+  readonly mode: "floating" | "window";
+  readonly onReturn: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <p className="max-w-sm text-sm text-muted-foreground">
+        {props.mode === "floating"
+          ? gt("This tab is in a floating window.")
+          : gt("This tab is in its own window.")}
+      </p>
+      <Button size="sm" variant="outline" onClick={props.onReturn}>
+        {gt("Return to side")}
+      </Button>
+    </div>
+  );
 }

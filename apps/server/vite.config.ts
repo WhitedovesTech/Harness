@@ -169,6 +169,7 @@ export default mergeConfig(
         __OCEAN_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __OCEAN_TELEMETRY_CHANNEL__: JSON.stringify(telemetryChannel),
         __OCEAN_BUILD_RELAY_URL__: JSON.stringify(repoEnv.OCEAN_RELAY_URL?.trim() ?? ""),
+        __OCEAN_BUILD_CONTROL_URL__: JSON.stringify(repoEnv.OCEAN_CONTROL_URL?.trim() ?? ""),
         __OCEAN_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(
           repoEnv.OCEAN_CLERK_PUBLISHABLE_KEY?.trim() ?? "",
         ),

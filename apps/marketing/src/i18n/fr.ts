@@ -15,7 +15,6 @@ export const fr: Messages = {
     iosApp: "App iOS",
     androidApp: "App Android",
     terms: "Conditions",
-    privacy: "Confidentialité",
     security: "Sécurité",
   },
   home: {
@@ -31,8 +30,7 @@ export const fr: Messages = {
     downloadForAndroid: "Télécharger pour Android",
     sourceLink: "Volez notre code (légalement)",
     alsoOnPhone: "Aussi sur votre téléphone :",
-    screenshotAlt:
-      "Ocean exécutant des sous-agents Claude, Codex, Muse et Gemini dans un même fil",
+    screenshotAlt: "Ocean exécutant des sous-agents Claude, Codex, Muse et Gemini dans un même fil",
     endorsementsTitle: "Toléré par plus de {users} devs",
     endorsementsSub: "Certains en ont même dit du bien sur X.",
     endorsementsLabel: "Avis de développeurs",

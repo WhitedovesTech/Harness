@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
+import { Defs, LinearGradient, Path, Stop, Svg, SvgXml } from "react-native-svg";
 import { View } from "react-native";
 import {
   normalizeProviderAccentColor,
@@ -9,6 +9,7 @@ import {
 import { useId, useState } from "react";
 import { resolveOfficialAcpRegistryIconUrl } from "@ocean/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { bundledAcpRegistryIconXml } from "./acpRegistryBundledIcons";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
 import { cn } from "../lib/cn";
@@ -30,6 +31,7 @@ function AcpRegistryProviderIcon(props: {
   readonly size: number;
 }) {
   const iconUrl = resolveOfficialAcpRegistryIconUrl(props.iconUrl);
+  const bundledXml = iconUrl === null ? null : bundledAcpRegistryIconXml(iconUrl);
   const [image, setImage] = useState<{
     readonly iconUrl: string;
     readonly status: "loaded" | "failed";
@@ -39,25 +41,31 @@ function AcpRegistryProviderIcon(props: {
 
   return (
     <View style={{ width: props.size, height: props.size }}>
-      {!loaded ? <SymbolView name="robot" tintColor={props.color} size={props.size} /> : null}
-      {iconUrl !== null && currentImage?.status !== "failed" ? (
-        <Image
-          accessibilityIgnoresInvertColors
-          cachePolicy="memory-disk"
-          contentFit="contain"
-          recyclingKey={iconUrl}
-          source={{ uri: iconUrl }}
-          style={{
-            position: "absolute",
-            width: props.size,
-            height: props.size,
-            opacity: loaded ? 1 : 0,
-            tintColor: props.color,
-          }}
-          onError={() => setImage({ iconUrl, status: "failed" })}
-          onLoad={() => setImage({ iconUrl, status: "loaded" })}
-        />
-      ) : null}
+      {bundledXml !== null ? (
+        <SvgXml xml={bundledXml} width={props.size} height={props.size} color={props.color} />
+      ) : (
+        <>
+          {!loaded ? <SymbolView name="robot" tintColor={props.color} size={props.size} /> : null}
+          {iconUrl !== null && currentImage?.status !== "failed" ? (
+            <Image
+              accessibilityIgnoresInvertColors
+              cachePolicy="memory-disk"
+              contentFit="contain"
+              recyclingKey={iconUrl}
+              source={{ uri: iconUrl }}
+              style={{
+                position: "absolute",
+                width: props.size,
+                height: props.size,
+                opacity: loaded ? 1 : 0,
+                tintColor: props.color,
+              }}
+              onError={() => setImage({ iconUrl, status: "failed" })}
+              onLoad={() => setImage({ iconUrl, status: "loaded" })}
+            />
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

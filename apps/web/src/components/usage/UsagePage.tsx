@@ -41,6 +41,10 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { scopeThreadRef } from "@ocean/client-runtime/environment";
+import { Link } from "@tanstack/react-router";
+import { useQuietThreadShells } from "../../state/entities";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -83,6 +87,7 @@ import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
+import { UsageSystem } from "./UsageSystem";
 import {
   costTypeSegments,
   modelShare,
@@ -92,6 +97,7 @@ import {
 } from "./usageBreakdown";
 import {
   METRIC_OPTIONS,
+  USAGE_TABS,
   WINDOW_OPTIONS,
   resolveUsageShortcut,
   type UsageMetric,
@@ -109,7 +115,7 @@ import {
 } from "./usagePagePreferences";
 
 function isUsageMetric(value: string | null | undefined): value is UsageMetric {
-  return METRIC_OPTIONS.some((option) => option.value === value);
+  return USAGE_TABS.some((option) => option.value === value);
 }
 
 function isUsageWindowDays(value: number): value is UsagePagePreferences["windowDays"] {
@@ -182,12 +188,10 @@ export function UsagePage() {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const shortcutTitle = (
-    option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number],
-  ) => {
-    const shortcut = shortcutLabelForCommand(keybindings, option.command, {
-      context: { usagePageOpen: true },
-    });
+  const shortcutTitle = (option: (typeof USAGE_TABS)[number] | (typeof WINDOW_OPTIONS)[number]) => {
+    const shortcut = option.command
+      ? shortcutLabelForCommand(keybindings, option.command, { context: { usagePageOpen: true } })
+      : null;
     return shortcut
       ? gt("{label} ({shortcut})", { label: m(option.label), shortcut })
       : m(option.label);
@@ -202,6 +206,8 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
+  const showingSystem = metric === "system";
+  const periodless = showingLimits || showingSystem;
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -297,7 +303,7 @@ export function UsagePage() {
     event.preventDefault();
     event.stopPropagation();
     if (metricOption) selectMetric(metricOption.value);
-    if (periodOption && !showingLimits) selectWindow(periodOption.days);
+    if (periodOption && !periodless) selectWindow(periodOption.days);
   });
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- window capture keydown listener for usage metric, period, and close shortcuts
@@ -376,7 +382,7 @@ export function UsagePage() {
           end: formatDayShort(shownWindow.untilDay, locale),
         });
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
-  const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
+  const metricOptionLabel = USAGE_TABS.find((option) => option.value === metric)?.label;
   const topbarContent = (
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 @4xl/usage-header:flex">
       <WorkspaceBreadcrumb ariaLabel={gt("Usage breadcrumb")} className="min-w-0">
@@ -392,7 +398,7 @@ export function UsagePage() {
             selectedEnvironments={selectedEnvironments}
             selectedEnvironmentIds={selectedEnvironmentIds}
             onSelectionChange={setSelectedEnvironmentIds}
-            showUsageStatus={!showingLimits}
+            showUsageStatus={!periodless}
             refreshing={refreshingUsage}
             isPartial={isPartial}
             duplicateSources={merged.duplicateSources}
@@ -408,7 +414,7 @@ export function UsagePage() {
           />
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {!showingLimits ? (
+      {!periodless ? (
         <span className="hidden min-w-0 truncate text-xs text-muted-foreground @7xl/usage-header:block">
           {windowLabel}
         </span>
@@ -416,7 +422,7 @@ export function UsagePage() {
       <div className="ms-auto hidden shrink-0 items-center justify-end gap-2 @4xl/usage-header:flex">
         {/* Limits are always current, so they have no period. The period sits before the metric
             tabs so dropping it never moves them. */}
-        {showingLimits ? null : (
+        {periodless ? null : (
           <ToggleGroup
             aria-label={gt("Usage period")}
             variant="segmented"
@@ -442,25 +448,27 @@ export function UsagePage() {
             if (isUsageMetric(value)) selectMetric(value);
           }}
         >
-          {METRIC_OPTIONS.map((option) => (
+          {USAGE_TABS.map((option) => (
             <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
               {m(option.label)}
             </Toggle>
           ))}
         </ToggleGroup>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
+        {showingSystem ? null : (
+          <Button
+            onClick={refreshWindow}
+            aria-label={showingLimits ? gt("Refresh plans") : gt("Refresh usage")}
+            aria-busy={isRefreshing}
+            disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <RefreshIcon size="sm" refreshing={isRefreshing} />
+          </Button>
+        )}
       </div>
       <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
-        {showingLimits ? null : (
+        {periodless ? null : (
           <Select value={String(windowDays)} onValueChange={(value) => selectWindow(Number(value))}>
             <SelectTrigger
               aria-label={gt("Usage period")}
@@ -498,23 +506,25 @@ export function UsagePage() {
             <SelectValue>{metricOptionLabel && m(metricOptionLabel)}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {METRIC_OPTIONS.map((option) => (
+            {USAGE_TABS.map((option) => (
               <SelectItem key={option.value} value={option.value} title={shortcutTitle(option)}>
                 {m(option.label)}
               </SelectItem>
             ))}
           </SelectPopup>
         </Select>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
+        {showingSystem ? null : (
+          <Button
+            onClick={refreshWindow}
+            aria-label={showingLimits ? gt("Refresh plans") : gt("Refresh usage")}
+            aria-busy={isRefreshing}
+            disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <RefreshIcon size="sm" refreshing={isRefreshing} />
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -533,12 +543,22 @@ export function UsagePage() {
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
-                    ? gt("Connect an environment to see limits.")
+                    ? gt("Connect an environment to see plans.")
                     : gt("Connect an environment to see usage.")
                   : showingLimits
-                    ? gt("Select an environment to see limits.")
+                    ? gt("Select an environment to see plans.")
                     : gt("Select an environment to see usage.")}
               </p>
+            ) : showingSystem ? (
+              <div className="flex flex-col gap-6">
+                {selectedEnvironments.map((environment) => (
+                  <UsageSystem
+                    key={environment.environmentId}
+                    environmentId={environment.environmentId}
+                    label={selectedEnvironments.length > 1 ? environment.label : null}
+                  />
+                ))}
+              </div>
             ) : showingLimits ? (
               <UsageLimitsSection
                 selectedEnvironmentIds={selectedEnvironmentIds}
@@ -579,7 +599,7 @@ export function UsagePage() {
           </WorkspacePageContainer>
         </ScrollArea>
       </div>
-      {showingLimits ? null : (
+      {periodless ? null : (
         <UsageModelDialogHost
           models={merged.models}
           environments={selectedEnvironments}
@@ -639,6 +659,10 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const threadShells = useQuietThreadShells();
+  const threadTitles = new Map(
+    threadShells.map((shell) => [`${shell.environmentId}:${shell.id}`, shell.title] as const),
+  );
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
@@ -1137,6 +1161,71 @@ function UsageOverview({
           </div>
         ) : null}
       </section>
+
+      {merged.threads.length > 0 ? (
+        <section className={cn("flex flex-col gap-3", figureClass(loadingPartial))}>
+          <h2 className="text-sm font-medium text-foreground">
+            <T>By chat</T>
+          </h2>
+          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/50 shadow-xs">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/60 bg-muted/30 text-right text-xs text-muted-foreground">
+                  <th className="w-full py-2.5 pl-4 text-left font-medium">
+                    <T>Chat</T>
+                  </th>
+                  <th className="py-2.5 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Cost</T> : <T>Tokens</T>}
+                  </th>
+                  <th className="py-2.5 pr-4 pl-6 font-medium whitespace-nowrap">
+                    {metric === "cost" ? <T>Tokens</T> : <T>Cost</T>}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...merged.threads]
+                  .sort((a, b) =>
+                    metric === "cost" ? b.costUsd - a.costUsd : b.totalTokens - a.totalTokens,
+                  )
+                  .slice(0, 10)
+                  .map((thread) => {
+                    const title =
+                      threadTitles.get(`${thread.environmentId}:${thread.threadId}`) ??
+                      thread.threadId;
+                    return (
+                      <tr
+                        key={`${thread.environmentId}:${thread.threadId}`}
+                        className="border-b border-border/40 last:border-b-0 hover:bg-muted/40"
+                      >
+                        <td className="py-2.5 pl-4 whitespace-normal">
+                          <Link
+                            to="/$environmentId/$threadId"
+                            params={buildThreadRouteParams(
+                              scopeThreadRef(thread.environmentId, thread.threadId),
+                            )}
+                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                          >
+                            {title}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 pl-6 text-right font-medium whitespace-nowrap text-foreground tabular-nums">
+                          {metric === "cost"
+                            ? formatUsd(thread.costUsd, locale)
+                            : formatTokens(thread.totalTokens)}
+                        </td>
+                        <td className="py-2.5 pr-4 pl-6 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                          {metric === "cost"
+                            ? formatTokens(thread.totalTokens)
+                            : formatUsd(thread.costUsd, locale)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {merged.totalTokens > 0 ? (
         <section

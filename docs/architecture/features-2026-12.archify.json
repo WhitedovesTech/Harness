@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "features-2026-12",
+  "title": "Features landed Dec 2026 (map)",
+  "subtitle": "New surfaces and where they live — server services, contracts, and web settings; the Control admin is a separate app.",
+  "notes": [
+    "The api provider is a first-class driver behind the same ProviderAdapter boundary — see providers.html.",
+    "Subagent limits are enforced server-side (DelegationGuard + orchestration instructions), so every provider shows the user's limits.",
+    "Lean/Guided is a per-thread runtimePolicy.contextLevel: Lean drops Ocean's instruction prose but never the MCP tools.",
+    "PRs/Issues moved into Settings routes; the pages themselves keep their existing components."
+  ],
+  "components": [
+    {
+      "id": "api",
+      "label": "API provider",
+      "sublabel": "packages/provider-api\nagentLoop · HTTP/SSE · tools · MCP client",
+      "tone": "feature",
+      "col": 0,
+      "row": 0
+    },
+    {
+      "id": "subagents",
+      "label": "Subagent limits",
+      "sublabel": "DelegationGuard · contracts/settings\nSubagentsSettingsPanel",
+      "tone": "feature",
+      "col": 0,
+      "row": 1
+    },
+    {
+      "id": "lean",
+      "label": "Lean / Guided",
+      "sublabel": "per-thread contextLevel\nComposerContextLevel · runtimeInstructions",
+      "tone": "feature",
+      "col": 0,
+      "row": 2
+    },
+    {
+      "id": "core-surfaces",
+      "label": "Server + web + contracts",
+      "sublabel": "apps/server · apps/web\npackages/contracts · client-runtime",
+      "tone": "server",
+      "col": 2,
+      "row": 1
+    },
+    {
+      "id": "notebook",
+      "label": "Notebook (per-project)",
+      "sublabel": "ProjectNotebookService (revisions)\nProjectNotebookPanel · MCP tools",
+      "tone": "feature",
+      "col": 4,
+      "row": 0
+    },
+    {
+      "id": "temp",
+      "label": "Temp folder",
+      "sublabel": "TempStoreService\nTempSettingsPanel · keep/remove",
+      "tone": "feature",
+      "col": 4,
+      "row": 1
+    },
+    {
+      "id": "pr-issues",
+      "label": "PRs & Issues in Settings",
+      "sublabel": "_chat.settings.pull-requests / .issues\nSettingsSidebarNav",
+      "tone": "feature",
+      "col": 4,
+      "row": 2
+    },
+    {
+      "id": "admin",
+      "label": "Control admin redesign",
+      "sublabel": "apps/control · adminView.ts\nadmin.css · grouped navigation",
+      "tone": "admin",
+      "col": 2,
+      "row": 3
+    }
+  ],
+  "relations": [
+    { "from": "api", "to": "core-surfaces", "label": "registered in builtInDrivers" },
+    { "from": "subagents", "to": "core-surfaces", "label": "enforced in MCP delegation" },
+    { "from": "lean", "to": "core-surfaces", "label": "resolved per provider/model" },
+    { "from": "notebook", "to": "core-surfaces", "label": "RPC + MCP project tools" },
+    { "from": "temp", "to": "core-surfaces", "label": "RPC + MCP project tools" },
+    { "from": "pr-issues", "to": "core-surfaces", "label": "Settings routes, same pages" },
+    {
+      "from": "admin",
+      "to": "core-surfaces",
+      "label": "standalone @ocean/control app",
+      "style": "dashed"
+    }
+  ]
+}

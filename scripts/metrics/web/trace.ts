@@ -74,7 +74,7 @@ export type SourceMapper = (
 export const MARK_PREFIX = "client-metrics:";
 export const END_LABEL = "end";
 /** The longest a step is watched after its mark, when no end mark closes it sooner. */
-export const STEP_WINDOW_MS = 1_500;
+const STEP_WINDOW_MS = 1_500;
 const LONG_TASK_MS = 50;
 const INPUT_EVENTS = new Set(["click", "keydown", "wheel"]);
 /** Every sample sits under these; counting them inclusively says nothing. */
@@ -176,7 +176,7 @@ interface Profile {
 }
 
 /** The main thread's CPU profile, stitched from its chunks; empty without the profiler category. */
-export function cpuProfile(events: ReadonlyArray<TraceEvent>, thread: Thread): Profile {
+function cpuProfile(events: ReadonlyArray<TraceEvent>, thread: Thread): Profile {
   const byId = new Map<string, TraceEvent[]>();
   for (const event of events) {
     if (event.pid !== thread.pid || event.id === undefined) continue;

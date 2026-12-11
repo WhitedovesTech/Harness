@@ -47,7 +47,7 @@ export class VaultRunError extends Schema.TaggedError<VaultRunError>()("VaultRun
         const available = this.available ?? [];
         return `No vault secret named ${(this.missing ?? []).join(", ")} in this project. Available: ${
           available.length === 0
-            ? "none (the user adds them with the Vault button)"
+            ? "none (the user adds them with the .env button or in Account Vault)"
             : available.join(", ")
         }.`;
       }

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "id": "providers",
+  "title": "Provider adapters and transports",
+  "subtitle": "Every adapter sits behind the same boundary in provider-core and declares honest capabilities; only the transport to the runtime differs.",
+  "notes": [
+    "Orchestration and clients read declared capabilities, never provider names; routing is by provider instance, not driver kind.",
+    "Generic ACP follows the ACP spec strictly for non-first-party agents; dedicated drivers/vendored flavors are reserved for first-party integrations that need behavior outside the spec.",
+    "The api provider is the exception with no local CLI process: its agent loop talks HTTP/SSE to OpenAI- or Anthropic-style endpoints."
+  ],
+  "components": [
+    {
+      "id": "boundary",
+      "label": "ProviderAdapter boundary",
+      "sublabel": "capabilities · ProviderHost\npackages/provider-core/src/server",
+      "tone": "core",
+      "col": 1,
+      "row": 0
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "sublabel": "CodexAdapterV2",
+      "tone": "provider",
+      "col": 0,
+      "row": 1
+    },
+    {
+      "id": "claude",
+      "label": "Claude",
+      "sublabel": "ClaudeAdapterV2 (server)",
+      "tone": "provider",
+      "col": 1,
+      "row": 1
+    },
+    {
+      "id": "cursor",
+      "label": "Cursor",
+      "sublabel": "provider-cursor adapter",
+      "tone": "provider",
+      "col": 2,
+      "row": 1
+    },
+    {
+      "id": "grok",
+      "label": "Grok",
+      "sublabel": "provider-grok adapter",
+      "tone": "provider",
+      "col": 3,
+      "row": 1
+    },
+    {
+      "id": "opencode",
+      "label": "OpenCode",
+      "sublabel": "provider-opencode adapter",
+      "tone": "provider",
+      "col": 0,
+      "row": 2
+    },
+    {
+      "id": "antigravity",
+      "label": "Antigravity",
+      "sublabel": "AntigravityAdapterV2",
+      "tone": "provider",
+      "col": 1,
+      "row": 2
+    },
+    {
+      "id": "kiro",
+      "label": "Kiro",
+      "sublabel": "provider-kiro adapter",
+      "tone": "provider",
+      "col": 2,
+      "row": 2
+    },
+    {
+      "id": "pi",
+      "label": "Pi (reference)",
+      "sublabel": "provider-pi adapter",
+      "tone": "provider",
+      "col": 3,
+      "row": 2
+    },
+    {
+      "id": "muse",
+      "label": "Muse",
+      "sublabel": "provider-muse adapter",
+      "tone": "provider",
+      "col": 0,
+      "row": 3
+    },
+    {
+      "id": "fx",
+      "label": "fx",
+      "sublabel": "provider-fx adapter",
+      "tone": "provider",
+      "col": 1,
+      "row": 3
+    },
+    {
+      "id": "api",
+      "label": "API provider (new)",
+      "sublabel": "provider-api · agent loop",
+      "tone": "provider",
+      "col": 2,
+      "row": 3
+    },
+    {
+      "id": "acp-registry",
+      "label": "Generic ACP Registry",
+      "sublabel": "provider-acp-registry",
+      "tone": "provider",
+      "col": 3,
+      "row": 3
+    },
+    {
+      "id": "runtimes",
+      "label": "Provider runtimes",
+      "sublabel": "CLI processes · ACP agents · SDKs · HTTP APIs",
+      "tone": "external",
+      "col": 1,
+      "row": 4
+    }
+  ],
+  "relations": [
+    { "from": "boundary", "to": "claude", "label": "all adapters implement this contract" },
+    { "from": "codex", "to": "runtimes", "label": "app-server protocol" },
+    { "from": "claude", "to": "runtimes", "label": "native adapter / Agent SDK" },
+    { "from": "cursor", "to": "runtimes", "label": "Cursor SDK / Agent SDK" },
+    { "from": "grok", "to": "runtimes", "label": "ACP over CLI" },
+    { "from": "opencode", "to": "runtimes", "label": "SDK / local runtime" },
+    { "from": "antigravity", "to": "runtimes", "label": "ACP over CLI" },
+    { "from": "kiro", "to": "runtimes", "label": "ACP over CLI" },
+    { "from": "pi", "to": "runtimes", "label": "RPC over CLI process" },
+    { "from": "muse", "to": "runtimes", "label": "native SDK / protocol" },
+    { "from": "fx", "to": "runtimes", "label": "ACP over CLI" },
+    { "from": "api", "to": "runtimes", "label": "HTTP / SSE, no CLI" },
+    { "from": "acp-registry", "to": "runtimes", "label": "generic ACP" }
+  ]
+}

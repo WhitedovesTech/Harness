@@ -1,5 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+
+import { preloadThreadRouteView } from "../components/threadRouteViewPreload";
 
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
@@ -10,10 +12,24 @@ import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 
 const ThreadRouteView = lazy(() =>
-  import("../components/ThreadRouteView").then((module) => ({ default: module.ThreadRouteView })),
+  preloadThreadRouteView().then((module) => ({ default: module.ThreadRouteView })),
 );
 
 function ChatRouteLayout() {
+  // Warm the thread chunk during idle so the first thread open does not blank the content
+  // area behind the Suspense fallback while it downloads.
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- schedules the thread chunk preload on the browser idle callback while this layout is mounted
+  useEffect(() => {
+    const preload = () => {
+      void preloadThreadRouteView().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(preload, { timeout: 2_000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(preload, 1_000);
+    return () => clearTimeout(timer);
+  }, []);
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (

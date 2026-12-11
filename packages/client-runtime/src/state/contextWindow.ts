@@ -39,6 +39,8 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
   readonly remainingTokens: number | null;
   readonly usedPercentage: number | null;
   readonly remainingPercentage: number | null;
+  /** Set when this reading is the context a compaction left behind: the size it started from. */
+  readonly compactedFromTokens: number | null;
   readonly updatedAt: string;
 };
 
@@ -106,6 +108,7 @@ function compactionSnapshot(
     remainingTokens: maxTokens !== null ? Math.max(0, Math.round(maxTokens - usedTokens)) : null,
     usedPercentage,
     remainingPercentage: usedPercentage !== null ? Math.max(0, 100 - usedPercentage) : null,
+    compactedFromTokens: asFiniteNumber(item.beforeTokenCount),
     inputTokens: null,
     cachedInputTokens: null,
     outputTokens: null,
@@ -170,6 +173,7 @@ export function deriveLatestContextWindowSnapshot(
       remainingTokens,
       usedPercentage,
       remainingPercentage,
+      compactedFromTokens: null,
       inputTokens: liveUsage.inputTokens ?? null,
       cachedInputTokens: liveUsage.cachedInputTokens ?? null,
       outputTokens: liveUsage.outputTokens ?? null,
@@ -205,6 +209,7 @@ export function deriveLatestContextWindowSnapshot(
       remainingTokens: maxTokens === null ? null : Math.max(0, Math.round(maxTokens - usedTokens)),
       usedPercentage,
       remainingPercentage: usedPercentage === null ? null : Math.max(0, 100 - usedPercentage),
+      compactedFromTokens: null,
       inputTokens: asFiniteNumber(providerUsage.inputTokens),
       cachedInputTokens: asFiniteNumber(providerUsage.cachedInputTokens),
       outputTokens: asFiniteNumber(providerUsage.outputTokens),

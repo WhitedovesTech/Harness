@@ -12,10 +12,10 @@ function Workspace(props: { open: boolean; present?: boolean; children?: ReactNo
       <div data-workspace-area="composer">
         <input aria-label="Message New thread" />
       </div>
-      <button type="button" aria-label="Toggle right panel" data-right-panel-toggle />
+      <button type="button" aria-label="Toggle Inspector" data-right-panel-toggle />
       {(props.present ?? true) ? (
         <PreviewPanelShell mode="inline" open={props.open}>
-          {props.children ?? <div role="region" aria-label="Open a surface" tabIndex={-1} />}
+          {props.children ?? <div role="region" aria-label="Open a tool" tabIndex={-1} />}
         </PreviewPanelShell>
       ) : null}
     </div>
@@ -26,7 +26,7 @@ function Workspace(props: { open: boolean; present?: boolean; children?: ReactNo
 async function openPanelFromComposer(screen: Screen) {
   await userEvent.click(screen.getByRole("textbox", { name: "Message New thread" }));
   await screen.rerender(<Workspace open />);
-  await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+  await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
 }
 
 describe("PreviewPanelShell focus", () => {
@@ -69,16 +69,16 @@ describe("PreviewPanelShell focus", () => {
   it("keeps the composer as the origin after focus visits a menu portalled from the panel", async () => {
     const panel = (open: boolean) => (
       <Workspace open={open}>
-        <div role="region" aria-label="Open a surface" tabIndex={-1} />
+        <div role="region" aria-label="Open a tool" tabIndex={-1} />
         {createPortal(<button type="button">Add panel surface</button>, document.body)}
       </Workspace>
     );
     await using screen = await render(panel(false));
     await userEvent.click(screen.getByRole("textbox", { name: "Message New thread" }));
     await screen.rerender(panel(true));
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
     await act(() => page.getByRole("button", { name: "Add panel surface" }).element().focus());
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
 
     await screen.rerender(panel(false));
 
@@ -96,22 +96,22 @@ describe("PreviewPanelShell focus", () => {
           <button type="button">Copy message</button>
           <div style={{ height: 2000 }} />
         </div>
-        <button type="button" aria-label="Toggle right panel" data-right-panel-toggle />
+        <button type="button" aria-label="Toggle Inspector" data-right-panel-toggle />
         <PreviewPanelShell mode="inline" open={open}>
-          <div role="region" aria-label="Open a surface" tabIndex={-1} />
+          <div role="region" aria-label="Open a tool" tabIndex={-1} />
         </PreviewPanelShell>
       </div>
     );
     await using screen = await render(layout(false));
     await userEvent.click(screen.getByRole("button", { name: "Copy message" }));
     await screen.rerender(layout(true));
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
     const timeline = screen.getByTestId("timeline").element();
     timeline.scrollTop = 1500;
 
     await screen.rerender(layout(false));
 
-    await expect.element(screen.getByRole("button", { name: "Toggle right panel" })).toHaveFocus();
+    await expect.element(screen.getByRole("button", { name: "Toggle Inspector" })).toHaveFocus();
     expect(timeline.scrollTop).toBe(1500);
   });
 
@@ -122,21 +122,21 @@ describe("PreviewPanelShell focus", () => {
         <div data-workspace-area={drawerOpen ? "terminal" : undefined}>
           <input aria-label="Terminal input" />
         </div>
-        <button type="button" aria-label="Toggle right panel" data-right-panel-toggle />
+        <button type="button" aria-label="Toggle Inspector" data-right-panel-toggle />
         <PreviewPanelShell mode="inline" open={open}>
-          <div role="region" aria-label="Open a surface" tabIndex={-1} />
+          <div role="region" aria-label="Open a tool" tabIndex={-1} />
         </PreviewPanelShell>
       </div>
     );
     await using screen = await render(layout(false, true));
     await userEvent.click(screen.getByRole("textbox", { name: "Terminal input" }));
     await screen.rerender(layout(true, true));
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
     await screen.rerender(layout(true, false));
 
     await screen.rerender(layout(false, false));
 
-    await expect.element(screen.getByRole("button", { name: "Toggle right panel" })).toHaveFocus();
+    await expect.element(screen.getByRole("button", { name: "Toggle Inspector" })).toHaveFocus();
   });
 
   it("does not return focus to the origin of an earlier open", async () => {
@@ -147,22 +147,22 @@ describe("PreviewPanelShell focus", () => {
     await expect.element(composer).toHaveFocus();
     await act(() => composer.element().blur());
     await screen.rerender(<Workspace open />);
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
 
     await screen.rerender(<Workspace open={false} />);
 
-    await expect.element(screen.getByRole("button", { name: "Toggle right panel" })).toHaveFocus();
+    await expect.element(screen.getByRole("button", { name: "Toggle Inspector" })).toHaveFocus();
   });
 
   it("returns focus to the toggle when a panel opened from it collapses", async () => {
     await using screen = await render(<Workspace open={false} />);
     await userEvent.click(screen.getByRole("textbox", { name: "Message New thread" }));
-    await userEvent.click(screen.getByRole("button", { name: "Toggle right panel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Toggle Inspector" }));
     await screen.rerender(<Workspace open />);
-    await act(() => screen.getByRole("region", { name: "Open a surface" }).element().focus());
+    await act(() => screen.getByRole("region", { name: "Open a tool" }).element().focus());
 
     await screen.rerender(<Workspace open={false} />);
 
-    await expect.element(screen.getByRole("button", { name: "Toggle right panel" })).toHaveFocus();
+    await expect.element(screen.getByRole("button", { name: "Toggle Inspector" })).toHaveFocus();
   });
 });

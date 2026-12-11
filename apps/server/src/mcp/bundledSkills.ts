@@ -178,16 +178,5 @@ export async function syncBundledSkills(input: {
   }
   await saveManifest();
 
-  const notices = "THIRD_PARTY_NOTICES.md";
-  if (sourceEntries.some((entry) => entry.isFile() && entry.name === notices)) {
-    const source = await NodeFSP.readFile(NodePath.join(input.source, notices));
-    const dest = NodePath.join(input.destination, notices);
-    const current = (await lstatIfPresent(dest))?.isFile()
-      ? await NodeFSP.readFile(dest)
-      : undefined;
-    if (!current?.equals(source) && (current || !(await lstatIfPresent(dest)))) {
-      await NodeFSP.writeFile(dest, source);
-    }
-  }
   return new Set(manifest.keys());
 }

@@ -1,6 +1,10 @@
 mod server;
+#[cfg(windows)]
+mod webview;
+#[cfg(windows)]
+mod window_chrome;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use server::{is_local_app_url, stop_child, ManagedServer};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -19,6 +24,7 @@ struct AppState {
     child: Arc<Mutex<Option<Child>>>,
     startup_lock: Mutex<()>,
     exiting: AtomicBool,
+    window_ready: AtomicBool,
     update_check_in_progress: AtomicBool,
     port: Mutex<Option<u16>>,
     url: Mutex<Option<String>>,
@@ -50,6 +56,77 @@ fn show_message_dialog_async(
     });
 }
 
+#[derive(Deserialize, PartialEq, Eq)]
+struct UpdateAccess {
+    address: url::Url,
+    token: String,
+}
+
+async fn update_access(state: &AppState) -> Option<UpdateAccess> {
+    let (port, secret) = {
+        let server = state.server.lock().ok()?;
+        let server = server.as_ref()?;
+        (server.port, server.update_secret.clone())
+    };
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?
+        .post(format!("http://127.0.0.1:{port}/api/desktop/update-access"))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()
+}
+
+fn update_request(access: &UpdateAccess, version: &str) -> Option<(url::Url, String)> {
+    let loopback = matches!(
+        access.address.host_str(),
+        Some("127.0.0.1" | "localhost" | "[::1]")
+    );
+    if access.address.scheme() != "https" && !(access.address.scheme() == "http" && loopback) {
+        return None;
+    }
+    let target = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => "windows-x86_64",
+        ("macos", "aarch64") => "darwin-aarch64",
+        ("macos", "x86_64") => "darwin-x86_64",
+        ("linux", "x86_64") => "linux-x86_64",
+        _ => return None,
+    };
+    let endpoint = access
+        .address
+        .join(&format!("/v1/updates/{target}/{version}"))
+        .ok()?;
+    Some((endpoint, format!("Bearer {}", access.token)))
+}
+
+#[cfg(test)]
+mod control_update_tests {
+    use super::*;
+
+    #[test]
+    fn control_update_request_has_the_session_header() {
+        let access = UpdateAccess {
+            address: "https://control.example.test".parse().unwrap(),
+            token: "test-session".into(),
+        };
+        if let Some((endpoint, bearer)) = update_request(&access, "1.2.3") {
+            assert_eq!(endpoint.origin(), access.address.origin());
+            assert!(endpoint.path().starts_with("/v1/updates/"));
+            assert!(endpoint.path().ends_with("/1.2.3"));
+            assert_eq!(bearer, "Bearer test-session");
+        }
+    }
+}
+
 fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
     if state
         .update_check_in_progress
@@ -61,7 +138,29 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
 
     tauri::async_runtime::spawn(async move {
         let _guard = AtomicFlagGuard(&state.update_check_in_progress);
-        let updater = match app.updater() {
+        let Some(access) = update_access(&state).await else {
+            if interactive {
+                show_message_dialog_async(
+                    app,
+                    "Ocean Update".into(),
+                    "Sign in to Ocean to check for updates.".into(),
+                    MessageDialogKind::Info,
+                );
+            }
+            return;
+        };
+        let Some((endpoint, bearer)) =
+            update_request(&access, &app.package_info().version.to_string())
+        else {
+            return;
+        };
+        let updater = match app
+            .updater_builder()
+            .configure_client(|client| client.redirect(reqwest::redirect::Policy::none()))
+            .endpoints(vec![endpoint])
+            .and_then(|builder| builder.header(reqwest::header::AUTHORIZATION, bearer))
+            .and_then(|builder| builder.build())
+        {
             Ok(updater) => updater,
             Err(err) => {
                 if interactive {
@@ -78,6 +177,11 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
 
         match updater.check().await {
             Ok(Some(update)) => {
+                if update.download_url.origin() != access.address.origin()
+                    || !update.download_url.path().starts_with("/v1/downloads/")
+                {
+                    return;
+                }
                 let mut msg = format!("Update to v{} available.", update.version);
                 if let Some(body) = update
                     .body
@@ -106,7 +210,7 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
                 .await
                 .unwrap_or(false);
 
-                if !confirmed {
+                if !confirmed || update_access(&state).await.as_ref() != Some(&access) {
                     return;
                 }
 
@@ -173,7 +277,7 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
     });
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct StartupStatePayload {
     status: String,
     url: Option<String>,
@@ -200,6 +304,20 @@ fn authorize_window(
     } else {
         Err("Unauthorized webview origin".into())
     }
+}
+
+fn emit_startup_state(app: &AppHandle, event: &str, state: &AppState) {
+    let payload = StartupStatePayload {
+        status: state
+            .status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| "Starting Ocean…".to_string()),
+        url: state.url.lock().ok().and_then(|u| u.clone()),
+        error: state.error.lock().ok().and_then(|e| e.clone()),
+        logs: state.logs.lock().map(|l| l.clone()).unwrap_or_default(),
+    };
+    let _ = app.emit_to("main", event, payload);
 }
 
 #[tauri::command]
@@ -274,6 +392,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 if let Ok(mut l) = state.logs.lock() {
                     *l = logs;
                 }
+                emit_startup_state(&app, "startup-ready", &state);
             }
             Err(message) => {
                 if let Ok(mut s) = state.status.lock() {
@@ -282,6 +401,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 if let Ok(mut e) = state.error.lock() {
                     *e = Some(message);
                 }
+                emit_startup_state(&app, "startup-error", &state);
             }
         }
     });
@@ -351,10 +471,274 @@ fn check_for_updates(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<AppState>>,
+    interactive: Option<bool>,
 ) -> Result<(), String> {
     authorize_window(&window, &state, false)?;
-    check_for_updates_async(app, Arc::clone(&state), true);
+    check_for_updates_async(app, Arc::clone(&state), interactive.unwrap_or(true));
     Ok(())
+}
+
+/// The kill switch for Beast Mode. It is pressed while another app has focus, so it is a global
+/// shortcut owned by this process and it reaches the server directly, not through the web view.
+const BEAST_MODE_HOTKEY: &str = "Ctrl+Alt+Shift+Escape";
+
+async fn stop_beast_mode(state: &AppState) {
+    let access = state
+        .server
+        .lock()
+        .ok()
+        .and_then(|server| server.as_ref().map(|s| (s.port, s.update_secret.clone())));
+    let Some((port, secret)) = access else {
+        return;
+    };
+    let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+    else {
+        return;
+    };
+    if let Err(error) = client
+        .post(format!(
+            "http://127.0.0.1:{port}/api/desktop/beast-mode/stop"
+        ))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+    {
+        eprintln!("Could not stop Beast Mode from the shortcut: {error}");
+    }
+}
+
+/// Armed while Beast Mode is on and released when it is off, so the keys are free the rest of the time.
+#[tauri::command]
+fn set_beast_mode_hotkey(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    enabled: bool,
+) -> Result<(), String> {
+    authorize_window(&window, &state, false)?;
+    let shortcuts = app.global_shortcut();
+    if shortcuts.is_registered(BEAST_MODE_HOTKEY) {
+        shortcuts
+            .unregister(BEAST_MODE_HOTKEY)
+            .map_err(|error| error.to_string())?;
+    }
+    // Shown in the taskbar and the window switcher, so it is visible without Ocean in front.
+    let _ = window.set_title(if enabled {
+        "Ocean - Beast Mode is on"
+    } else {
+        "Ocean"
+    });
+    if !enabled {
+        return Ok(());
+    }
+    let state = Arc::clone(state.inner());
+    shortcuts
+        .on_shortcut(BEAST_MODE_HOTKEY, move |_app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let state = Arc::clone(&state);
+                tauri::async_runtime::spawn(async move { stop_beast_mode(&state).await });
+            }
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod beast_mode_hotkey_tests {
+    use super::*;
+
+    #[test]
+    fn kill_switch_shortcut_is_valid() {
+        assert!(BEAST_MODE_HOTKEY
+            .parse::<tauri_plugin_global_shortcut::Shortcut>()
+            .is_ok());
+    }
+}
+
+const POPOUT_PREFIX: &str = "popout-";
+const POPOUT_CLOSED_EVENT: &str = "ocean://popout-closed";
+
+/// Pop-out windows are named by the web app, so the name is checked before it reaches a window.
+fn is_popout_label(label: &str) -> bool {
+    label.strip_prefix(POPOUT_PREFIX).is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.len() <= 48
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
+}
+
+/// Width and height of a new pop-out: a small picture-in-picture window, or an ordinary one.
+fn popout_default_size(floating: bool) -> (f64, f64) {
+    if floating {
+        (420.0, 300.0)
+    } else {
+        (960.0, 680.0)
+    }
+}
+
+/// The main window opens and closes pop-outs; a pop-out may only close or pin itself.
+fn authorize_popout_caller(
+    window: &tauri::WebviewWindow,
+    state: &AppState,
+    target: &str,
+) -> Result<(), String> {
+    if !is_popout_label(target) {
+        return Err("Not a pop-out window".into());
+    }
+    if window.label() == "main" {
+        return authorize_window(window, state, false);
+    }
+    let url = window.url().map_err(|err| err.to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    if window.label() == target && url.scheme() == "http" && is_local_app_url(&url, port) {
+        Ok(())
+    } else {
+        Err("Unauthorized webview origin".into())
+    }
+}
+
+/// Opens a pop-out showing one Ocean page, or reuses the window if it is already open. Floating
+/// stays above other apps. Size and position come back from the window-state plugin, so each
+/// window reopens where it was left.
+#[tauri::command]
+fn popout_open(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+    url: String,
+    title: String,
+    floating: bool,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    if window.label() != "main" {
+        return Err("Only the main window opens pop-outs".into());
+    }
+    let url: url::Url = url
+        .parse()
+        .map_err(|_| "Invalid pop-out address".to_string())?;
+    let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+    if url.scheme() != "http" || !is_local_app_url(&url, port) {
+        return Err("Pop-outs can only show Ocean".into());
+    }
+    if let Some(existing) = app.get_webview_window(&label) {
+        if existing.url().map_err(|error| error.to_string())? != url {
+            existing.navigate(url).map_err(|error| error.to_string())?;
+            existing
+                .set_title(&title)
+                .map_err(|error| error.to_string())?;
+        }
+        existing
+            .set_always_on_top(floating)
+            .map_err(|error| error.to_string())?;
+        let _ = existing.unminimize();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let (width, height) = popout_default_size(floating);
+    let nav_port = Arc::clone(state.inner());
+    let nav_app = app.clone();
+    let new_win_state = Arc::clone(state.inner());
+    let new_win_app = app.clone();
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
+        .title(title)
+        .inner_size(width, height)
+        .min_inner_size(240.0, 160.0)
+        .always_on_top(floating)
+        .browser_accelerator_keys(false)
+        .initialization_script("window.__OCEAN_TAURI__ = true;")
+        .on_navigation(move |url| {
+            let port = nav_port.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+            if is_local_app_url(url, port) {
+                true
+            } else {
+                let _ = open_url_in_system_browser(&nav_app, url.as_str());
+                false
+            }
+        })
+        .on_new_window(move |url, _features| {
+            let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
+            if (url.scheme() == "http" || url.scheme() == "https") && !is_local_app_url(&url, port)
+            {
+                let _ = open_url_in_system_browser(&new_win_app, url.as_str());
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+/// Floating and Window differ only by this flag, so the menu can switch a window without reloading it.
+#[tauri::command]
+fn popout_set_always_on_top(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+    enabled: bool,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    app.get_webview_window(&label)
+        .ok_or_else(|| "That pop-out is not open".to_string())?
+        .set_always_on_top(enabled)
+        .map_err(|error| error.to_string())
+}
+
+/// Closing, by either side, ends in the `popout-closed` event so the main window returns the tab.
+#[tauri::command]
+fn popout_close(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    label: String,
+) -> Result<(), String> {
+    authorize_popout_caller(&window, &state, &label)?;
+    match app.get_webview_window(&label) {
+        Some(target) => target.close().map_err(|error| error.to_string()),
+        None => Ok(()),
+    }
+}
+
+fn notify_popout_closed(app: &AppHandle, label: &str) {
+    if is_popout_label(label) {
+        let _ = app.emit_to("main", POPOUT_CLOSED_EVENT, label.to_string());
+    }
+}
+
+#[cfg(test)]
+mod popout_tests {
+    use super::*;
+
+    #[test]
+    fn only_web_chosen_popout_names_are_accepted() {
+        assert!(is_popout_label("popout-preview"));
+        assert!(is_popout_label("popout-terminal-2"));
+        for bad in [
+            "main",
+            "popout-",
+            "popout",
+            "Popout-preview",
+            "popout-Preview",
+            "popout-a/b",
+            "popout-a b",
+            &format!("popout-{}", "a".repeat(49)),
+        ] {
+            assert!(!is_popout_label(bad), "{bad} must be refused");
+        }
+    }
+
+    #[test]
+    fn floating_is_a_small_window() {
+        let (floating_width, floating_height) = popout_default_size(true);
+        let (window_width, window_height) = popout_default_size(false);
+        assert!(floating_width < window_width && floating_height < window_height);
+    }
 }
 
 #[tauri::command]
@@ -373,6 +757,13 @@ async fn pick_folder(
 }
 
 fn focus_main_window(app: &AppHandle) {
+    if !app
+        .state::<Arc<AppState>>()
+        .window_ready
+        .load(Ordering::SeqCst)
+    {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -380,9 +771,36 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+#[tauri::command]
+fn show_main_window(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Arc<AppState>>,
+    custom_frame: Option<bool>,
+) -> Result<(), String> {
+    authorize_window(&window, &state, true)?;
+    if !state.window_ready.swap(true, Ordering::SeqCst) {
+        #[cfg(windows)]
+        if custom_frame == Some(true) {
+            if let Err(error) = window
+                .set_decorations(false)
+                .and_then(|_| window_chrome::install(&window))
+            {
+                eprintln!("Could not initialize the Windows title bar: {error}");
+            }
+        }
+        focus_main_window(&app);
+    }
+    Ok(())
+}
+
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
     spawn_server_async(app.clone(), Arc::clone(state));
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        if let Err(error) = window_chrome::uninstall(&window) {
+            eprintln!("Could not restore the startup window frame: {error}");
+        }
         if let Ok(splash) = "tauri://localhost/index.html".parse() {
             let _ = window.navigate(splash);
         }
@@ -456,6 +874,8 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    // The update access request builds a client before the updater plugin initializes TLS.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let state = Arc::new(AppState {
         status: Mutex::new("Starting Ocean…".to_string()),
         ..Default::default()
@@ -464,17 +884,40 @@ pub fn run() {
     let state_for_exit = Arc::clone(&state);
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            focus_main_window(app)
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_startup_state,
+            show_main_window,
             retry_start_server,
             open_external_url,
             pick_folder,
-            check_for_updates
+            check_for_updates,
+            set_beast_mode_hotkey,
+            popout_open,
+            popout_set_always_on_top,
+            popout_close
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                notify_popout_closed(window.app_handle(), window.label());
+            }
+        })
         .setup(move |app| {
             let app_handle = app.handle().clone();
             spawn_server_async(app_handle.clone(), Arc::clone(&state_for_setup));
@@ -490,8 +933,13 @@ pub fn run() {
             let nav_app = app_handle.clone();
             let new_win_state = Arc::clone(&state_for_setup);
             let new_win_app = app_handle.clone();
-            WebviewWindowBuilder::from_config(&app_handle, &window_config)?
-                .initialization_script("window.__OCEAN_TAURI__ = true;")
+            let window = WebviewWindowBuilder::from_config(&app_handle, &window_config)?
+                .browser_accelerator_keys(false)
+                .initialization_script(if cfg!(windows) {
+                    "window.__OCEAN_TAURI__ = true; window.__OCEAN_TAURI_FRAME__ = true;"
+                } else {
+                    "window.__OCEAN_TAURI__ = true;"
+                })
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
                     if is_local_app_url(url, port) {
@@ -511,9 +959,12 @@ pub fn run() {
                     tauri::webview::NewWindowResponse::Deny
                 })
                 .build()?;
+            #[cfg(windows)]
+            webview::disable_default_context_menu(&window)?;
+            #[cfg(not(windows))]
+            drop(window);
 
             build_tray(&app_handle, Arc::clone(&state_for_setup))?;
-            check_for_updates_async(app_handle, state_for_setup, false);
             Ok(())
         })
         .build(tauri::generate_context!())

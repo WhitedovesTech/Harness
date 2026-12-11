@@ -1,3 +1,4 @@
+import { AgentIcon } from "~/components/Icons";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -8,7 +9,7 @@ import {
 } from "@ocean/contracts";
 
 import { cn } from "../../lib/utils";
-import { BotIcon } from "lucide-react";
+import { bundledAcpRegistryIconSource } from "./acpRegistryBundledIcons";
 
 const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
 const MAX_ICON_BYTES = 512 * 1_024;
@@ -107,12 +108,18 @@ export function AcpRegistryAgentIcon({
 }) {
   const colorFilterId = useId();
   const iconUrl = resolveOfficialAcpRegistryIconUrl(icon);
+  const bundledSource = iconUrl === null ? null : bundledAcpRegistryIconSource(iconUrl);
   // Render only after the load pipeline resolves, so the fallback icon does
-  // not flash a broken image.
-  const source = AsyncResult.getOrElse(
-    useAtomValue(iconUrl === null ? NO_ICON_SOURCE_ATOM : acpRegistryIconSourceAtom(iconUrl)),
+  // not flash a broken image. Bundled icons are local, so they skip the load.
+  const loadedSource = AsyncResult.getOrElse(
+    useAtomValue(
+      iconUrl === null || bundledSource !== null
+        ? NO_ICON_SOURCE_ATOM
+        : acpRegistryIconSourceAtom(iconUrl),
+    ),
     () => null,
   );
+  const source = bundledSource ?? loadedSource;
   const [image, setImage] = useState<{
     readonly source: string;
     readonly status: "loaded" | "failed";
@@ -138,7 +145,7 @@ export function AcpRegistryAgentIcon({
         </defs>
       </svg>
       {status !== "loaded" ? (
-        <BotIcon
+        <AgentIcon
           aria-hidden
           className={cn("size-4", fallbackClassName)}
           data-slot="acp-icon-fallback"

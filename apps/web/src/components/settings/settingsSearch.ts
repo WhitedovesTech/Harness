@@ -1,5 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
-import { isElectron } from "~/env";
+import { isElectron, isTauri } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@ocean/contracts";
 import type { EnvironmentId } from "@ocean/contracts";
@@ -18,6 +18,7 @@ import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type SettingsPath =
+  | "/settings/account"
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
@@ -29,6 +30,9 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/threads"
+  | "/settings/pull-requests"
+  | "/settings/issues"
+  | "/settings/subagents"
   | "/settings/browser"
   | "/settings/devices"
   | "/settings/scheduled-tasks"
@@ -38,6 +42,8 @@ export type SettingsPath =
   | "/settings/access"
   | "/settings/secrets"
   | "/settings/maintenance"
+  | "/settings/beast-mode"
+  | "/settings/temp"
   | "/settings/labs"
   | "/settings/about"
   | "/settings/archived";
@@ -97,6 +103,7 @@ export interface SettingsSearchAvailability {
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+  "/settings/account": msg("Account"),
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -107,6 +114,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
+  "/settings/pull-requests": msg("Pull requests"),
+  "/settings/issues": msg("Issues"),
+  "/settings/subagents": msg("Subagents"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
@@ -116,6 +126,8 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
+  "/settings/beast-mode": msg("Beast Mode"),
+  "/settings/temp": msg("Temp"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
@@ -140,9 +152,9 @@ type SettingsNavGroup = {
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
-    heading: msg("Preferences"),
-    headingHidden: true,
+    heading: msg("You"),
     paths: [
+      "/settings/account",
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
@@ -153,27 +165,38 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: msg("Agents"),
+    heading: msg("Agents & models"),
     paths: [
       "/settings/providers",
       "/settings/threads",
+      "/settings/subagents",
       "/settings/browser",
       "/settings/devices",
       "/settings/scheduled-tasks",
     ],
   },
   {
-    heading: msg("Code"),
+    heading: msg("Workspace"),
     paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
   },
   {
-    heading: msg("Connections"),
+    heading: msg("Repository"),
+    paths: ["/settings/pull-requests", "/settings/issues"],
+  },
+  {
+    heading: msg("Network"),
     paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
   },
   {
-    heading: msg("More"),
-    headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    heading: msg("Advanced"),
+    paths: [
+      "/settings/beast-mode",
+      "/settings/temp",
+      "/settings/maintenance",
+      "/settings/labs",
+      "/settings/about",
+      "/settings/archived",
+    ],
   },
 ];
 
@@ -182,11 +205,29 @@ const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) 
   paths: group.paths.filter((path) => path !== "/settings/secrets"),
 }));
 
+const TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS = new Set([
+  "browser-profiles",
+  "browser-default-profile",
+  "browser-default-viewport",
+  "browser-default-zoom",
+  "browser-default-appearance",
+  "browser-recording-frame-rate",
+  "browser-recording-key-presses",
+  "browser-recording-mouse-presses",
+  "browser-link-target",
+  "browser-auto-show-floating-preview",
+]);
+
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  return hasSecretProvidersEnvironment
+  const base = hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+  if (!isTauri()) return base;
+  return base.map((group) => ({
+    ...group,
+    paths: group.paths.filter((path) => path !== "/settings/snap-shot"),
+  }));
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -253,6 +294,8 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 export const SETTINGS_SEARCH_ITEMS = [
+  { id: "repository-pull-requests", title: msg("Pull requests"), to: "/settings/pull-requests" },
+  { id: "repository-issues", title: msg("Issues"), to: "/settings/issues" },
   {
     id: "storage-worktree-keep-when",
     targetId: "storage-worktrees",
@@ -388,7 +431,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-details-items",
-    title: msg("Thread details"),
+    title: msg("Context"),
     to: "/settings/appearance",
     searchTerms: [
       msg(
@@ -580,6 +623,41 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "workflows-beta",
     scope: "environment",
     searchTerms: [msg("workflow history retention delete old skipped runs webhook")],
+  },
+  {
+    id: "subagent-running-limit",
+    title: msg("Max running subagents"),
+    to: "/settings/subagents",
+    scope: "environment",
+    searchTerms: [
+      msg("subagent concurrency parallel delegation running limit cap per chat thread tree"),
+    ],
+  },
+  {
+    id: "subagent-subscription-limit",
+    title: msg("Subagents per subscription account"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [
+      msg("subagent subscription account concurrency rate limit advanced claude codex"),
+    ],
+  },
+  {
+    id: "subagent-api-limit",
+    title: msg("Subagents per API provider"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [msg("subagent api key provider concurrency advanced opencode bedrock vertex")],
+  },
+  {
+    id: "subagent-app-wide-limit",
+    title: msg("Subagents across all chats"),
+    to: "/settings/subagents",
+    targetId: "subagents-advanced",
+    scope: "environment",
+    searchTerms: [msg("subagent app wide total all chats server concurrency advanced")],
   },
   {
     id: "prompt-suggestions-beta",
@@ -1003,12 +1081,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("onboarding setup first run getting started agents import projects")],
   },
   {
-    id: "privacy-policy",
-    title: msg("Privacy policy"),
-    to: "/settings/about",
-    searchTerms: [msg("telemetry analytics usage data tracking legal opt out")],
-  },
-  {
     id: "telemetry-export",
     title: msg("OpenTelemetry export"),
     to: "/settings/diagnostics",
@@ -1033,9 +1105,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "open-source-licenses",
-    title: msg("Open source licenses"),
-    to: "/settings/about",
+    id: "account-profile",
+    title: msg("Profile"),
+    to: "/settings/account",
+    searchTerms: [msg("account name email sign in log out user")],
   },
   {
     id: "keybindings",
@@ -1530,6 +1603,38 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/archived",
     searchTerms: [msg("restore reopen deleted history projects")],
   },
+  {
+    id: "beast-mode",
+    title: msg("Beast Mode"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [
+      msg(
+        "beast mode computer control agent screen mouse keyboard click type launch apps approval audit log kill switch stop hotkey",
+      ),
+    ],
+  },
+  {
+    id: "beast-mode-allowed-apps",
+    title: msg("Beast Mode allowed apps"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [msg("beast mode allowed apps allowlist limit which apps agent can use")],
+  },
+  {
+    id: "beast-mode-activity",
+    title: msg("Beast Mode recent activity"),
+    to: "/settings/beast-mode",
+    scope: "environment",
+    searchTerms: [msg("beast mode audit log recent activity actions history")],
+  },
+  {
+    id: "temp-folder",
+    title: msg("Temp"),
+    to: "/settings/temp",
+    scope: "environment",
+    searchTerms: [msg("temp folder temporary downloads agent files keep remove cleanup storage")],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 
 export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
@@ -1537,6 +1642,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
 
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
+  "/settings/account": null,
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
@@ -1548,6 +1654,9 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
+  "/settings/pull-requests": null,
+  "/settings/issues": null,
+  "/settings/subagents": null,
   "/settings/browser": null,
   "/settings/devices": null,
   "/settings/source-control": "environment-defaults",
@@ -1557,6 +1666,8 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
+  "/settings/beast-mode": null,
+  "/settings/temp": null,
   "/settings/labs": null,
   "/settings/about": null,
   "/settings/archived": "project-defaults",
@@ -1707,9 +1818,13 @@ export function settingsForThisPlatform(
   items: ReadonlyArray<SettingsSearchItem>,
 ): ReadonlyArray<SettingsSearchItem> {
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
+  const tauri = isTauri();
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
+      (!tauri ||
+        (item.to !== "/settings/snap-shot" &&
+          !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id))) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),

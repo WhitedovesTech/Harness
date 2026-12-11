@@ -294,6 +294,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     },
     {
       rows: [
+        page("SettingsOceanAccount", "person.crop.circle", gt("Account")),
         serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt("Maintenance")),
         page("SettingsLabs", "flask", gt("Labs")),
         page("SettingsAbout", "info.circle", gt("About")),

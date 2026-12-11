@@ -1228,7 +1228,7 @@ describe("deriveMessagesTimelineRows", () => {
     );
     expect(foldRow?.runId).toBe("turn-1");
     expect(foldRow?.expanded).toBe(false);
-    expect(foldRow?.label).toBe("Worked for 22s");
+    expect(foldRow?.label).toBe("Activity · 22s");
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
@@ -1457,7 +1457,7 @@ describe("deriveMessagesTimelineRows", () => {
         row.kind === "turn-fold",
     );
     expect(foldRow?.runId).toBe("turn-1");
-    expect(foldRow?.label).toBe("Worked for 12s");
+    expect(foldRow?.label).toBe("Activity · 12s");
   });
 
   it("uses latest-turn timings and the stopped label for an interrupted latest turn", () => {
@@ -1567,7 +1567,7 @@ describe("deriveMessagesTimelineRows", () => {
             "steer",
           ]);
           expect(rows[1]?.createdAt).toBe(time(0));
-          if (!isWorking) expect(rows[1]).toMatchObject({ label: "Worked for 20s", expanded });
+          if (!isWorking) expect(rows[1]).toMatchObject({ label: "Activity · 20s", expanded });
           expect(rows.some((row) => row.id === "final")).toBe(true);
           expect(rows.some((row) => row.id === "work")).toBe(isWorking || expanded);
         }
@@ -1642,7 +1642,7 @@ describe("deriveMessagesTimelineRows", () => {
       "final",
       "late-subagent",
     ]);
-    expect(collapsed[1]).toMatchObject({ label: "Worked for 30s" });
+    expect(collapsed[1]).toMatchObject({ label: "Activity · 30s" });
     expect(collapsed[3]).toMatchObject({ label: "Continued for 20s", createdAt: time(10) });
 
     expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
@@ -2200,10 +2200,10 @@ describe("deriveMessagesTimelineRows", () => {
     const settled = rows({ resume: "completed", working: false });
     expect(shape(settled)).toEqual([
       "user:launch",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "assistant:launch-answer",
       "user:resume",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "assistant:resume-answer",
     ]);
 
@@ -2216,17 +2216,17 @@ describe("deriveMessagesTimelineRows", () => {
     });
     expect(shape(expanded)).toEqual([
       "user:launch",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "work-toggle",
       "assistant:launch-answer",
       "user:resume",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "assistant:resume-answer",
     ]);
 
     expect(shape(rows({ resume: "running", working: true }))).toEqual([
       "user:launch",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "assistant:launch-answer",
       "user:resume",
       "working",
@@ -2235,7 +2235,7 @@ describe("deriveMessagesTimelineRows", () => {
 
     expect(shape(rows({ resume: "failed", working: false }))).toEqual([
       "user:launch",
-      "fold:Worked for 8s",
+      "fold:Activity · 8s",
       "assistant:launch-answer",
       "user:resume",
       "work",
@@ -3048,7 +3048,7 @@ describe("v2 run and attempt history", () => {
     );
     expect(foldRow?.runId).toBe("turn-1");
     expect(foldRow?.expanded).toBe(false);
-    expect(foldRow?.label).toBe("Worked for 22s");
+    expect(foldRow?.label).toBe("Activity · 22s");
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
@@ -3694,7 +3694,7 @@ it.each([
     id: "fold",
     runId: RunId.make("run"),
     createdAt: "2026-01-01T00:00:00Z",
-    label: "Worked for 1m",
+    label: "Activity · 1m",
     expanded: true,
     ...(before === undefined ? {} : { deferredWorkItemIds: before }),
   };
@@ -3706,6 +3706,40 @@ it.each([
   expect(
     computeStableMessagesTimelineRows([{ ...nextRow, deferredWorkItemIds: [...after] }], next),
   ).toBe(next);
+});
+
+it("keeps a work row stable when its group array is rebuilt around the same entries", () => {
+  const runId = RunId.make("stable-work-run");
+  const at = "2026-11-06T00:00:00Z";
+  const tasks: TimelineEntry = {
+    kind: "work",
+    id: "tasks",
+    createdAt: at,
+    entry: {
+      id: "tasks",
+      runId,
+      createdAt: at,
+      itemType: "todo_list",
+      tone: "info",
+      label: "Tasks 0/1 · Inspect the captures",
+      toolLifecycleStatus: "inProgress",
+    },
+  };
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [tasks],
+    runningRunId: runId,
+    isWorking: true,
+    activeTurnStartedAt: at,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+  });
+  const workRow = rows.find((row) => row.kind === "work");
+  expect(workRow).toBeDefined();
+  const previous = computeStableMessagesTimelineRows(rows, { result: [], byId: new Map() });
+  const rebuilt = rows.map((row) =>
+    row.kind === "work" ? { ...row, groupedEntries: [...row.groupedEntries] } : row,
+  );
+  expect(computeStableMessagesTimelineRows(rebuilt, previous)).toBe(previous);
 });
 
 describe("streaming v2 row projection", () => {

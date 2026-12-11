@@ -1,0 +1,33 @@
+services:
+  control:
+    build:
+      context: ../..
+      dockerfile: apps/control/Dockerfile
+    environment:
+      CONTROL_ORIGIN: https://${CONTROL_DOMAIN:?Set CONTROL_DOMAIN}
+      CONTROL_MASTER_KEY: ${CONTROL_MASTER_KEY:?Set CONTROL_MASTER_KEY}
+      CONTROL_TRUST_PROXY: "1"
+      CONTROL_CORS_ORIGINS: ${CONTROL_CORS_ORIGINS:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SMTP_URL: ${SMTP_URL:?Set SMTP_URL}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
+    volumes:
+      - control-data:/data
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      CONTROL_DOMAIN: ${CONTROL_DOMAIN:?Set CONTROL_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+volumes:
+  control-data:
+  caddy-data:
+  caddy-config:

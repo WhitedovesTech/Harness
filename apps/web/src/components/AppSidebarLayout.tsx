@@ -39,6 +39,8 @@ import {
   usePanelAnimationSettings,
   usePanelNavigationSuppression,
 } from "../panelAnimations";
+import { AppRail } from "./AppRail";
+import { AppTitleBar } from "./AppTitleBar";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
@@ -208,7 +210,7 @@ function registerPullRequestsEscapeCommand(router: AnyRouter): () => void {
     {
       observe: (event, consumed) => {
         if (consumed || event.repeat || event.isComposing || event.key !== "Escape") return;
-        if (router.state.location.pathname !== "/pull-requests") return;
+        if (router.state.location.pathname !== "/settings/pull-requests") return;
         event.preventDefault();
         const activeElement = document.activeElement;
         if (activeElement instanceof HTMLElement) activeElement.blur();
@@ -370,9 +372,12 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
       if (action === "sidebar.toggle") toggleSidebar();
     });
+    // Agent UI commands toggle the navigator through the same menu-action bus.
+    const disposeNavigatorToggle = registerMenuAction("ocean.toggleNavigator", toggleSidebar);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       unsubscribe?.();
+      disposeNavigatorToggle();
     };
   }, [keybindings, router, showSidebar, toggleSidebar, usagePageOpen]);
 
@@ -401,13 +406,13 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
                 "pointer-events-auto",
                 isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
               )}
-              aria-label={gt("Toggle main sidebar")}
+              aria-label={gt("Toggle Navigator")}
             />
           }
           label={
             shortcutLabel
-              ? gt("Toggle main sidebar ({shortcut})", { shortcut: shortcutLabel })
-              : gt("Toggle main sidebar")
+              ? gt("Toggle Navigator ({shortcut})", { shortcut: shortcutLabel })
+              : gt("Toggle Navigator")
           }
           side="bottom"
         />
@@ -424,7 +429,7 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
-  const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
+  const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Sessions"));
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -466,44 +471,52 @@ export function AppSidebarLayout({
 
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
-      <SidebarProvider
-        className="h-dvh! min-h-0!"
-        data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
-        storageKey="chat_thread_sidebar_open"
-        style={sidebarProviderStyle}
-      >
-        {showSidebar ? (
-          <>
-            <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
-            <Sidebar
-              side="left"
-              collapsible="offcanvas"
-              data-app-sidebar=""
-              {...sidebarArea}
-              role="navigation"
-              aria-label={gt("Threads")}
-              resizable={{
-                collapseOnResize: true,
-                maxWidth: sidebarMaximumWidth,
-                minWidth: sidebarMinimumWidth,
-                shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
-                  nextWidth <= currentWidth ||
-                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
-                storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
-                onResize: setSidebarWidth,
-              }}
-              style={windowControlsInsetStyle}
-            >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
-              <SidebarRail onDoubleClick={resetSidebarWidth} />
-            </Sidebar>
-          </>
-        ) : null}
-        {children}
-        <BackgroundThreadAnnouncer />
-        <SidebarControl showSidebar={showSidebar} />
-        {isElectron ? <HistorySwipeNavigation /> : null}
-      </SidebarProvider>
+      <div className="flex h-dvh flex-col">
+        <AppTitleBar />
+        <div className="flex min-h-0 flex-1">
+          <SidebarProvider
+            className="h-full min-h-0"
+            data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+            storageKey="chat_thread_sidebar_open"
+            style={sidebarProviderStyle}
+          >
+            {showSidebar ? (
+              <>
+                <AppRail />
+                <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
+                <Sidebar
+                  side="left"
+                  collapsible="offcanvas"
+                  className="md:inset-y-9 md:bottom-0 md:left-14 md:h-auto md:group-data-[collapsible=offcanvas]:left-[calc(--spacing(14)-var(--sidebar-width))]"
+                  data-app-sidebar=""
+                  data-app-navigator=""
+                  {...sidebarArea}
+                  role="navigation"
+                  aria-label={gt("Sessions")}
+                  resizable={{
+                    collapseOnResize: true,
+                    maxWidth: sidebarMaximumWidth,
+                    minWidth: sidebarMinimumWidth,
+                    shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
+                      nextWidth <= currentWidth ||
+                      wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+                    storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
+                    onResize: setSidebarWidth,
+                  }}
+                  style={windowControlsInsetStyle}
+                >
+                  <ThreadSidebar routeReveal={sidebarRouteReveal} />
+                  <SidebarRail onDoubleClick={resetSidebarWidth} />
+                </Sidebar>
+              </>
+            ) : null}
+            {children}
+            <BackgroundThreadAnnouncer />
+            <SidebarControl showSidebar={showSidebar} />
+            {isElectron ? <HistorySwipeNavigation /> : null}
+          </SidebarProvider>
+        </div>
+      </div>
     </PanelAnimationSuppressionProvider>
   );
 }

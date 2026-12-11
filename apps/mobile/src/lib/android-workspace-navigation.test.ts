@@ -38,7 +38,7 @@ const options = {
     "Settings",
     "SettingsEnvironments",
     "SettingsAppearance",
-    "SettingsOpenSourceLicenses",
+    "SettingsDiagnostics",
     "SettingsUsage",
     "SettingsUsageAccount",
   ],
@@ -234,7 +234,7 @@ describe("Android Settings tab", () => {
     let settings = openTab(legacyHistory(), "settings");
     settings = apply(settings, StackActions.push("SettingsAppearance"));
     const category = settings.routes.at(-1);
-    settings = apply(settings, StackActions.push("SettingsOpenSourceLicenses"));
+    settings = apply(settings, StackActions.push("SettingsDiagnostics"));
     const reselected = openTab(settings, "settings", true);
     expect(names(reselected)).toEqual(["Home", "Settings", "SettingsAppearance"]);
     expect(reselected.routes.at(-1)?.key).toBe(category?.key);

@@ -23,7 +23,7 @@ import {
   TrimmedString,
 } from "./baseSchemas.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
-import { UsageModelFilter } from "./usage.ts";
+import { UsageBudget, UsageBudgetTargetId, UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
@@ -971,6 +971,28 @@ export const AntigravitySettings = makeProviderSettingsSchema(
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 
+export const DeepSeekSettings = makeProviderSettingsSchema(
+  {
+    enabled: Schema.Boolean.pipe(
+      Schema.withDecodingDefault(Effect.succeed(false)),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+    binaryPath: makeBinaryPathSetting("dsh").pipe(
+      Schema.annotateKey({
+        title: "Binary path",
+        description: "Path to the DeepSeek Harness (dsh) CLI binary.",
+        providerSettingsForm: { placeholder: "dsh", clearWhenEmpty: "omit" },
+      }),
+    ),
+    customModels: Schema.Array(CustomModelSetting).pipe(
+      Schema.withDecodingDefault(Effect.succeed([])),
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
+  },
+  { order: ["binaryPath"] },
+);
+export type DeepSeekSettings = typeof DeepSeekSettings.Type;
+
 export const UsageLimitSourceConfig = Schema.Struct({
   kind: Schema.Literals(["cliproxy", "http"]),
   label: Schema.optional(TrimmedNonEmptyString),
@@ -1414,6 +1436,54 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+export const MIN_SUBAGENT_LIMIT = 1;
+export const MAX_SUBAGENT_LIMIT = 100;
+const SubagentLimit = Schema.Int.check(
+  Schema.isBetween({ minimum: MIN_SUBAGENT_LIMIT, maximum: MAX_SUBAGENT_LIMIT }),
+);
+// Decoding clamps instead of rejecting, so one hand-edited value cannot reset the whole settings file.
+const ClampedSubagentLimit = (fallback: number) =>
+  Schema.Unknown.pipe(
+    Schema.decodeTo(
+      Schema.Number,
+      SchemaTransformation.transform<number, unknown>({
+        decode: (value) =>
+          typeof value === "number" && Number.isFinite(value)
+            ? Math.min(MAX_SUBAGENT_LIMIT, Math.max(MIN_SUBAGENT_LIMIT, Math.floor(value)))
+            : fallback,
+        encode: (value) => value,
+      }),
+    ),
+    Schema.withDecodingDefault(Effect.succeed(fallback)),
+  );
+/** Caps on running subagents. Clients render these; the delegation guard enforces them on each admission. */
+export const SubagentLimits = Schema.Struct({
+  /** Subagents running at once in one chat tree. */
+  maxRunning: ClampedSubagentLimit(3),
+  /** Subagents running at once on one subscription account, across chats. */
+  maxPerSubscriptionAccount: ClampedSubagentLimit(2),
+  /** Subagents running at once on one API provider. */
+  maxPerApiProvider: ClampedSubagentLimit(5),
+  /** Subagents running at once across every chat on this server. */
+  maxAppWide: ClampedSubagentLimit(10),
+});
+export type SubagentLimits = typeof SubagentLimits.Type;
+export const DEFAULT_SUBAGENT_LIMITS: SubagentLimits = Schema.decodeSync(SubagentLimits)({});
+
+/**
+ * Off until a client's explicit permission action turns it on (`beastMode.enable`); the generic
+ * settings RPC never changes `enabled` or `enabledAt`.
+ */
+export const BeastModeSettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  enabledAt: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** App names or executable paths Beast Mode may drive. Empty allows any. */
+  allowedApps: Schema.Array(TrimmedNonEmptyString).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+});
+export type BeastModeSettings = typeof BeastModeSettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1438,6 +1508,11 @@ export const ServerSettings = Schema.Struct({
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+  beastMode: BeastModeSettings.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({ enabled: false, enabledAt: null, allowedApps: [] }),
+    ),
+  ),
   enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
@@ -1546,6 +1621,9 @@ export const ServerSettings = Schema.Struct({
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
   ),
+  subagents: SubagentLimits.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SUBAGENT_LIMITS)),
+  ),
   /** Beta: Claude and Codex predict the next prompt after completed turns. Codex follows a change at once; open Claude threads after they restart. */
   promptSuggestionsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleKeepPullRequests: Schema.Boolean.pipe(
@@ -1646,6 +1724,9 @@ export const ServerSettings = Schema.Struct({
   usageLimitSources: Schema.Record(UsageLimitSourceId, UsageLimitSourceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  usageBudgets: Schema.Record(UsageBudgetTargetId, UsageBudget).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   textGenerators: Schema.Record(ProviderInstanceId, TextGeneratorConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1682,8 +1763,8 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 
 // Must match each driver's enabled decoding default.
 const DEFAULT_DISABLED_PROVIDER_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "grok", "fx", "kiro", "muse", "pi", "opencode", "antigravity"].map((driver) =>
-    ProviderDriverKind.make(driver),
+  ["cursor", "grok", "fx", "kiro", "deepseek", "muse", "pi", "opencode", "antigravity"].map(
+    (driver) => ProviderDriverKind.make(driver),
   ),
 );
 
@@ -1918,6 +1999,13 @@ export const ServerSettingsPatch = Schema.Struct({
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
+  beastMode: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      enabledAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      allowedApps: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
+    }),
+  ),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
@@ -1987,6 +2075,14 @@ export const ServerSettingsPatch = Schema.Struct({
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
+  subagents: Schema.optionalKey(
+    Schema.Struct({
+      maxRunning: Schema.optionalKey(SubagentLimit),
+      maxPerSubscriptionAccount: Schema.optionalKey(SubagentLimit),
+      maxPerApiProvider: Schema.optionalKey(SubagentLimit),
+      maxAppWide: Schema.optionalKey(SubagentLimit),
+    }),
+  ),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundActivity: Schema.optionalKey(
     Schema.Struct({
@@ -2043,6 +2139,8 @@ export const ServerSettingsPatch = Schema.Struct({
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
   ),
+  // Merge per entry like usageLimitSources; null removes an entry.
+  usageBudgets: Schema.optionalKey(Schema.Record(UsageBudgetTargetId, Schema.NullOr(UsageBudget))),
   // Merge per entry like usageLimitSources; null removes an entry.
   textGenerators: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(TextGeneratorConfig)),

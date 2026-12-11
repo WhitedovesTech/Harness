@@ -1,5 +1,5 @@
+import { AgentIcon } from "~/components/Icons";
 import { type CSSProperties, memo } from "react";
-import { BotIcon } from "lucide-react";
 
 import {
   normalizeProviderAccentColor,
@@ -169,7 +169,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       ) : Icon ? (
         <Icon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
       ) : (
-        <BotIcon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
+        <AgentIcon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
       )}
       {isCustomEndpoint ? null : props.showBadge ? (
         <span

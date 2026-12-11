@@ -49,9 +49,12 @@ const FAILED_CHECK_RECHECK_DELAY = "30 seconds";
  * True inside a `checkProvider` whose failure over a ready provider is discarded for a recheck.
  * A provider that also records check results in its own state must leave that failure out of it.
  */
-export const DeferringFailedCheck = Context.Reference<boolean>("ocean/provider/DeferringFailedCheck", {
-  defaultValue: () => false,
-});
+export const DeferringFailedCheck = Context.Reference<boolean>(
+  "ocean/provider/DeferringFailedCheck",
+  {
+    defaultValue: () => false,
+  },
+);
 
 export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(function* <
   Settings,
@@ -449,7 +452,21 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   ).pipe(Effect.forkScoped);
 
   // Probes spawn provider CLIs; starting them during server startup slows the first client load.
+  // They also wait for a client to demand provider-status work, so an idle server spawns no
+  // CLIs at all; an explicit refresh or settings change still probes immediately. The cached
+  // snapshot stands in until the first check, as it does for the periodic checks below.
+  const awaitDemand =
+    host.awaitBackgroundDemand === undefined
+      ? Effect.void
+      : Effect.raceAll([
+          host.awaitBackgroundDemand({ type: "provider-status" }),
+          host.awaitBackgroundDemand({
+            type: "provider-status",
+            instanceId: initialSnapshot.instanceId,
+          }),
+        ]);
   yield* (host.awaitServerReady ?? Effect.void).pipe(
+    Effect.andThen(awaitDemand),
     Effect.andThen(
       // Read under the lock, so a settings check in flight cannot be overwritten with older settings.
       refreshSemaphore.withPermits(1)(

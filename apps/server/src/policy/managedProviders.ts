@@ -2,6 +2,7 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
+  DeepSeekSettings,
   defaultInstanceIdForDriver,
   disallowedProviderMessage,
   type ManagedProviderInstance,
@@ -15,6 +16,7 @@ import {
   type RuntimeMode,
   type ServerSettings,
 } from "@ocean/contracts";
+import { apiClient } from "@ocean/provider-api/client";
 import { acpRegistryClient } from "@ocean/provider-acp-registry/client";
 import { cursorClient } from "@ocean/provider-cursor/client";
 import { fxClient } from "@ocean/provider-fx/client";
@@ -50,6 +52,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   museClient,
   openCodeClient,
   piClient,
+  apiClient,
   acpRegistryClient,
 ];
 
@@ -72,6 +75,7 @@ const KNOWN_DRIVERS: ReadonlyMap<ProviderDriverKind, KnownDriver> = new Map([
   known("codex", "Codex", CodexSettings),
   known("claudeAgent", "Claude", ClaudeSettings),
   known("antigravity", "Antigravity", AntigravitySettings),
+  known("deepseek", "DeepSeek", DeepSeekSettings),
   ...PACKAGED_CLIENTS.map((client) =>
     known(client.driverKind, client.label, client.settingsSchema, client.hasDefaultInstance),
   ),

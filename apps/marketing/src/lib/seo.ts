@@ -1,12 +1,12 @@
 import { ANDROID_PLAY_STORE_URL, GITHUB_REPOSITORY_URL, IOS_APP_STORE_URL } from "./site";
 
-export const SITE_ORIGIN = "https://ocean.local";
-export const SITE_NAME = "Ocean";
+const SITE_ORIGIN = "https://ocean.local";
+const SITE_NAME = "Ocean";
 export const SITE_TAGLINE = "The open-source control plane for coding agents";
 
 // The canonical set of official properties. Search engines and AI answer engines read `sameAs`
 // to tie an entity to its real homes, which is the signal a look-alike domain cannot copy.
-export const OFFICIAL_PROFILES = [
+const OFFICIAL_PROFILES = [
   GITHUB_REPOSITORY_URL,
   IOS_APP_STORE_URL,
   ANDROID_PLAY_STORE_URL,
@@ -73,7 +73,6 @@ export const STATIC_PAGES = [
   { path: "/", priority: "1.0" },
   { path: "/download", priority: "0.9" },
   { path: "/legal", priority: "0.3" },
-  { path: "/privacy-policy", priority: "0.3" },
   { path: "/security-policy", priority: "0.3" },
   { path: "/terms-of-service", priority: "0.3" },
 ] as const;

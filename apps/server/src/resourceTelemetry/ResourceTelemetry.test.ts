@@ -11,6 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
@@ -326,6 +327,86 @@ describe("ResourceTelemetry", () => {
         expect(DateTime.toEpochMillis(Option.getOrThrow(received).readAt)).toBe(
           current.sampledAtUnixMs,
         );
+      }).pipe(Effect.provide(layerTelemetry));
+    }),
+  );
+
+  it.effect("stops sampling the native monitor when the last subscriber leaves", () =>
+    Effect.gen(function* () {
+      const startedAt = DateTime.toEpochMillis(yield* DateTime.now);
+      const nativeSnapshots =
+        yield* Queue.unbounded<NativeTelemetryClient.NativeTelemetrySnapshot>();
+      const sampledCount = yield* Ref.make(0);
+      const sampled = yield* Deferred.make<void>();
+      const snapshots = Stream.fromQueue(nativeSnapshots).pipe(
+        Stream.tap(() =>
+          Ref.update(sampledCount, (count) => count + 1).pipe(
+            Effect.andThen(Deferred.succeed(sampled, undefined)),
+          ),
+        ),
+      );
+      const layerNative = NativeTelemetryClient.layerTest({
+        snapshots,
+        sampleNow: Effect.never,
+        health: Effect.succeed({
+          status: "healthy",
+          hello: Option.none(),
+          lastSampleAt: Option.none(),
+          lastError: Option.none(),
+          restartCount: 0,
+          sampleIntervalMs: 1_000,
+        }),
+      });
+      const layerTelemetry = ResourceTelemetry.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerNative,
+            DesktopTelemetryReceiver.layerTest(),
+            ResourceAttribution.layer,
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const telemetry = yield* ResourceTelemetry.ResourceTelemetry;
+        const first = nativeSnapshot({
+          sequence: 1,
+          sampledAtUnixMs: startedAt + 1_000,
+          childCpuTimeMs: 100,
+          childWriteBytes: 1_000,
+        });
+        const second = nativeSnapshot({
+          sequence: 2,
+          sampledAtUnixMs: startedAt + 2_000,
+          childCpuTimeMs: 200,
+          childWriteBytes: 2_000,
+        });
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const subscription = yield* telemetry.subscribe;
+            const received = yield* Stream.runHead(subscription.changes).pipe(Effect.forkChild);
+            yield* Queue.offer(nativeSnapshots, nativeGeneration(first, 0));
+            yield* Deferred.await(sampled).pipe(Effect.timeout("10 seconds"));
+            const snapshot = yield* Fiber.join(received).pipe(Effect.timeout("10 seconds"));
+            expect(DateTime.toEpochMillis(Option.getOrThrow(snapshot).readAt)).toBe(
+              first.sampledAtUnixMs,
+            );
+          }),
+        );
+        const sampledWhileSubscribed = yield* Ref.get(sampledCount);
+        expect(sampledWhileSubscribed).toBeGreaterThan(0);
+        const latestWhileSubscribed = yield* telemetry.latest;
+
+        // The scoped subscription is closed, so its live fiber is interrupted before
+        // this offer; nothing may consume it.
+        yield* Queue.offer(nativeSnapshots, nativeGeneration(second, 0));
+        yield* Effect.yieldNow;
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(sampledCount)).toBe(sampledWhileSubscribed);
+        expect(yield* telemetry.latest).toMatchObject({
+          readAt: latestWhileSubscribed.readAt,
+        });
       }).pipe(Effect.provide(layerTelemetry));
     }),
   );

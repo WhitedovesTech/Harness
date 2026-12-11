@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Features landed Dec 2026 (map) — Ocean architecture</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --panel: #fff;
+        --ink: #17202a;
+        --muted: #5b6b7a;
+        --line: #94a3b8;
+        --border: #cbd5e1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1117;
+          --panel: #161b22;
+          --ink: #e6edf3;
+          --muted: #9fb0c3;
+          --line: #6e7f94;
+          --border: #30363d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+      .legend {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 14px;
+      }
+      .legend span {
+        margin-right: 14px;
+      }
+      .sw {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      .node rect {
+        fill: var(--panel);
+        stroke-width: 2;
+      }
+      .box-label {
+        font-size: 14px;
+        font-weight: 650;
+        fill: var(--ink);
+        text-anchor: middle;
+      }
+      .box-sub {
+        font-size: 11.5px;
+        fill: var(--muted);
+        text-anchor: middle;
+      }
+      .box-file {
+        font-size: 10px;
+        fill: var(--muted);
+        text-anchor: end;
+        font-family: ui-monospace, monospace;
+      }
+      .edge {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1.6;
+      }
+      .edge.dashed {
+        stroke-dasharray: 6 5;
+      }
+      .edge-label {
+        font-size: 11px;
+        fill: var(--muted);
+        text-anchor: middle;
+        paint-order: stroke;
+        stroke: var(--panel);
+        stroke-width: 4px;
+      }
+      .tone-client rect {
+        stroke: #2f7de1;
+      }
+      .tone-client.sw {
+        background: #2f7de1;
+      }
+      .tone-server rect {
+        stroke: #7c5cd6;
+      }
+      .tone-server.sw {
+        background: #7c5cd6;
+      }
+      .tone-core rect {
+        stroke: #0e9a8a;
+      }
+      .tone-core.sw {
+        background: #0e9a8a;
+      }
+      .tone-provider rect {
+        stroke: #d97706;
+      }
+      .tone-provider.sw {
+        background: #d97706;
+      }
+      .tone-external rect {
+        stroke: #64748b;
+      }
+      .tone-external.sw {
+        background: #64748b;
+      }
+      .tone-feature rect {
+        stroke: #db2777;
+      }
+      .tone-feature.sw {
+        background: #db2777;
+      }
+      .tone-admin rect {
+        stroke: #059669;
+      }
+      .tone-admin.sw {
+        background: #059669;
+      }
+      section {
+        margin-top: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      code {
+        font-family: ui-monospace, monospace;
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Features landed Dec 2026 (map)</h1>
+      <p class="subtitle">
+        New surfaces and where they live — server services, contracts, and web settings; the Control
+        admin is a separate app.
+      </p>
+      <p class="legend">
+        <span><i class="sw tone-feature"></i>feature</span>
+        <span><i class="sw tone-server"></i>server</span>
+        <span><i class="sw tone-admin"></i>admin</span>
+      </p>
+      <svg viewBox="0 0 1648 658" role="img" aria-label="Features landed Dec 2026 (map) diagram">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="#8a9ab0" />
+          </marker>
+        </defs>
+        <path
+          class="edge"
+          d="M 260 74 C 365.4174255045151 74, 602.5825744954849 244, 708 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="156.5">registered in</text>
+        <text class="edge-label" x="484" y="169.5">builtInDrivers</text>
+        <path
+          class="edge"
+          d="M 260 244 C 358.56 244, 609.44 244, 708 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="248">enforced in MCP delegation</text>
+        <path
+          class="edge"
+          d="M 260 414 C 365.4174255045151 414, 602.5825744954849 244, 708 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="484" y="326.5">resolved per provider/mode</text>
+        <text class="edge-label" x="484" y="339.5">l</text>
+        <path
+          class="edge"
+          d="M 1388 74 C 1282.5825744954848 74, 1045.4174255045152 244, 940 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="1164" y="163">RPC + MCP project tools</text>
+        <path
+          class="edge"
+          d="M 1388 244 C 1289.44 244, 1038.56 244, 940 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="1164" y="248">RPC + MCP project tools</text>
+        <path
+          class="edge"
+          d="M 1388 414 C 1282.5825744954848 414, 1045.4174255045152 244, 940 244"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="1164" y="326.5">Settings routes, same</text>
+        <text class="edge-label" x="1164" y="339.5">pages</text>
+        <path
+          class="edge dashed"
+          d="M 824 538 C 824 483.44, 824 344.56, 824 290"
+          marker-end="url(#arrow)"
+        />
+        <text class="edge-label" x="824" y="411.5">standalone @ocean/control</text>
+        <text class="edge-label" x="824" y="424.5">app</text>
+        <g class="node tone-feature">
+          <rect x="28" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="51.5">API provider</text>
+          <text class="box-sub" x="144" y="66.5">packages/provider-api</text>
+          <text class="box-sub" x="144" y="81.5">agentLoop · HTTP/SSE · tools ·</text>
+          <text class="box-sub" x="144" y="96.5">MCP client</text>
+        </g>
+        <g class="node tone-feature">
+          <rect x="28" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="221.5">Subagent limits</text>
+          <text class="box-sub" x="144" y="236.5">DelegationGuard ·</text>
+          <text class="box-sub" x="144" y="251.5">contracts/settings</text>
+          <text class="box-sub" x="144" y="266.5">SubagentsSettingsPanel</text>
+        </g>
+        <g class="node tone-feature">
+          <rect x="28" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="144" y="391.5">Lean / Guided</text>
+          <text class="box-sub" x="144" y="406.5">per-thread contextLevel</text>
+          <text class="box-sub" x="144" y="421.5">ComposerContextLevel ·</text>
+          <text class="box-sub" x="144" y="436.5">runtimeInstructions</text>
+        </g>
+        <g class="node tone-server">
+          <rect x="708" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="221.5">Server + web + contracts</text>
+          <text class="box-sub" x="824" y="236.5">apps/server · apps/web</text>
+          <text class="box-sub" x="824" y="251.5">packages/contracts ·</text>
+          <text class="box-sub" x="824" y="266.5">client-runtime</text>
+        </g>
+        <g class="node tone-feature">
+          <rect x="1388" y="28" width="232" height="92" rx="10" />
+          <text class="box-label" x="1504" y="51.5">Notebook (per-project)</text>
+          <text class="box-sub" x="1504" y="66.5">ProjectNotebookService</text>
+          <text class="box-sub" x="1504" y="81.5">(revisions)</text>
+          <text class="box-sub" x="1504" y="96.5">ProjectNotebookPanel · MCP tools</text>
+        </g>
+        <g class="node tone-feature">
+          <rect x="1388" y="198" width="232" height="92" rx="10" />
+          <text class="box-label" x="1504" y="229">Temp folder</text>
+          <text class="box-sub" x="1504" y="244">TempStoreService</text>
+          <text class="box-sub" x="1504" y="259">TempSettingsPanel · keep/remove</text>
+        </g>
+        <g class="node tone-feature">
+          <rect x="1388" y="368" width="232" height="92" rx="10" />
+          <text class="box-label" x="1504" y="391.5">PRs &amp; Issues in Settings</text>
+          <text class="box-sub" x="1504" y="406.5">_chat.settings.pull-requests /</text>
+          <text class="box-sub" x="1504" y="421.5">.issues</text>
+          <text class="box-sub" x="1504" y="436.5">SettingsSidebarNav</text>
+        </g>
+        <g class="node tone-admin">
+          <rect x="708" y="538" width="232" height="92" rx="10" />
+          <text class="box-label" x="824" y="569">Control admin redesign</text>
+          <text class="box-sub" x="824" y="584">apps/control · adminView.ts</text>
+          <text class="box-sub" x="824" y="599">admin.css · grouped navigation</text>
+        </g>
+      </svg>
+      <section>
+        <h2>Notes</h2>
+        <ul>
+          <li>
+            The api provider is a first-class driver behind the same ProviderAdapter boundary — see
+            providers.html.
+          </li>
+          <li>
+            Subagent limits are enforced server-side (DelegationGuard + orchestration instructions),
+            so every provider shows the user's limits.
+          </li>
+          <li>
+            Lean/Guided is a per-thread runtimePolicy.contextLevel: Lean drops Ocean's instruction
+            prose but never the MCP tools.
+          </li>
+          <li>
+            PRs/Issues moved into Settings routes; the pages themselves keep their existing
+            components.
+          </li>
+        </ul>
+      </section>
+      <footer>
+        Generated from <code>features-2026-12.archify.json</code> in this folder. Self-contained: no
+        network assets; works offline in light and dark mode.
+      </footer>
+    </main>
+  </body>
+</html>

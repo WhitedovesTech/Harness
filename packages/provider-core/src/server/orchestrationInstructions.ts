@@ -1,8 +1,20 @@
-import type { ProviderInteractionMode } from "@ocean/contracts";
+import {
+  DEFAULT_SUBAGENT_LIMITS,
+  type ProviderInteractionMode,
+  type SubagentLimits,
+} from "@ocean/contracts";
+
+export type OceanOrchestrationLimits = Pick<
+  SubagentLimits,
+  "maxRunning" | "maxPerSubscriptionAccount"
+>;
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const OCEAN_ORCHESTRATION_SECTIONS: ReadonlyArray<string> = [
-  `## Ocean orchestration
+export function oceanOrchestrationSections(
+  limits: OceanOrchestrationLimits = DEFAULT_SUBAGENT_LIMITS,
+): ReadonlyArray<string> {
+  return [
+    `## Ocean orchestration
 
 Ordinary coding tasks need no Ocean tools.
 
@@ -12,8 +24,8 @@ Ordinary coding tasks need no Ocean tools.
 - When delegating implementation, pass the goal as \`task\` and use \`brief\` for paths, constraints, done criteria, and the parent checkout.
 - Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`ocean_thread_interrupt\` on a \`childThreadId\`.
 - As a subagent or child, do the work yourself. Start no subagents unless your task says to.
-- Normal-usage pacing: Ocean caps delegation depth at 2, concurrent subagents at 3 (2 per subscription account), staggers spawns to match human pace, and blocks circular callbacks to ancestor threads or subscription accounts. Use API-key or OpenCode instances for heavy fan-out.`,
-  `- \`ocean_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
+- Normal-usage pacing: Ocean caps delegation depth at 2, concurrent subagents at ${limits.maxRunning} (${limits.maxPerSubscriptionAccount} per subscription account), staggers spawns to match human pace, and blocks circular callbacks to ancestor threads or subscription accounts. Use API-key or OpenCode instances for heavy fan-out.`,
+    `- \`ocean_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
 - Given a thread id, \`ocean_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`ocean_thread_organize\`.
 - Another machine: \`ocean_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to Ocean tools.
 - Unlinked ("delegate this to my vps"): \`ocean_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat. No link tools: say to enable Settings → Labs → Linked environments.
@@ -21,16 +33,21 @@ Ordinary coding tasks need no Ocean tools.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - A secret the user names from the project's vault ("use my kaggle key"): run the command with \`vault_run\`, mapping an env var to its name; \`vault_list\` shows the names. Never ask the user to paste a secret into chat, and never write a vault value to a file or send it anywhere.
 - Ocean tools may load late. Try the name once before you call it absent.`,
-  `### Visuals and preview
+    `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
 - Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
-];
+  ];
+}
 
-export const OCEAN_ORCHESTRATION_INSTRUCTIONS = `
+export function oceanOrchestrationInstructions(limits?: OceanOrchestrationLimits): string {
+  return `
 
-${OCEAN_ORCHESTRATION_SECTIONS.join("\n\n")}
+${oceanOrchestrationSections(limits).join("\n\n")}
 `;
+}
+
+export const OCEAN_ORCHESTRATION_INSTRUCTIONS = oceanOrchestrationInstructions();
 
 export const OCEAN_BROWSER_TOOL_INSTRUCTIONS = `
 
@@ -74,9 +91,18 @@ export interface OceanAcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasOceanMcp: boolean;
   readonly hasDeviceTools: boolean;
+  readonly subagentLimits?: OceanOrchestrationLimits;
+  readonly contextLevel?: "lean" | "guided";
 }
 
-/** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
+const sameSubagentLimits = (
+  left: OceanOrchestrationLimits | undefined,
+  right: OceanOrchestrationLimits | undefined,
+) =>
+  left?.maxRunning === right?.maxRunning &&
+  left?.maxPerSubscriptionAccount === right?.maxPerSubscriptionAccount;
+
+/** ACP lacks system/developer fields; inject context on first prompt and tool/mode/limit changes. */
 export function oceanAcpPromptWithInstructions(input: {
   readonly prompt: string;
   readonly state: OceanAcpInstructionState;
@@ -86,8 +112,10 @@ export function oceanAcpPromptWithInstructions(input: {
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
+    input.previousState.contextLevel === input.state.contextLevel &&
     input.previousState.hasOceanMcp === input.state.hasOceanMcp &&
-    input.previousState.hasDeviceTools === input.state.hasDeviceTools
+    input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    sameSubagentLimits(input.previousState.subagentLimits, input.state.subagentLimits)
   ) {
     return input.prompt;
   }
@@ -96,21 +124,23 @@ export function oceanAcpPromptWithInstructions(input: {
       ? OCEAN_ACP_PLAN_MODE_INSTRUCTIONS
       : OCEAN_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasOceanMcp
-      ? [
-          OCEAN_BROWSER_TOOL_INSTRUCTIONS.trim(),
-          ...(input.state.hasDeviceTools ? [OCEAN_DEVICE_TOOL_INSTRUCTIONS] : []),
-          OCEAN_ORCHESTRATION_INSTRUCTIONS.trim(),
-          OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS,
-        ]
+      ? input.state.contextLevel === "lean"
+        ? [OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS]
+        : [
+            OCEAN_BROWSER_TOOL_INSTRUCTIONS.trim(),
+            ...(input.state.hasDeviceTools ? [OCEAN_DEVICE_TOOL_INSTRUCTIONS] : []),
+            oceanOrchestrationInstructions(input.state.subagentLimits).trim(),
+            OCEAN_ACP_MCP_FALLBACK_INSTRUCTIONS,
+          ]
       : []),
   ];
   return `<ocean_instructions>\n${instructions.join("\n\n")}\n</ocean_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (hasDeviceTools: boolean) =>
-  hasDeviceTools
-    ? `${OCEAN_ORCHESTRATION_INSTRUCTIONS}\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS}\n`
-    : OCEAN_ORCHESTRATION_INSTRUCTIONS;
+const orchestrationInstructions = (hasDeviceTools: boolean, limits?: OceanOrchestrationLimits) => {
+  const orchestration = oceanOrchestrationInstructions(limits);
+  return hasDeviceTools ? `${orchestration}\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS}\n` : orchestration;
+};
 
 function prependOceanOrchestrationInstructions(prompt: string, instructions: string): string {
   return `<ocean_orchestration_instructions>${instructions.trim()}</ocean_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
@@ -123,14 +153,18 @@ export function oceanOrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  /** The live caps the orchestration section states. */
+  readonly subagentLimits?: OceanOrchestrationLimits;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
+  /** Lean sends no Ocean prose; the MCP tools stay offered through the session. */
+  readonly contextLevel?: "lean" | "guided";
 }): string {
-  if (!input.hasOceanMcp) return input.prompt;
+  if (!input.hasOceanMcp || input.contextLevel === "lean") return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
-      ? orchestrationInstructions(input.hasDeviceTools)
+      ? orchestrationInstructions(input.hasDeviceTools, input.subagentLimits)
       : input.hasDeviceTools && !input.deviceInstructionsDelivered
         ? OCEAN_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
@@ -144,6 +178,10 @@ export function oceanOrchestrationPrompt(input: {
 export function oceanOrchestrationSystemPrompt(
   hasOceanMcp: boolean,
   hasDeviceTools: boolean,
+  limits?: OceanOrchestrationLimits,
+  contextLevel?: "lean" | "guided",
 ): string | undefined {
-  return hasOceanMcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasOceanMcp && contextLevel !== "lean"
+    ? orchestrationInstructions(hasDeviceTools, limits)
+    : undefined;
 }

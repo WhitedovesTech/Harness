@@ -26,6 +26,8 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import type { ProviderClientDefinition } from "@ocean/provider-core/client";
+import { API_PRESETS, API_PRESET_IDS } from "@ocean/provider-api/settings";
+import { ApiModelsSettings } from "./ApiModelsSettings";
 
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];
@@ -288,6 +290,10 @@ export function deriveProviderSettingsFields(
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&
     readProviderConfigString(value, "source") === "local";
+  const isApi = definition.driverKind === "api";
+  const presetId =
+    API_PRESET_IDS.find((id) => id === readProviderConfigString(value, "preset")) ?? "custom";
+  const preset = API_PRESETS[presetId];
   const schemaAnnotation = readProviderSettingsFormSchemaAnnotation(definition);
   const orderedKeys = new Map(
     (schemaAnnotation.order ?? []).map((key, index) => [key, index] as const),
@@ -306,6 +312,7 @@ export function deriveProviderSettingsFields(
       const fieldSchema = definition.settingsSchema.fields[key]!;
       const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
       if (formAnnotation.hidden) return [];
+      if (isApi && key === "protocol" && presetId !== "custom") return [];
       const visibleWhen = formAnnotation.visibleWhen;
       const controller =
         visibleWhen === undefined ? undefined : definition.settingsSchema.fields[visibleWhen.field];
@@ -327,43 +334,107 @@ export function deriveProviderSettingsFields(
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
-      return [
-        {
-          key,
-          control: formAnnotation.control ?? "text",
-          label:
-            isLocalAcp && key === "commandPath"
-              ? resolve(msg("Executable"))
-              : annotatedTitle !== undefined
-                ? packageFieldText(annotatedTitle, resolve)
-                : titleizeFieldKey(key),
-          ...(isLocalAcp && key === "commandPath"
-            ? { description: resolve(msg("Executable name or path on this environment.")) }
-            : annotatedDescription !== undefined
-              ? { description: packageFieldText(annotatedDescription, resolve) }
-              : {}),
-          ...(isLocalAcp && key === "commandPath"
-            ? { placeholder: resolve(msg("e.g. dsh")) }
-            : formAnnotation.placeholder !== undefined
-              ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
-              : {}),
-          clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
-          ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
-          ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
-          ...(formAnnotation.control === "switch"
-            ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
+      const field = {
+        key,
+        control: formAnnotation.control ?? "text",
+        label:
+          isLocalAcp && key === "commandPath"
+            ? resolve(msg("Executable"))
+            : annotatedTitle !== undefined
+              ? packageFieldText(annotatedTitle, resolve)
+              : titleizeFieldKey(key),
+        ...(isLocalAcp && key === "commandPath"
+          ? { description: resolve(msg("Executable name or path on this environment.")) }
+          : annotatedDescription !== undefined
+            ? { description: packageFieldText(annotatedDescription, resolve) }
             : {}),
-          accepts: fieldAcceptsString(fieldSchema),
-          ...(formAnnotation.control === "select" && formAnnotation.options
-            ? {
-                options: formAnnotation.options.map((option) => ({
-                  ...option,
-                  label: packageFieldText(option.label, resolve),
-                })),
-              }
+        ...(isLocalAcp && key === "commandPath"
+          ? { placeholder: resolve(msg("e.g. dsh")) }
+          : formAnnotation.placeholder !== undefined
+            ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
             : {}),
-        } satisfies ProviderSettingsFieldModel,
-      ];
+        clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
+        ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
+        ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
+        ...(formAnnotation.control === "switch"
+          ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
+          : {}),
+        accepts: fieldAcceptsString(fieldSchema),
+        ...(formAnnotation.control === "select" && formAnnotation.options
+          ? {
+              options: formAnnotation.options.map((option) => ({
+                ...option,
+                label: packageFieldText(option.label, resolve),
+              })),
+            }
+          : {}),
+      } satisfies ProviderSettingsFieldModel;
+      if (!isApi) return [field];
+      switch (key) {
+        case "preset":
+          return [
+            {
+              ...field,
+              label: resolve(msg("API preset")),
+              control: "select",
+              options: ["custom" as const, ...API_PRESET_IDS.filter((id) => id !== "custom")].map(
+                (id) => ({
+                  value: id,
+                  label: id === "custom" ? resolve(msg("Custom endpoint")) : API_PRESETS[id].label,
+                }),
+              ),
+            },
+          ];
+        case "protocol":
+          return [
+            {
+              ...field,
+              label: resolve(msg("API protocol")),
+              control: "select",
+              options: [
+                { value: "openai", label: "OpenAI" },
+                { value: "anthropic", label: "Anthropic" },
+              ],
+            },
+          ];
+        case "baseUrl":
+          return [
+            {
+              ...field,
+              label: resolve(msg("Base URL")),
+              description: preset.baseUrl
+                ? resolve(
+                    msg(
+                      "Leave blank to use the preset URL. Changing the endpoint clears a saved key.",
+                    ),
+                  )
+                : resolve(msg("Changing the endpoint clears a saved key.")),
+              ...((preset.baseUrl || field.placeholder) && {
+                placeholder: preset.baseUrl || field.placeholder,
+              }),
+            },
+          ];
+        case "apiKey":
+          return [
+            {
+              ...field,
+              description: preset.keyOptional
+                ? resolve(msg("Optional. Stored separately on the host."))
+                : resolve(msg("Required for this preset. Stored separately on the host.")),
+            },
+          ];
+        case "fetchModels":
+          return [
+            {
+              ...field,
+              label: resolve(msg("Fetch models from /models")),
+              control: "switch",
+              defaultBooleanValue: false,
+            },
+          ];
+        default:
+          return [field];
+      }
     });
 }
 
@@ -551,7 +622,7 @@ interface ProviderSettingsFormProps {
   readonly value: unknown;
   readonly idPrefix: string;
   readonly variant: "card" | "dialog" | "settings";
-  readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
+  readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void | Promise<boolean>;
   /** Config keys an administrator's policy pins, shown inert with the reason. */
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
@@ -637,7 +708,13 @@ function ProviderSettingsSelect({
       value={current}
       onValueChange={(next) => {
         if (typeof next !== "string") return;
-        onChange(nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next));
+        onChange(
+          nextProviderConfigWithFieldValue(
+            value,
+            field,
+            next === fallback && field.key !== "preset" ? "" : next,
+          ),
+        );
       }}
     >
       <SelectTrigger id={inputId} size={size} className={className} aria-label={field.label}>
@@ -967,6 +1044,13 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
+        />
+      ) : null}
+      {definition.driverKind === "api" ? (
+        <ApiModelsSettings
+          value={value}
+          onChange={onChange}
+          managedReason={managed?.keys.has("models") ? managed.reason : undefined}
         />
       ) : null}
     </>

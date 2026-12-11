@@ -131,7 +131,7 @@ it.each([1280, 390])("names each group by a heading outside it at %ipx wide", as
   await page.viewport(width, 800);
   await using _screen = await renderNav();
 
-  for (const name of ["Agents", "Code", "Connections"]) {
+  for (const name of ["You", "Agents & models", "Workspace", "Network", "Advanced"]) {
     const heading = page.getByRole("heading", { name, level: 3 });
     await expect.element(heading).toBeInTheDocument();
     const group = page.getByRole("group", { name }).element();
@@ -148,4 +148,24 @@ it.each([1280, 390])("names each group by a heading outside it at %ipx wide", as
     expect(heading?.tagName, `the group starting at ${first} has no heading`).toBe("H3");
   }
   expect(page.getByRole("tree").query()).toBeNull();
+});
+
+it("lists Account first and opens it", async () => {
+  await page.viewport(1280, 800);
+  await using screen = await renderNav();
+  expect(settingsNavGroups(false)[0]?.paths[0]).toBe("/settings/account");
+  const account = page.getByRole("button", { name: "Account" });
+  await expect.element(account).toBeVisible();
+  await userEvent.click(account);
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/settings/account"));
+});
+
+it("has no privacy policy or license entries", async () => {
+  await page.viewport(1280, 800);
+  await using _screen = await renderNav();
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  for (const query of ["privacy policy", "licenses"]) {
+    await search.fill(query);
+    await expect.element(page.getByRole("status")).toHaveTextContent("No settings found");
+  }
 });

@@ -36,6 +36,7 @@ import {
   type ProviderRequestKind,
   type ProviderSessionId,
   type RuntimeRequestId,
+  type SubagentLimits,
   type ThreadId,
   settingsSecretLiteral,
 } from "@ocean/contracts";
@@ -298,6 +299,7 @@ interface ActiveOpenCodeTurn {
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly agentFeedback: AgentFeedbackMode;
+  readonly subagentLimits?: SubagentLimits;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly providerThreadId: OrchestrationV2ProviderTurn["providerThreadId"];
   readonly runOrdinal: number;
@@ -1095,10 +1097,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasOceanMcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = oceanOrchestrationSystemPrompt(
-          hasOceanMcp,
-          mcpSession?.capabilities?.has("device") === true,
-        );
         if (hasOceanMcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({
@@ -2522,6 +2520,9 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             modelSelection: state.appThread.modelSelection,
             runtimePolicy: state.parentSubagent.parentTurn.runtimePolicy,
             agentFeedback: state.parentSubagent.parentTurn.agentFeedback,
+            ...(state.parentSubagent.parentTurn.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: state.parentSubagent.parentTurn.subagentLimits }),
             providerTurnId,
             providerThreadId: providerTurn.providerThreadId,
             runOrdinal: state.parentSubagent.parentTurn.runOrdinal,
@@ -3520,12 +3521,18 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             ...(agent === undefined ? {} : { agent }),
             ...(variant === undefined ? {} : { variant }),
             system: [
-              orchestrationSystemPrompt,
+              oceanOrchestrationSystemPrompt(
+                hasOceanMcp,
+                mcpSession?.capabilities?.has("device") === true,
+                turn.subagentLimits,
+                turn.runtimePolicy.contextLevel,
+              ),
               buildRuntimeInstructions({
                 harness: "OpenCode",
                 model: turn.modelSelection.model,
                 agentFeedback: hasOceanMcp ? turn.agentFeedback : "off",
                 runtimePolicy: turn.runtimePolicy,
+                contextLevel: turn.runtimePolicy.contextLevel,
               }),
             ]
               .filter(Boolean)
@@ -3809,6 +3816,9 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                 modelSelection: turnInput.modelSelection,
                 runtimePolicy: turnInput.runtimePolicy,
                 agentFeedback: turnInput.agentFeedback ?? "off",
+                ...(turnInput.subagentLimits === undefined
+                  ? {}
+                  : { subagentLimits: turnInput.subagentLimits }),
                 providerTurnId,
                 providerThreadId: turnInput.providerThread.id,
                 runOrdinal: turnInput.runOrdinal,

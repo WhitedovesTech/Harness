@@ -25,6 +25,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { writeFileStringAtomically } from "@ocean/shared/atomicWrite";
@@ -58,6 +59,7 @@ import {
   readPhysicalSourceId,
   readTranscriptRecords,
 } from "./usageTranscriptReader.ts";
+import { scanLocalTurnUsage } from "./usageLocalTurns.ts";
 import {
   decodeScanCache,
   dedupeWithinFile,
@@ -170,6 +172,7 @@ export class UsageService extends Context.Service<
 >()("ocean/usage/UsageService") {}
 
 export const make = Effect.gen(function* () {
+  const sql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient));
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
@@ -784,9 +787,27 @@ export const make = Effect.gen(function* () {
     windowStartMs: number,
     settings: ServerSettingsValue,
     retentionCutoffMs: number,
+    windowEndMs: number,
     awaitRefresh: boolean,
     fromMemory: boolean,
   ) {
+    const localTurns = Effect.map(
+      scanLocalTurnUsage(sql, Math.max(windowStartMs, retentionCutoffMs), windowEndMs),
+      (records): readonly ScannedDir[] =>
+        [...records.keys()].map((provider) => {
+          const dir = `ocean://orchestration/${provider}`;
+          return {
+            provider,
+            dir,
+            volumeId: "orchestration-v2",
+            files: (records.get(provider) ?? []).map((record) => ({
+              path: `${dir}/${record.dedupeKey ?? record.sessionId}`,
+              records: [record],
+              malformedRecords: [],
+            })),
+          };
+        }),
+    );
     const scans = Effect.forEach(
       scanReaders,
       ({ driver, reader }) =>
@@ -820,11 +841,20 @@ export const make = Effect.gen(function* () {
     );
 
     // Scan independent sources together, directories sequentially to bound open files; keep order, since the first copy decides a duplicate's bucket.
-    const [transcripts, scanDirs] = yield* Effect.all(
-      [Effect.forEach(dirs, (dir) => scanTranscriptDir(dir, windowStartMs, fromMemory)), scans],
+    const [transcripts, scanDirs, localDirs] = yield* Effect.all(
+      [
+        Effect.forEach(dirs, (dir) => scanTranscriptDir(dir, windowStartMs, fromMemory)),
+        scans,
+        localTurns,
+      ],
       { concurrency: "unbounded" },
     );
-    const scanned: readonly ScannedDir[] = [...transcripts, ...pending, ...scanDirs.flat()];
+    const scanned: readonly ScannedDir[] = [
+      ...transcripts,
+      ...pending,
+      ...scanDirs.flat(),
+      ...localDirs,
+    ];
     return scanned;
   });
 
@@ -909,6 +939,7 @@ export const make = Effect.gen(function* () {
             windowStartMs,
             settings,
             retentionCutoffMs,
+            windowEndMs,
             awaitRefresh,
             fromMemory,
           ),
@@ -1016,6 +1047,20 @@ export const make = Effect.gen(function* () {
 
     const summaryPricing = pricing();
 
+    // Transcript records carry the provider session id; the projection knows which Ocean
+    // thread each provider thread belongs to. Best effort: no database, no attribution.
+    const threadRows =
+      sql === undefined
+        ? []
+        : yield* sql<{ readonly providerThreadId: string; readonly threadId: string }>`
+            SELECT provider_thread_id AS "providerThreadId", thread_id AS "threadId"
+            FROM orchestration_v2_projection_provider_threads
+            WHERE thread_id IS NOT NULL
+          `.pipe(Effect.orElseSucceed(() => []));
+    const threadIdByProviderThreadId = new Map(
+      threadRows.map((row) => [row.providerThreadId, row.threadId] as const),
+    );
+
     const aggregator = new UsageAggregator({
       timeZone: input.timeZone,
       sinceDay: input.sinceDay,
@@ -1027,6 +1072,7 @@ export const make = Effect.gen(function* () {
       modelAliases,
       rateModel: (provider, model) => providerRateModels.get(provider)?.(model),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
+      threadIdFor: (record) => threadIdByProviderThreadId.get(record.sessionId),
     });
 
     let resolvedAny = false;

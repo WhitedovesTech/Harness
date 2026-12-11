@@ -22,10 +22,35 @@
         "description": "Enables the pick_folder command without any pre-configured scope.",
         "commands": { "allow": ["pick_folder"], "deny": [] }
       },
+      "allow-popout-close": {
+        "identifier": "allow-popout-close",
+        "description": "Enables the popout_close command without any pre-configured scope.",
+        "commands": { "allow": ["popout_close"], "deny": [] }
+      },
+      "allow-popout-open": {
+        "identifier": "allow-popout-open",
+        "description": "Enables the popout_open command without any pre-configured scope.",
+        "commands": { "allow": ["popout_open"], "deny": [] }
+      },
+      "allow-popout-set-always-on-top": {
+        "identifier": "allow-popout-set-always-on-top",
+        "description": "Enables the popout_set_always_on_top command without any pre-configured scope.",
+        "commands": { "allow": ["popout_set_always_on_top"], "deny": [] }
+      },
       "allow-retry-start-server": {
         "identifier": "allow-retry-start-server",
         "description": "Enables the retry_start_server command without any pre-configured scope.",
         "commands": { "allow": ["retry_start_server"], "deny": [] }
+      },
+      "allow-set-beast-mode-hotkey": {
+        "identifier": "allow-set-beast-mode-hotkey",
+        "description": "Enables the set_beast_mode_hotkey command without any pre-configured scope.",
+        "commands": { "allow": ["set_beast_mode_hotkey"], "deny": [] }
+      },
+      "allow-show-main-window": {
+        "identifier": "allow-show-main-window",
+        "description": "Enables the show_main_window command without any pre-configured scope.",
+        "commands": { "allow": ["show_main_window"], "deny": [] }
       },
       "deny-check-for-updates": {
         "identifier": "deny-check-for-updates",
@@ -47,10 +72,35 @@
         "description": "Denies the pick_folder command without any pre-configured scope.",
         "commands": { "allow": [], "deny": ["pick_folder"] }
       },
+      "deny-popout-close": {
+        "identifier": "deny-popout-close",
+        "description": "Denies the popout_close command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_close"] }
+      },
+      "deny-popout-open": {
+        "identifier": "deny-popout-open",
+        "description": "Denies the popout_open command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_open"] }
+      },
+      "deny-popout-set-always-on-top": {
+        "identifier": "deny-popout-set-always-on-top",
+        "description": "Denies the popout_set_always_on_top command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["popout_set_always_on_top"] }
+      },
       "deny-retry-start-server": {
         "identifier": "deny-retry-start-server",
         "description": "Denies the retry_start_server command without any pre-configured scope.",
         "commands": { "allow": [], "deny": ["retry_start_server"] }
+      },
+      "deny-set-beast-mode-hotkey": {
+        "identifier": "deny-set-beast-mode-hotkey",
+        "description": "Denies the set_beast_mode_hotkey command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["set_beast_mode_hotkey"] }
+      },
+      "deny-show-main-window": {
+        "identifier": "deny-show-main-window",
+        "description": "Denies the show_main_window command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["show_main_window"] }
       }
     },
     "permission_sets": {},
@@ -2055,6 +2105,67 @@
     "permission_sets": {},
     "global_scope_schema": null
   },
+  "global-shortcut": {
+    "default_permission": {
+      "identifier": "default",
+      "description": "No features are enabled by default, as we believe\nthe shortcuts can be inherently dangerous and it is\napplication specific if specific shortcuts should be\nregistered or unregistered.\n",
+      "permissions": []
+    },
+    "permissions": {
+      "allow-is-registered": {
+        "identifier": "allow-is-registered",
+        "description": "Enables the is_registered command without any pre-configured scope.",
+        "commands": { "allow": ["is_registered"], "deny": [] }
+      },
+      "allow-register": {
+        "identifier": "allow-register",
+        "description": "Enables the register command without any pre-configured scope.",
+        "commands": { "allow": ["register"], "deny": [] }
+      },
+      "allow-register-all": {
+        "identifier": "allow-register-all",
+        "description": "Enables the register_all command without any pre-configured scope.",
+        "commands": { "allow": ["register_all"], "deny": [] }
+      },
+      "allow-unregister": {
+        "identifier": "allow-unregister",
+        "description": "Enables the unregister command without any pre-configured scope.",
+        "commands": { "allow": ["unregister"], "deny": [] }
+      },
+      "allow-unregister-all": {
+        "identifier": "allow-unregister-all",
+        "description": "Enables the unregister_all command without any pre-configured scope.",
+        "commands": { "allow": ["unregister_all"], "deny": [] }
+      },
+      "deny-is-registered": {
+        "identifier": "deny-is-registered",
+        "description": "Denies the is_registered command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["is_registered"] }
+      },
+      "deny-register": {
+        "identifier": "deny-register",
+        "description": "Denies the register command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["register"] }
+      },
+      "deny-register-all": {
+        "identifier": "deny-register-all",
+        "description": "Denies the register_all command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["register_all"] }
+      },
+      "deny-unregister": {
+        "identifier": "deny-unregister",
+        "description": "Denies the unregister command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["unregister"] }
+      },
+      "deny-unregister-all": {
+        "identifier": "deny-unregister-all",
+        "description": "Denies the unregister_all command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["unregister_all"] }
+      }
+    },
+    "permission_sets": {},
+    "global_scope_schema": null
+  },
   "opener": {
     "default_permission": {
       "identifier": "default",
@@ -2204,6 +2315,47 @@
         "identifier": "deny-install",
         "description": "Denies the install command without any pre-configured scope.",
         "commands": { "allow": [], "deny": ["install"] }
+      }
+    },
+    "permission_sets": {},
+    "global_scope_schema": null
+  },
+  "window-state": {
+    "default_permission": {
+      "identifier": "default",
+      "description": "This permission set configures what kind of\noperations are available from the window state plugin.\n\n#### Granted Permissions\n\nAll operations are enabled by default.\n\n",
+      "permissions": ["allow-filename", "allow-restore-state", "allow-save-window-state"]
+    },
+    "permissions": {
+      "allow-filename": {
+        "identifier": "allow-filename",
+        "description": "Enables the filename command without any pre-configured scope.",
+        "commands": { "allow": ["filename"], "deny": [] }
+      },
+      "allow-restore-state": {
+        "identifier": "allow-restore-state",
+        "description": "Enables the restore_state command without any pre-configured scope.",
+        "commands": { "allow": ["restore_state"], "deny": [] }
+      },
+      "allow-save-window-state": {
+        "identifier": "allow-save-window-state",
+        "description": "Enables the save_window_state command without any pre-configured scope.",
+        "commands": { "allow": ["save_window_state"], "deny": [] }
+      },
+      "deny-filename": {
+        "identifier": "deny-filename",
+        "description": "Denies the filename command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["filename"] }
+      },
+      "deny-restore-state": {
+        "identifier": "deny-restore-state",
+        "description": "Denies the restore_state command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["restore_state"] }
+      },
+      "deny-save-window-state": {
+        "identifier": "deny-save-window-state",
+        "description": "Denies the save_window_state command without any pre-configured scope.",
+        "commands": { "allow": [], "deny": ["save_window_state"] }
       }
     },
     "permission_sets": {},

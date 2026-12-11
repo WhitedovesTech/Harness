@@ -12,8 +12,14 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   type ScopedThreadRef,
   type PreviewSessionSnapshot,
+  type AppState,
   type PanelControlAction,
+  type PanelControlTab,
 } from "@ocean/contracts";
+import { useRouter } from "@tanstack/react-router";
+import { getThemeSnapshot, setAppearanceMode } from "../../hooks/useTheme";
+import { useSidebarQuickFilterStore } from "../../sidebarQuickFilterStore";
+import { dispatchMenuAction } from "../../shortcuts/dispatcher";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@ocean/client-runtime/side-thread";
 import { readThreadShell } from "../../state/entities";
@@ -111,6 +117,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onDiffPanelOpen,
   } = input;
 
+  const router = useRouter();
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const respondToPanelControl = useAtomCommand(previewEnvironment.respondToPanelControl, {
     reportFailure: false,
@@ -174,6 +181,15 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "files");
   };
   const addFilesSurfaceStable = useStableCallback(addFilesSurface);
+  const addNotebookSurface = () => {
+    if (!activeThreadRef || !activeProject) return;
+    useRightPanelStore.getState().open(activeThreadRef, "notebook");
+  };
+  const addNotebookSurfaceStable = useStableCallback(addNotebookSurface);
+  const toggleNotebook = () => {
+    if (!activeThreadRef || !activeProject) return;
+    useRightPanelStore.getState().toggle(activeThreadRef, "notebook");
+  };
   const addPullRequestsSurface = () => {
     if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
@@ -254,29 +270,13 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     }
   };
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
-  const applyPanelControl = useStableCallback(async (command: PanelControlAction) => {
-    if (embedded || !activeThreadRef || document.hidden) return false;
-    const panel = useRightPanelStore.getState();
-    const state = selectThreadRightPanelState(panel.byThreadKey, activeThreadRef);
-    switch (command.action) {
-      case "open":
-        if (!state.isOpen) {
-          panel.toggleVisibility(activeThreadRef);
-          focusActivePanelTerminal(activeThreadRef);
-        }
-        return true;
-      case "close":
-        if (state.isOpen) closePreviewPanel();
-        return true;
-      case "open_thread":
-        panel.openThread(activeThreadRef, command.threadId);
-        return true;
-      case "focus_composer":
-        if (!input.focusComposer) return false;
-        input.focusComposer();
-        return true;
-      case "select_tab": {
-        switch (command.tab) {
+  const applyPanelControl = useStableCallback(
+    async (command: PanelControlAction): Promise<{ applied: boolean; state?: AppState }> => {
+      if (embedded || !activeThreadRef || document.hidden) return { applied: false };
+      const panel = useRightPanelStore.getState();
+      const state = selectThreadRightPanelState(panel.byThreadKey, activeThreadRef);
+      const selectTab = async (tab: PanelControlTab): Promise<boolean> => {
+        switch (tab) {
           case "changes":
             if (!isServerThread || !diffAvailable) return false;
             addDiffSurface();
@@ -287,19 +287,19 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
             return true;
           case "browser": {
             if (!browserAvailable || !canOperatePreview) return false;
-            const tab = state.surfaces.find(
+            const existing = state.surfaces.find(
               (surface) => surface.kind === "preview" && surface.resourceId,
             );
-            if (tab) {
-              activateRightPanelSurface(tab);
+            if (existing) {
+              activateRightPanelSurface(existing);
               return true;
             }
             const result = await addBrowserSurface({ threadRef: activeThreadRef, openPreview });
             return result._tag === "Success";
           }
           case "terminal": {
-            const tab = state.surfaces.find((surface) => surface.kind === "terminal");
-            if (tab) activateRightPanelSurface(tab);
+            const existing = state.surfaces.find((surface) => surface.kind === "terminal");
+            if (existing) activateRightPanelSurface(existing);
             else input.addTerminalSurface();
             return selectThreadRightPanelState(
               useRightPanelStore.getState().byThreadKey,
@@ -310,9 +310,141 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
             panel.open(activeThreadRef, "workflow");
             return true;
         }
+      };
+      const openInspector = () => {
+        if (!state.isOpen) {
+          panel.toggleVisibility(activeThreadRef);
+          focusActivePanelTerminal(activeThreadRef);
+        }
+        return true;
+      };
+      const closeInspector = () => {
+        if (state.isOpen) closePreviewPanel();
+        return true;
+      };
+      const buildAppState = (): AppState => {
+        const surface = activeRightPanelSurface;
+        const inspectorTab: PanelControlTab | null =
+          !state.isOpen || !surface
+            ? null
+            : surface.kind === "preview"
+              ? "browser"
+              : surface.kind === "diff"
+                ? "changes"
+                : surface.kind === "terminal"
+                  ? "terminal"
+                  : surface.kind === "files"
+                    ? "files"
+                    : surface.kind === "workflow"
+                      ? "workflow"
+                      : null;
+        const pathname = window.location.pathname;
+        return {
+          screen: pathname.startsWith("/settings")
+            ? "settings"
+            : pathname === "/usage"
+              ? "usage"
+              : "thread",
+          openThreadId: activeThreadRef.threadId,
+          inspectorOpen: state.isOpen,
+          inspectorTab,
+          navigatorFilter: useSidebarQuickFilterStore.getState().quickFilter,
+          theme: getThemeSnapshot().appearanceMode,
+          openDialogs: [...document.querySelectorAll('[role="dialog"][data-open]')].map(
+            (element) => element.getAttribute("aria-label") ?? "dialog",
+          ),
+        };
+      };
+      switch (command.action) {
+        case "app_state":
+          return { applied: true, state: buildAppState() };
+        case "open":
+        case "inspector_open":
+          return { applied: openInspector() };
+        case "close":
+        case "inspector_close":
+          return { applied: closeInspector() };
+        case "open_thread":
+          panel.openThread(activeThreadRef, command.threadId);
+          return { applied: true };
+        case "focus_composer":
+          if (!input.focusComposer) return { applied: false };
+          input.focusComposer();
+          return { applied: true };
+        case "select_tab":
+        case "inspector_select_tab":
+          return { applied: await selectTab(command.tab) };
+        case "open_settings": {
+          const section = command.section?.replace(/^\/+/, "").split("/")[0];
+          const target =
+            section !== undefined && /^[a-z0-9-]+$/i.test(section)
+              ? `/settings/${section}`
+              : "/settings";
+          await router.navigate({ href: target });
+          return { applied: true };
+        }
+        case "open_usage": {
+          const tab = command.tab?.replace(/^#+/, "");
+          await router.navigate({
+            href: tab !== undefined && /^[a-z0-9-]+$/i.test(tab) ? `/usage#${tab}` : "/usage",
+          });
+          return { applied: true };
+        }
+        case "set_navigator_filter":
+          useSidebarQuickFilterStore.getState().setQuickFilter(command.filter);
+          return { applied: true };
+        case "toggle_navigator":
+          dispatchMenuAction("ocean.toggleNavigator");
+          return { applied: true };
+        case "set_theme":
+          return { applied: setAppearanceMode(command.theme) };
+        case "run_command": {
+          const name = command.command
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, ".");
+          if (name.includes("usage")) {
+            await router.navigate({ href: "/usage" });
+            return { applied: true };
+          }
+          if (name.includes("setting")) {
+            await router.navigate({ href: "/settings" });
+            return { applied: true };
+          }
+          if (name.includes("composer")) {
+            if (!input.focusComposer) return { applied: false };
+            input.focusComposer();
+            return { applied: true };
+          }
+          if (name.includes("navigator") || name.includes("sidebar")) {
+            dispatchMenuAction("ocean.toggleNavigator");
+            return { applied: true };
+          }
+          if (name.includes("panel")) {
+            if (!state.isOpen) {
+              panel.toggleVisibility(activeThreadRef);
+              focusActivePanelTerminal(activeThreadRef);
+            }
+            return { applied: true };
+          }
+          if (name.includes("dark")) return { applied: setAppearanceMode("dark") };
+          if (name.includes("light")) return { applied: setAppearanceMode("light") };
+          if (name.includes("system") && (name.includes("theme") || name.includes("appearance")))
+            return { applied: setAppearanceMode("system") };
+          return { applied: false };
+        }
+        case "show_toast":
+          toastManager.add(
+            stackedThreadToast({
+              type: command.tone ?? "info",
+              title: command.message,
+              data: { threadRef: activeThreadRef },
+            }),
+          );
+          return { applied: true };
       }
-    }
-  });
+    },
+  );
   const answerPanelControl = useStableCallback(respondToPanelControl);
   const { panelControlAvailable } = input;
   const panelEnvironmentId = activeThreadRef?.environmentId;
@@ -339,11 +471,15 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         if (requestId === lastRequestId) return;
         lastRequestId = requestId;
         void applyPanelControl(command)
-          .catch(() => false)
-          .then((applied) =>
+          .catch((): { applied: boolean; state?: AppState } => ({ applied: false }))
+          .then((result) =>
             answerPanelControl({
               environmentId: panelEnvironmentId,
-              input: { requestId, applied },
+              input: {
+                requestId,
+                applied: result.applied,
+                ...(result.state === undefined ? {} : { state: result.state }),
+              },
             }),
           );
       });
@@ -353,7 +489,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
         unsubscribe?.();
         unsubscribe = undefined;
       } else {
-        unsubscribe ??= listen();
+        if (!unsubscribe) {
+          unsubscribe = listen();
+        }
       }
     };
     syncVisibility();
@@ -469,6 +607,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       if (!event.repeat) closeRightPanelSurface(activeRightPanelSurface);
     },
     "diff.toggle": () => onToggleDiff(),
+    "notebook.toggle": () => toggleNotebook(),
   } satisfies ChatShortcutCommands;
 
   return {
@@ -477,6 +616,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addDeviceSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,
+    addNotebookSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     closePreviewPanelStable,

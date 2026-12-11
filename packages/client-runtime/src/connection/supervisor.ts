@@ -268,6 +268,7 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly state: SubscriptionRef.SubscriptionRef<SupervisorConnectionState>;
     readonly session: SubscriptionRef.SubscriptionRef<Option.Option<RpcSession.RpcSession>>;
     readonly prepared: SubscriptionRef.SubscriptionRef<Option.Option<PreparedConnection>>;
+    readonly accountConnection?: Ref.Ref<Option.Option<PreparedConnection>>;
     readonly connect: Effect.Effect<void>;
     readonly disconnect: Effect.Effect<void>;
     readonly retryNow: Effect.Effect<void>;
@@ -322,6 +323,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
   const session = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(Option.none());
   const prepared = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none());
+  const accountConnection = yield* Ref.make<Option.Option<PreparedConnection>>(Option.none());
   // Learned routes arrive while a session is live, so the route list is read
   // fresh by each attempt and check instead of being fixed at creation.
   const currentEntry = yield* Ref.make(entry);
@@ -502,6 +504,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   ) {
     if ("prepared" in progress) {
       yield* SubscriptionRef.set(prepared, Option.some(progress.prepared));
+      yield* Ref.set(accountConnection, Option.some(progress.prepared));
     }
     yield* setState(
       connectingState(yield* Ref.get(intent), nextGeneration, attempt, lastFailure, progress.stage),
@@ -644,12 +647,11 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           }
           break;
         case "NetworkChanged":
-          if (target._tag !== "PrimaryConnectionTarget") {
-            if (next.network === "offline" && !ignoreOffline) {
+          if (next.network === "offline") {
+            deviceOffline = true;
+            if (target._tag !== "PrimaryConnectionTarget" && !ignoreOffline) {
               return false;
             }
-          } else if (next.network === "offline") {
-            deviceOffline = true;
           } else if (deviceOffline) {
             return true;
           }
@@ -658,8 +660,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         case "BetterRouteAvailable":
           break;
         case "Wakeup":
-          // An attempt that ran into a long suspension is likely stuck.
-          if (next.reason === "application-active-long") {
+          // An attempt that ran into a long suspension or network change is likely stuck.
+          if (next.reason === "application-active-long" || next.reason === "network-changed") {
             return true;
           }
           if (next.reason === "credentials-changed" && usesRelay) {
@@ -718,7 +720,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       case "RetryRequested":
         return QUICK_CONNECTION_PROBE_TIMEOUT;
       case "NetworkChanged":
-        return next.network === "offline" ? QUICK_CONNECTION_PROBE_TIMEOUT : undefined;
+        if (next.network === "offline") {
+          return QUICK_CONNECTION_PROBE_TIMEOUT;
+        }
+        return next.network === "online"
+          ? answersQuickly(routeKind)
+            ? QUICK_CONNECTION_PROBE_TIMEOUT
+            : CONNECTION_PROBE_TIMEOUT
+          : undefined;
       case "Wakeup":
         if (next.reason === "application-active") {
           return CONNECTION_PROBE_TIMEOUT;
@@ -1151,10 +1160,11 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           switch (next._tag) {
             case "Wakeup":
               return ConnectionWakeups.resetsRetryBackoff(next.reason);
+            case "NetworkChanged":
+              return next.network !== "offline";
             case "ConnectRequested":
             case "DisconnectRequested":
             case "RetryRequested":
-            case "NetworkChanged":
               return false;
             case "BetterRouteAvailable":
               break;
@@ -1167,7 +1177,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const waitForSignal = Queue.take(signals).pipe(
     Effect.repeat({ while: (next) => next._tag === "BetterRouteAvailable" }),
     Effect.map(
-      (next) => next._tag === "Wakeup" && ConnectionWakeups.resetsRetryBackoff(next.reason),
+      (next) =>
+        (next._tag === "Wakeup" && ConnectionWakeups.resetsRetryBackoff(next.reason)) ||
+        (next._tag === "NetworkChanged" && next.network !== "offline"),
     ),
   );
 
@@ -1451,6 +1463,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     state,
     session,
     prepared,
+    accountConnection,
     connect,
     disconnect,
     retryNow,

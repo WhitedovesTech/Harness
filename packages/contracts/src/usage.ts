@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  NonNegativeInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
 export const USAGE_CONTRACT_VERSION = 6 as const;
@@ -14,10 +19,31 @@ export const UsageProviderKind = Schema.Literals([
   "cursor",
   "opencode",
   "antigravity",
+  "deepseek",
+  "kiro",
+  "acp",
   "pi",
   "muse",
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
+
+export const UsageBudgetPeriod = Schema.Literals(["5h", "daily", "weekly", "monthly"]);
+export type UsageBudgetPeriod = typeof UsageBudgetPeriod.Type;
+
+export const UsageBudgetMetric = Schema.Literals(["tokens", "costUsd"]);
+export type UsageBudgetMetric = typeof UsageBudgetMetric.Type;
+
+export const UsageBudgetTargetId = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+export type UsageBudgetTargetId = typeof UsageBudgetTargetId.Type;
+
+export const UsageBudget = Schema.Struct({
+  period: UsageBudgetPeriod,
+  metric: UsageBudgetMetric,
+  limit: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThan(0)),
+  label: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  enabled: Schema.Boolean,
+});
+export type UsageBudget = typeof UsageBudget.Type;
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -65,6 +91,8 @@ export const UsageBucket = Schema.Struct({
   speedPremiumUsd: Schema.optional(Schema.Number),
   costSource: UsageCostSource,
   records: NonNegativeInt,
+  /** Ocean thread the provider session belongs to, when the server could map it. Absent on older servers. */
+  threadId: Schema.optional(ThreadId),
   unpricedRecords: NonNegativeInt,
   /** Absent from older servers; merges then estimate it from the unpriced record share. */
   unpricedTokens: Schema.optional(NonNegativeInt),

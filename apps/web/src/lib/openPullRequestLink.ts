@@ -132,7 +132,7 @@ export function useOpenChangeRequestLink(
         // The pull request list keeps its selection in the URL; the Issues page's panel does not.
         if (resolvedPanelRef === PULL_REQUESTS_PANEL_REF) {
           void navigate({
-            to: "/pull-requests",
+            to: "/settings/pull-requests",
             search: (previous) => ({
               ...previous,
               involvement: previous.involvement ?? "all",
@@ -145,7 +145,7 @@ export function useOpenChangeRequestLink(
         return true;
       }
       void navigate({
-        to: "/pull-requests",
+        to: "/settings/pull-requests",
         search: {
           involvement: "all",
           state: "all",

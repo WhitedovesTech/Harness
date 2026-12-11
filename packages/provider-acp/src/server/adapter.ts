@@ -84,6 +84,7 @@ import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpB
 import { mcpToolPresentation } from "@ocean/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@ocean/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@ocean/provider-core/server/mcpSession";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import {
   applyAcpAgentTerminalUpdate,
   MAX_AGENT_TERMINAL_OUTPUT_CHARS,
@@ -276,6 +277,9 @@ export interface AcpAdapterV2RuntimeInput {
     AcpSessionRuntime.AcpSessionRuntimeOptions["protocolLogging"]
   >;
   readonly onTermination: NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["onTermination"]>;
+  readonly onSpawnedProcess?: NonNullable<
+    AcpSessionRuntime.AcpSessionRuntimeOptions["onSpawnedProcess"]
+  >;
   readonly onOutgoingResponseFailure?: AcpSessionRuntime.AcpSessionRuntimeOptions["onOutgoingResponseFailure"];
   readonly onOutgoingResponse?: AcpSessionRuntime.AcpSessionRuntimeOptions["onOutgoingResponse"];
   readonly onIncomingRequest?: AcpSessionRuntime.AcpSessionRuntimeOptions["onIncomingRequest"];
@@ -2403,6 +2407,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
   const { flavor, selfInvocation: self } = options;
   const callLauncher = yield* writeAcpMcpCallLauncher(host.paths.stateDir);
   const readMcpContext = (threadId: ThreadId | null) =>
@@ -2743,7 +2748,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         const configuredRuntimeMode = yield* Ref.make<
           ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
-        const promptInstructionStates = yield* Ref.make(new Map<string, OceanAcpInstructionState>());
+        const promptInstructionStates = yield* Ref.make(
+          new Map<string, OceanAcpInstructionState>(),
+        );
         const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
         const deliveredAppContext = yield* Ref.make(new Map<string, ReadonlyMap<string, string>>());
         // Unique markers keep delayed prompt completions from clearing later compactions.
@@ -3380,6 +3387,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             clientInfo: { name: "ocean", version: "0.0.0" },
             onTermination: (error) =>
               Effect.sync(() => agentRequests.clear()).pipe(Effect.andThen(onTermination(error))),
+            onSpawnedProcess: (pid) =>
+              spawnedProcessRecorder.record({
+                pid,
+                threadId: input.threadId,
+                providerInstanceId: options.instanceId,
+              }),
             ...(promptInactivityTimeoutMillis === undefined
               ? {}
               : {
@@ -9986,6 +9999,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             interactionMode: turnInput.runtimePolicy.interactionMode,
             hasOceanMcp: mcpSession !== undefined,
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
+            ...(turnInput.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: turnInput.subagentLimits }),
+            ...(turnInput.runtimePolicy.contextLevel === undefined
+              ? {}
+              : { contextLevel: turnInput.runtimePolicy.contextLevel }),
           } satisfies OceanAcpInstructionState;
           const userText =
             flavor.rewriteUserText === undefined
@@ -10028,10 +10047,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           });
           const sessionSetup = yield* Ref.get(activeSessionSetup);
           const runtimeInstructions = buildRuntimeInstructions({
-            agentFeedback: instructionState.hasOceanMcp ? (turnInput.agentFeedback ?? "off") : "off",
+            agentFeedback: instructionState.hasOceanMcp
+              ? (turnInput.agentFeedback ?? "off")
+              : "off",
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,
+            contextLevel: turnInput.runtimePolicy.contextLevel,
             pullRequestLinking:
               sessionSetup === null ||
               flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) !== true,

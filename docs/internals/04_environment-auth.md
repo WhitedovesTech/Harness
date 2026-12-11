@@ -142,7 +142,21 @@ Each environment hashes the value into its own database record and keeps indepen
 signing keys, and revocation state. Normal credentials always take precedence: a rejected normal
 credential never falls back to the reusable dev credential.
 
+## Beast Mode controls the host's desktop
+
+Beast Mode lets a thread's agent see the screen and drive the mouse and keyboard of the machine the server runs on, so it is off until `beastMode.enable` turns it on. That RPC needs `settings:write` and an explicit `acknowledged: true`. The generic settings RPC strips `enabled` and `enabledAt` from every patch ([`withoutBeastModeEnable`](../../apps/server/src/beastMode/BeastModeService.ts)), so no other write path can switch it on. `beastMode.stop` is the kill switch: it disables the mode in memory before it saves, cancels every action and approval in flight, and needs only `orchestration:operate`.
+
+The `ocean_pc_*` tools list only while the setting is on, and only to a thread's own agent; they live outside `layerTools` so the default tool list and its context budget are unchanged. A tool still checks `BeastModeService` on every call, because the list can be stale. Each input declares an `intent`; `delete`, `pay`, `send`, `system` and `elevate`, and any launch that asks for administrator rights, wait for an approval answered over `beastMode.answerApproval`. Every action is audited, denied ones too, with typed text reduced to its length; never put what the user typed in a log, span or analytics event.
+
+Beast Mode is off after every server start, whatever was saved, so a restart never leaves a computer under an agent's control. Clients do not poll: `beastMode.subscribe` pushes the state (on or off, waiting approvals, the last action) on every change, and one coordinator in the web app turns it into the red banner and the approval prompt on every screen. An approval lives in the service's own registry rather than in orchestration events because it belongs to the environment, not to the thread a client happens to have open. The desktop shell's global kill-switch hotkey cannot rely on its web view, so the shell stops Beast Mode with its launch secret over `/api/desktop/beast-mode/stop`, which stays outside the sign-in gate.
+
 ## The environment is the filesystem boundary
+
+Control sign-in is optional and is not part of environment authorization. A paired environment session alone opens workspace WebSockets and handles workspace HTTP and MCP requests, so the app works with no Control account and while Control is unreachable; the account service's heartbeat runs forked and never delays host startup. Cloud-only operations still require an actually signed-in Control session inside the account service itself: synced Vault entries, the device list, desktop update access, and the cloud speech key all refuse (or, for updates, return no access) while signed out, and a session Control rejects is cleared. `/.well-known/t3/account-sign-in` answers `{ required: false }` on current hosts; older hosts answered `required: true` while signed out, and clients still honor that only to point at the older host's sign-in instead of blaming the network. Changing the host's account requires an environment session with `access:write`. Workspace transports close when the host session ends, while the pairing credential remains available for signing back in.
+
+The Tauri shell doubles as the host's [credential helper](../../apps/tauri/src-tauri/src/secure_store.rs) and exchanges secrets with its server over private pipes. It stores one credential per host state directory in Windows Credential Manager, macOS Keychain, or Linux Secret Service. The host only resumes credentials with a local nonsecret resume marker, so a failed write cannot revive an older session. Without a helper or working keyring, CLI and headless hosts sign in for the lifetime of the process and show a restart notice.
+
+The desktop helper migrates legacy Windows DPAPI files in place. The standalone Windows CLI can decrypt an existing file once and carry that session in memory. Older macOS and Linux plaintext session files are deleted on startup and require sign-in again.
 
 Projects are organizational boundaries, not filesystem sandboxes. `filesystem:read` permits reading
 any file the server's OS user can read (for example, artifacts an agent writes in a temp directory);

@@ -82,6 +82,40 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
 }
 
 describe("mergeUsage", () => {
+  it("totals attributed buckets per thread without double-counting a duplicate source", () => {
+    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/u/.claude" };
+    const attributed = () =>
+      summary(
+        [
+          bucket({ threadId: "thread-a" as UsageBucket["threadId"], costUsd: 10 }),
+          bucket({
+            threadId: "thread-a" as UsageBucket["threadId"],
+            day: "2026-08-08" as UsageDay,
+          }),
+          bucket({ threadId: "thread-b" as UsageBucket["threadId"], costUsd: 30 }),
+          bucket({ costUsd: 99 }),
+        ],
+        [source],
+      );
+    const merged = mergeUsage(
+      [environment("a-env", attributed()), environment("b-env", attributed())],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.duplicateSources).toHaveLength(1);
+    // Busiest first by tokens: thread-a counted over two days (1160 x2), thread-b once.
+    expect(merged.threads).toEqual([
+      {
+        threadId: "thread-a",
+        environmentId: "a-env",
+        costUsd: 20,
+        totalTokens: 2320,
+        records: 10,
+      },
+      { threadId: "thread-b", environmentId: "a-env", costUsd: 30, totalTokens: 1160, records: 5 },
+    ]);
+  });
+
   it("counts a Cursor account once across servers while retaining each server's other providers", () => {
     const account = {
       provider: "cursor" as const,

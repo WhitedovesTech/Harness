@@ -2,6 +2,12 @@ import { RunId } from "@ocean/contracts";
 import type { TimestampFormat } from "@ocean/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+// The 12-hour clock follows the host locale (en-IN prints "5:30 pm"), and the timestamp module
+// reads it at import, so pin it to en-US before the import below runs.
+vi.hoisted(() => {
+  vi.stubGlobal("window", { desktopBridge: { getSystemLocale: () => "en-US" } });
+});
+
 import { usageLimitRecoveryBannerItem } from "./UsageLimitRecoveryBanner";
 
 const stoppedAt = new Date(2026, 9, 20, 12, 0);

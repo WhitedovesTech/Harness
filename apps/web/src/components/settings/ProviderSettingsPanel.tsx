@@ -23,6 +23,7 @@ import {
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
   PROVIDER_DISPLAY_NAMES,
+  isManagedDriverAllowed,
   ProviderDriverKind,
   type ProjectId,
   type ProviderInstanceConfig,
@@ -56,6 +57,7 @@ import {
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { OceanWordmark } from "../OceanWordmark";
 import { cn } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
@@ -105,6 +107,7 @@ import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { ProviderCliSignInSection } from "./ProviderCliSignInSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import { providerClients } from "./providerDriverMeta";
@@ -129,6 +132,7 @@ import {
   buildProviderInstanceOverridePatch,
   classifyProviderEnvironmentAccess,
   isProviderSettingsEnvironmentAvailable,
+  planCursorToGrokBuildSwitch,
   type ProviderEnvironmentAccess,
   type ProviderOperateAccess,
   resolveRemoteOperateAccess,
@@ -610,6 +614,11 @@ export function EnvironmentProviderSettings({
   });
   const [isRefreshingProviders, setIsRefreshingProviders] = useState(false);
   const [isAddInstanceDialogOpen, setIsAddInstanceDialogOpen] = useState(false);
+  const [providerTab, setProviderTab] = useState<"all" | "api">(() =>
+    targetInstanceId && settings.providerInstances?.[targetInstanceId]?.driver === "api"
+      ? "api"
+      : "all",
+  );
   const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | null>(
     targetInstanceId ?? null,
   );
@@ -665,7 +674,7 @@ export function EnvironmentProviderSettings({
   );
   const defaultProviderHealthRefreshIntervalSeconds = durationToSeconds(providerHealthPreset);
 
-  const refreshProviders = () => {
+  const refreshProviders = (options?: { readonly scanInstalled?: boolean }) => {
     if (refreshingRef.current || !readEnvironmentScope(environmentId, AuthOrchestrationReadScope))
       return;
     refreshingRef.current = true;
@@ -673,7 +682,11 @@ export function EnvironmentProviderSettings({
     void (async () => {
       const result = await refreshServerProviders({
         environmentId,
-        input: { refreshModels: true, reloadSecrets: true },
+        input: {
+          refreshModels: true,
+          reloadSecrets: true,
+          ...(options?.scanInstalled ? { scanInstalled: true } : {}),
+        },
       });
       refreshingRef.current = false;
       setIsRefreshingProviders(false);
@@ -756,9 +769,9 @@ export function EnvironmentProviderSettings({
   }
 
   const defaultSlotIdsBySource = new Set<string>(
-    visibleProviderSettings.map((providerSettings) =>
-      String(defaultInstanceIdForDriver(providerSettings.provider)),
-    ),
+    visibleProviderSettings
+      .filter((providerSettings) => providerSettings.hasDefaultInstance)
+      .map((providerSettings) => String(defaultInstanceIdForDriver(providerSettings.provider))),
   );
 
   const rows: InstanceRow[] = [];
@@ -771,7 +784,7 @@ export function EnvironmentProviderSettings({
     const defaultInstanceId = defaultInstanceIdForDriver(driver);
     const explicitInstance = settings.providerInstances?.[defaultInstanceId];
     const isDirty = explicitInstance !== undefined;
-    const hasDefaultSlot = providerSettings.hasDefaultInstance || explicitInstance !== undefined;
+    const hasDefaultSlot = providerSettings.hasDefaultInstance;
     if (
       hasDefaultSlot &&
       (driver === "codex" ||
@@ -789,7 +802,7 @@ export function EnvironmentProviderSettings({
       });
     }
     for (const [id, instance] of instancesByDriver.get(providerSettings.provider) ?? []) {
-      if (id === defaultInstanceId) continue;
+      if (hasDefaultSlot && id === defaultInstanceId) continue;
       rows.push({
         instanceId: id,
         explicitInstance: instance,
@@ -814,9 +827,17 @@ export function EnvironmentProviderSettings({
     targetInstanceId !== undefined &&
     selectedInstanceId === targetInstanceId &&
     !rows.some((row) => row.instanceId === targetInstanceId);
+  const apiDriver = ProviderDriverKind.make("api");
+  const showApiTab =
+    isManagedDriverAllowed(managedPolicy, apiDriver) ||
+    rows.some((row) => row.driver === apiDriver);
+  const isApiTab = showApiTab && providerTab === "api";
+  const visibleRows = isApiTab ? rows.filter((row) => row.driver === apiDriver) : rows;
   const selectedRow =
-    rows.find((row) => row.instanceId === selectedInstanceId) ??
-    (targetInstanceMissing ? null : (rows[0] ?? null));
+    visibleRows.find((row) => row.instanceId === selectedInstanceId) ??
+    (targetInstanceMissing ? null : (visibleRows[0] ?? null));
+  const canAddToTab =
+    canAddProvider && (!isApiTab || isManagedDriverAllowed(managedPolicy, apiDriver));
 
   const persistInstance = async (
     instanceId: ProviderInstanceId,
@@ -871,6 +892,39 @@ export function EnvironmentProviderSettings({
   const enableInstance = useStableCallback(
     (instanceId: ProviderInstanceId, next: ProviderInstanceConfig) =>
       persistInstance(instanceId, next),
+  );
+
+  const switchCursorToGrokBuild = useStableCallback(
+    async (cursorInstanceId: ProviderInstanceId, cursorInstance: ProviderInstanceConfig) => {
+      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+      const plan = planCursorToGrokBuildSwitch({
+        cursorInstanceId,
+        cursorInstance,
+        providerInstances: settings.providerInstances ?? {},
+      });
+      if (!plan.reusedEnabledGrok) {
+        const enabledGrok = await persistInstance(plan.targetInstanceId, plan.targetInstance);
+        if (!enabledGrok) return;
+      }
+      const disabledCursor = await updateInstance(
+        cursorInstanceId,
+        cursorInstance,
+        plan.nextCursorInstance,
+      );
+      if (!disabledCursor) return;
+      setSelectedInstanceId(plan.targetInstanceId);
+      void refreshServerProviders({
+        environmentId,
+        input: { instanceId: plan.targetInstanceId },
+      });
+      toastManager.add({
+        type: "success",
+        title: gt("Switched to Grok Build"),
+        description: gt(
+          "Grok Build is now enabled and your legacy Cursor instance has been turned off.",
+        ),
+      });
+    },
   );
 
   const deleteInstance = useStableCallback(
@@ -969,6 +1023,7 @@ export function EnvironmentProviderSettings({
     runProviderUpdate,
     updateInstance,
     enableInstance,
+    switchCursorToGrokBuild,
     deleteInstance,
     resetDefaultInstance,
     writeProjectOverride,
@@ -1029,7 +1084,7 @@ export function EnvironmentProviderSettings({
         {...searchableSetting("providers")}
         variant="plain"
         titleAction={
-          canAddProvider ? (
+          canAddToTab ? (
             <SharedTooltipTrigger
               render={
                 <Button
@@ -1053,6 +1108,16 @@ export function EnvironmentProviderSettings({
           // The ghost button's padding would inset its label, so pull the text to the card edge.
           <div className="-me-2 flex min-w-0 items-center gap-2">
             <ProviderUpdatesAction />
+            {!readOnly ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={isRefreshingProviders || !canRefreshProviders}
+                onClick={() => void refreshProviders({ scanInstalled: true })}
+              >
+                <T>Scan again</T>
+              </Button>
+            ) : null}
             <SharedTooltipTrigger
               render={
                 <Button
@@ -1087,6 +1152,28 @@ export function EnvironmentProviderSettings({
         {deviceTabs ? (
           <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 sm:px-4">{deviceTabs}</div>
         ) : null}
+        {showApiTab ? (
+          <div className="px-3 py-2 sm:px-4">
+            <ToggleGroup
+              aria-label={gt("Provider categories")}
+              value={[isApiTab ? "api" : "all"]}
+              onValueChange={([next]) => {
+                if (next === "all" || next === "api") {
+                  setProviderTab(next);
+                  setSelectedInstanceId(null);
+                }
+              }}
+            >
+              <Toggle value="all">
+                <T>All providers</T>
+              </Toggle>
+              <Toggle value="api">
+                <OceanWordmark aria-hidden />
+                API
+              </Toggle>
+            </ToggleGroup>
+          </div>
+        ) : null}
         {readOnly ? (
           <SettingsGroup divided={false} className="overflow-hidden">
             <SettingsRow
@@ -1112,8 +1199,8 @@ export function EnvironmentProviderSettings({
               className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
             >
               <div className="divide-y divide-border/50">
-                {rows.map((row) => renderProviderInstance(row, "list"))}
-                {canAddProvider ? (
+                {visibleRows.map((row) => renderProviderInstance(row, "list"))}
+                {canAddToTab ? (
                   <button
                     type="button"
                     className="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted/25 hover:text-foreground focus-visible:bg-muted/25 focus-visible:text-foreground sm:px-4"
@@ -1139,7 +1226,9 @@ export function EnvironmentProviderSettings({
               <div className="p-6 text-sm text-muted-foreground">
                 {targetInstanceMissing
                   ? gt("This provider instance is no longer available on this device.")
-                  : gt("No providers configured.")}
+                  : isApiTab
+                    ? gt("No API providers configured.")
+                    : gt("No providers configured.")}
               </div>
             )}
           </div>
@@ -1245,8 +1334,12 @@ export function EnvironmentProviderSettings({
           open
           environmentId={environmentId}
           environmentLabel={environmentLabel}
+          initialDriver={isApiTab ? apiDriver : undefined}
           onOpenChange={setIsAddInstanceDialogOpen}
-          onCreated={setSelectedInstanceId}
+          onCreated={(instanceId, driver) => {
+            setSelectedInstanceId(instanceId);
+            setProviderTab(driver === apiDriver ? "api" : "all");
+          }}
         />
       ) : null}
     </>
@@ -1271,6 +1364,10 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     next: ProviderInstanceConfig,
   ) => Promise<boolean>;
+  readonly switchCursorToGrokBuild: (
+    cursorInstanceId: ProviderInstanceId,
+    cursorInstance: ProviderInstanceConfig,
+  ) => Promise<void>;
   readonly deleteInstance: (
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
@@ -1286,6 +1383,7 @@ interface ProviderInstanceRowActions {
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
+const CLI_SIGN_IN_DRIVERS = new Set<string>(["claudeAgent", "codex", "grok", "kiro", "deepseek"]);
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
 function ProviderInstanceRow({
@@ -1431,6 +1529,41 @@ function ProviderInstanceRow({
               })
             }
           />
+        ) : mode === "editor" && driver === "cursor" ? (
+          <>
+            <SettingsRow
+              title={gt("Cursor is now Grok Build")}
+              description={gt(
+                "Cursor was renamed Grok Build and moved into the grok CLI. Switch to Grok Build to use the new CLI while keeping your past threads.",
+              )}
+              control={
+                <Button
+                  size="sm"
+                  disabled={readOnly}
+                  onClick={() => void actions.switchCursorToGrokBuild(instanceId, instance)}
+                >
+                  <T>Switch to Grok Build</T>
+                </Button>
+              }
+            />
+            {!readOnly && liveProvider?.setup?.canAuthenticate ? (
+              <ProviderAuthenticationSection
+                key={`${environmentId}:${instanceId}`}
+                environmentId={environmentId}
+                environmentLabel={environmentLabel}
+                instanceId={instanceId}
+                provider={liveProvider}
+                readOnly={readOnly}
+              />
+            ) : !readOnly && liveProvider?.setup?.canAuthenticate === false ? (
+              <SettingsRow
+                title={gt("Cursor account")}
+                description={gt(
+                  "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
+                )}
+              />
+            ) : null}
+          </>
         ) : mode === "editor" &&
           !readOnly &&
           liveProvider &&
@@ -1446,13 +1579,19 @@ function ProviderInstanceRow({
           />
         ) : mode === "editor" &&
           !readOnly &&
-          driver === "cursor" &&
-          liveProvider?.setup?.canAuthenticate === false ? (
-          <SettingsRow
-            title={gt("Cursor account")}
-            description={gt(
-              "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
-            )}
+          liveProvider &&
+          ((liveProvider.driver === "acpRegistry" && !liveProvider.installed) ||
+            (CLI_SIGN_IN_DRIVERS.has(driver) &&
+              (!liveProvider.installed ||
+                liveProvider.auth.status === "unauthenticated" ||
+                (liveProvider.status !== "ready" &&
+                  liveProvider.auth.status !== "authenticated")))) ? (
+          <ProviderCliSignInSection
+            key={`${environmentId}:${instanceId}`}
+            environmentId={environmentId}
+            environmentLabel={environmentLabel}
+            provider={liveProvider}
+            readOnly={readOnly}
           />
         ) : null
       }

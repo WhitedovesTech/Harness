@@ -18,6 +18,7 @@ import { projectComposerContextForProvider } from "@ocean/shared/composerContext
 import {
   answerToolCall,
   buildBase,
+  buildCodexBase,
   buildMessages,
   failedEarly,
   executeCodex,
@@ -665,6 +666,22 @@ const template = {
     { name: "mcp__host__clown_ToolSearch", input_schema: { type: "object" } },
     { name: "mcp__ocean__retired_tool", input_schema: { type: "object" }, defer_loading: true },
   ],
+};
+
+const codexTemplate = {
+  input: [
+    {
+      type: "message",
+      role: "developer",
+      content: [{ type: "input_text", text: "<t3_code_runtime>old</t3_code_runtime>" }],
+    },
+    {
+      type: "additional_tools",
+      role: "developer",
+      tools: [{ type: "namespace", name: "functions", tools: [{ name: "exec" }] }],
+    },
+  ],
+  reasoning: { effort: "high" },
 };
 
 const childCase: McpToolUseCase = {
@@ -1617,6 +1634,50 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
     assert.include(String(mocked.content), "rate limit");
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
+
+it("the lean context level drops Ocean's prose but keeps its tools, on both harnesses", () => {
+  const guided = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+  const lean = buildBase(template, {
+    model: "claude-sonnet-5-5",
+    keepUserInstructions: false,
+    contextLevel: "lean",
+  });
+  const system = (base: typeof guided) => JSON.stringify(base.system);
+  assert.include(system(guided), "## Ocean orchestration");
+  assert.include(system(guided), "<pull_request_linking>");
+  assert.include(system(lean), "<runtime_info>");
+  for (const prose of [
+    "## Ocean orchestration",
+    "## Ocean devices",
+    "<pull_request_linking>",
+    "Every new delegate review",
+  ]) {
+    assert.notInclude(system(lean), prose);
+  }
+  assert.deepEqual(
+    lean.t3.map((tool) => tool.name),
+    guided.t3.map((tool) => tool.name),
+  );
+
+  const codexGuided = buildCodexBase(codexTemplate, {
+    model: "gpt-6.1-sol",
+    keepUserInstructions: false,
+  });
+  const codexLean = buildCodexBase(codexTemplate, {
+    model: "gpt-6.1-sol",
+    keepUserInstructions: false,
+    contextLevel: "lean",
+  });
+  const texts = (base: typeof codexGuided) => JSON.stringify(base.codex?.input ?? []);
+  assert.include(texts(codexGuided), "<t3_code_orchestration_01>");
+  assert.include(texts(codexLean), "<t3_code_runtime>");
+  assert.notInclude(texts(codexLean), "<t3_code_orchestration_");
+  assert.notInclude(texts(codexLean), "<pull_request_linking>");
+  assert.deepEqual(
+    codexLean.t3.map((tool) => tool.name),
+    codexGuided.t3.map((tool) => tool.name),
+  );
+});
 
 it.effect("saves a new secret file for each request and tells the shell simulator about it", () =>
   Effect.gen(function* () {

@@ -112,6 +112,31 @@ describe("RPC authorization scopes", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });
 
+  it("guards notebook, temp, context level, and subagent settings operations", () => {
+    for (const method of [
+      WS_METHODS.projectsNotebookGet,
+      WS_METHODS.projectsNotebookListRevisions,
+      WS_METHODS.projectsNotebookGetRevision,
+      WS_METHODS.tempList,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+    for (const method of [
+      WS_METHODS.projectsNotebookSave,
+      WS_METHODS.projectsNotebookRestoreRevision,
+      ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+    for (const method of [
+      WS_METHODS.tempKeep,
+      WS_METHODS.tempRemove,
+      WS_METHODS.serverUpdateSettings,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+    }
+  });
+
   it("rejects unknown RPC method names", () => {
     for (const method of ["server.notRegistered", "toString", "constructor"]) {
       expect(() => requiredScopeForRpcMethod(method)).toThrow(

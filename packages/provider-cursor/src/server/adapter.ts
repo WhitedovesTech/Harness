@@ -220,7 +220,7 @@ export function cursorMcpServers(
     return undefined;
   }
   return {
-    "ocean": {
+    ocean: {
       type: "http",
       url: session.endpoint,
       headers: {
@@ -2898,8 +2898,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             hasDeviceTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
+            ...(turnInput.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: turnInput.subagentLimits }),
             providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
             providerInstructionsDelivered: delivered.backgroundWait,
+            ...(turnInput.runtimePolicy.contextLevel === undefined
+              ? {}
+              : { contextLevel: turnInput.runtimePolicy.contextLevel }),
           });
           const userText =
             interrupted === undefined
@@ -2945,6 +2951,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             harness: "Cursor",
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,
+            contextLevel: turnInput.runtimePolicy.contextLevel,
           });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.
           const sendRuntimeInstructions = delivered.runtime !== runtimeInstructions;
@@ -3091,12 +3098,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               );
             // A resume sends no new instructions, and a native one still continues the stopped request.
             if (resume === undefined) {
+              // Lean sent none of it, so a later switch to Guided must still deliver it.
+              const sentOceanProse =
+                mcpServers !== undefined && turnInput.runtimePolicy.contextLevel !== "lean";
               yield* Ref.set(told, {
                 agent: agent.nativeThreadId,
-                orchestration: !compacted && (delivered.orchestration || mcpServers !== undefined),
-                device: !compacted && hasDeviceTools,
-                backgroundWait:
-                  !compacted && (delivered.backgroundWait || mcpServers !== undefined),
+                orchestration: !compacted && (delivered.orchestration || sentOceanProse),
+                device: !compacted && hasDeviceTools && sentOceanProse,
+                backgroundWait: !compacted && (delivered.backgroundWait || sentOceanProse),
                 runtime: compacted ? undefined : delivered.runtime,
               });
             }

@@ -12,32 +12,21 @@ import {
 } from "@tanstack/react-router";
 import { msg, T, useGT, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
+import { AccountGate } from "../account/AccountGate";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
-import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
-import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
-import { VaultDialogHost } from "../components/chat/VaultDialog";
-import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
-import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
-import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
-import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
 import { FirstRunGate } from "../components/onboarding/FirstRunGate";
-import { ConnectOnboardingDialog } from "../components/cloud/ConnectOnboardingDialog";
-import { RelayClientInstallDialog } from "../components/cloud/RelayClientInstallDialog";
-import { SshPasswordPromptDialog } from "../components/desktop/SshPasswordPromptDialog";
 import { SnapShotCoordinator } from "../components/desktop/SnapShotCoordinator";
 import { DesktopAppActivationCoordinator } from "../components/desktop/DesktopAppActivationCoordinator";
 import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkCoordinator";
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
-import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
-import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
+import { TauriCaption } from "../components/TauriCaption";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
-import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
@@ -51,7 +40,6 @@ import {
   selectProjectGroupingSettings,
 } from "@ocean/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
-import { configureClientTracing } from "../observability/clientTracing";
 import { resolveInitialServerAuthGateState } from "../environments/primary";
 import { GUEST_PAGE_PATH } from "../guestPage";
 import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
@@ -60,10 +48,85 @@ import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useAtomValue } from "@effect/atom-react";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../state/server";
 import { readProject } from "../state/entities";
+import { useEnvironments } from "../state/environments";
 
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
+
+// Dialog and toast hosts are not part of the first paint: each reads its pending state from a
+// store/atom on mount, so loading their chunks after the shell keeps the startup chunk smaller
+// without losing a dialog that was requested in the meantime.
+const CustomSnoozeDialogHost = lazy(() =>
+  import("../components/CustomSnoozeDialog").then((module) => ({
+    default: module.CustomSnoozeDialogHost,
+  })),
+);
+const GuestShareDialogHost = lazy(() =>
+  import("../components/chat/GuestShareControls").then((module) => ({
+    default: module.GuestShareDialogHost,
+  })),
+);
+const VaultDialogHost = lazy(() =>
+  import("../components/chat/VaultDialog").then((module) => ({
+    default: module.VaultDialogHost,
+  })),
+);
+const UseInAnotherAppDialogHost = lazy(() =>
+  import("../components/mcp/UseInAnotherAppDialog").then((module) => ({
+    default: module.UseInAnotherAppDialogHost,
+  })),
+);
+const AddProjectToMachineDialogHost = lazy(() =>
+  import("../components/AddProjectToMachineDialog").then((module) => ({
+    default: module.AddProjectToMachineDialogHost,
+  })),
+);
+const ConfirmDialogHost = lazy(() =>
+  import("../components/ConfirmDialogHost").then((module) => ({
+    default: module.ConfirmDialogHost,
+  })),
+);
+const WorktreeLayoutApprovalDialogHost = lazy(() =>
+  import("../components/WorktreeLayoutApprovalDialogHost").then((module) => ({
+    default: module.WorktreeLayoutApprovalDialogHost,
+  })),
+);
+const ConnectOnboardingDialog = lazy(() =>
+  import("../components/cloud/ConnectOnboardingDialog").then((module) => ({
+    default: module.ConnectOnboardingDialog,
+  })),
+);
+const RelayClientInstallDialog = lazy(() =>
+  import("../components/cloud/RelayClientInstallDialog").then((module) => ({
+    default: module.RelayClientInstallDialog,
+  })),
+);
+const SshPasswordPromptDialog = lazy(() =>
+  import("../components/desktop/SshPasswordPromptDialog").then((module) => ({
+    default: module.SshPasswordPromptDialog,
+  })),
+);
+const BeastModeCoordinator = lazy(() =>
+  import("../components/beastMode/BeastModeCoordinator").then((module) => ({
+    default: module.BeastModeCoordinator,
+  })),
+);
+const ProjectCloneToastCoordinator = lazy(() =>
+  import("../components/ProjectCloneToastCoordinator").then((module) => ({
+    default: module.ProjectCloneToastCoordinator,
+  })),
+);
+const ConnectDeviceApprovalCoordinator = lazy(() =>
+  import("../components/ConnectDeviceApprovalCoordinator").then((module) => ({
+    default: module.ConnectDeviceApprovalCoordinator,
+  })),
+);
+const ThemeEditorHost = lazy(() =>
+  import("../components/settings/ThemeEditorHost").then((module) => ({
+    default: module.ThemeEditorHost,
+  })),
+);
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
@@ -95,8 +158,12 @@ export const Route = createRootRoute({
 
     const authGateState = await resolveInitialServerAuthGateState();
     if (authGateState.status === "authenticated") {
-      // Idempotent, so every navigation can ask for it.
-      void configureClientTracing();
+      // Idempotent, so every navigation can ask for it. Loaded on demand so the OTLP exporter
+      // stays out of the startup chunk; traces before the delegate lands are dropped, as they
+      // were while the runtime was being built.
+      void import("../observability/clientTracing")
+        .then((module) => module.configureClientTracing())
+        .catch(() => {});
     }
     if (
       authGateState.status === "authenticated" &&
@@ -140,6 +207,13 @@ function RootRouteNotFoundView() {
 }
 
 function RootRouteView() {
+  const { authGateState } = Route.useRouteContext();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  // AccountGate only watches the host's optional Control sign-in (and refreshes the
+  // status Account settings reads); it never blocks the app shell.
+  const watchesAccountStatus =
+    authGateState.status === "authenticated" &&
+    !["/pair", "/connect", "/connect-agent", "/approve-agent"].includes(pathname);
   // Above every branch: app services raise toasts for the whole page, so the surface they write to
   // must not unmount when the root switches branches (for example /welcome to the app shell).
   return (
@@ -148,10 +222,39 @@ function RootRouteView() {
         {/* One tooltip for every trigger in the app: mounting a tooltip per trigger made opening a
             thread, panel or message pay for tooltips nobody hovers. */}
         <SharedTooltipProvider>
-          <RootRouteBranch />
+          <TauriCaption />
+          {watchesAccountStatus ? (
+            <AccountGate>
+              <RootRouteBranch />
+            </AccountGate>
+          ) : authGateState.status === "hosted-static" ? (
+            <HostedAccountBranch pathname={pathname} />
+          ) : (
+            <RootRouteBranch />
+          )}
         </SharedTooltipProvider>
       </AnchoredToastProvider>
     </ToastProvider>
+  );
+}
+
+function HostedAccountBranch({ pathname }: { pathname: string }) {
+  const { environments } = useEnvironments();
+  const routedId = pathname.split("/")[1];
+  const environment =
+    environments.find((candidate) => candidate.environmentId === routedId) ?? environments[0];
+  if (
+    !environment ||
+    ["/settings/connections", "/pair", "/connect", "/connect-agent", "/approve-agent"].includes(
+      pathname,
+    )
+  ) {
+    return <RootRouteBranch />;
+  }
+  return (
+    <AccountGate key={environment.environmentId} environmentId={environment.environmentId}>
+      <RootRouteBranch />
+    </AccountGate>
   );
 }
 
@@ -189,6 +292,20 @@ function RootRouteBranch() {
     return <Outlet />;
   }
 
+  // A pop-out window shows one tab with no sidebar, but must still raise Beast Mode's banner and
+  // approvals: an agent can act while only this window is in front.
+  if (pathname.startsWith("/popout/")) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <ConfirmDialogHost />
+          <BeastModeCoordinator />
+        </Suspense>
+        <Outlet />
+      </>
+    );
+  }
+
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
@@ -200,20 +317,25 @@ function RootRouteBranch() {
         </>
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
-      <RelayClientInstallDialog />
-      <ConnectOnboardingDialog />
-      <SshPasswordPromptDialog />
+      <Suspense fallback={null}>
+        <RelayClientInstallDialog />
+        <ConnectOnboardingDialog />
+        <SshPasswordPromptDialog />
+      </Suspense>
       <SnapShotCoordinator />
       <ReopenClosedViewShortcut />
-      <ConfirmDialogHost />
-      <WorktreeLayoutApprovalDialogHost />
-      <CustomSnoozeDialogHost />
-      <GuestShareDialogHost />
-      <VaultDialogHost />
-      <ProjectCloneToastCoordinator />
-      <ConnectDeviceApprovalCoordinator />
-      <AddProjectToMachineDialogHost />
-      <UseInAnotherAppDialogHost />
+      <Suspense fallback={null}>
+        <ConfirmDialogHost />
+        <WorktreeLayoutApprovalDialogHost />
+        <CustomSnoozeDialogHost />
+        <GuestShareDialogHost />
+        <VaultDialogHost />
+        <ProjectCloneToastCoordinator />
+        <BeastModeCoordinator />
+        <ConnectDeviceApprovalCoordinator />
+        <AddProjectToMachineDialogHost />
+        <UseInAnotherAppDialogHost />
+      </Suspense>
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );
@@ -247,7 +369,9 @@ function RootRouteBranch() {
         </FirstRunGate>
       )}
       {/* Above both shells and the router, so drafts survive navigation, including to /welcome. */}
-      <ThemeEditorHost />
+      <Suspense fallback={null}>
+        <ThemeEditorHost />
+      </Suspense>
     </>
   );
 }

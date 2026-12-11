@@ -49,7 +49,7 @@ import {
 } from "react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { isElectron } from "~/env";
+import { isDesktopApp } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -337,7 +337,7 @@ function useFleetGraph() {
     };
   });
   const graph = buildFleetGraph({
-    clientLabel: isElectron ? gt("This device") : gt("This browser"),
+    clientLabel: isDesktopApp() ? gt("This device") : gt("This browser"),
     environments: inputs,
     connectMachines: machines
       .filter((machine) => machine.connectOnly)
@@ -2005,7 +2005,7 @@ const FleetScene = memo(function FleetScene({
         if (rect === undefined) return null;
         const target = { kind: "node", id: node.id } as const;
         if (node.kind === "client") {
-          const ClientIcon = isElectron ? AppWindowIcon : GlobeIcon;
+          const ClientIcon = isDesktopApp() ? AppWindowIcon : GlobeIcon;
           return (
             <button
               key={node.id}

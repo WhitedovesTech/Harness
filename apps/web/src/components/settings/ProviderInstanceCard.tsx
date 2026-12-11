@@ -20,6 +20,7 @@ import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
+  providerInstanceConfigEnabledFlag,
   resolveProviderInstanceEnabled,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
@@ -62,6 +63,7 @@ import {
   reconcileRowsDraft,
   seedRowsDraft,
 } from "./ProviderSettingsForm";
+import { ProviderAgentAccessSection } from "./ProviderAgentAccessSection";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderQuotaStrip } from "../usage/ProviderQuotaStrip";
@@ -295,13 +297,14 @@ function ProviderEnvironmentFieldRow(props: {
   readonly environmentId?: EnvironmentId | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
   const value = props.variable?.valueRedacted ? "" : (props.variable?.value ?? "");
 
   return (
     <SettingsRow
-      title={<label htmlFor={inputId}>{props.field.label}</label>}
-      description={props.field.description}
+      title={<label htmlFor={inputId}>{m(props.field.label)}</label>}
+      description={props.field.description ? m(props.field.description) : undefined}
       managed={props.managedReason}
       control={
         <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
@@ -917,7 +920,15 @@ export function ProviderInstanceCard({
       projectOverride.onChange(value);
       return;
     }
-    onUpdate({ ...instance, enabled: value });
+    onUpdate({
+      ...instance,
+      enabled: value,
+      ...(driverKind === "api" &&
+      value &&
+      providerInstanceConfigEnabledFlag(instance.config) === false
+        ? { config: nextConfigBlobWithValue(instance.config, "enabled", true) }
+        : {}),
+    });
   };
 
   const updateAccentColor = (value: string) => {
@@ -932,7 +943,7 @@ export function ProviderInstanceCard({
 
   const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
     const { config: _omit, ...rest } = instance;
-    onUpdate(
+    return onUpdate(
       nextConfig !== undefined
         ? ({ ...rest, config: nextConfig } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
@@ -1349,7 +1360,11 @@ export function ProviderInstanceCard({
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
         <SettingsRow title={gt("Status")} status={statusContent} />
         {enabled && effectiveProvider ? (
-          <ProviderQuotaStrip provider={effectiveProvider} variant="settings" />
+          <ProviderQuotaStrip
+            provider={effectiveProvider}
+            environmentId={environmentId}
+            variant="settings"
+          />
         ) : null}
         <SettingsRow
           title={gt("Display name")}
@@ -1475,6 +1490,10 @@ export function ProviderInstanceCard({
         />
       ) : null}
 
+      {environmentId !== undefined && liveProvider !== undefined ? (
+        <ProviderAgentAccessSection environmentId={environmentId} provider={liveProvider} />
+      ) : null}
+
       {driverOption !== undefined ? (
         <SettingsSection title={gt("Models")}>
           <div className="px-3 py-3 sm:px-4">
@@ -1485,7 +1504,7 @@ export function ProviderInstanceCard({
               </T>
             </p>
             <ProviderModelsSection
-              canManageCustomModels={!readOnly}
+              canManageCustomModels={!readOnly && driverKind !== "api"}
               canWritePreferences={canWriteSettings}
               instanceId={instanceId}
               driverKind={driverKind}

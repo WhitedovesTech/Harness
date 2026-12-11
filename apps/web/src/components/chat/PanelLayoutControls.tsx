@@ -64,7 +64,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="relative shrink-0 [-webkit-app-region:no-drag]"
       pressed={threadPanelOpen}
       onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
-      aria-label={gt("Toggle thread details panel")}
+      aria-label={gt("Toggle context panel")}
       variant="ghost"
       size="sm"
     >
@@ -76,8 +76,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       render={<span className="flex shrink-0" data-thread-panel-toggle />}
       label={
         threadPanelShortcutLabel
-          ? gt("Toggle thread details ({shortcut})", { shortcut: threadPanelShortcutLabel })
-          : gt("Toggle thread details")
+          ? gt("Toggle context ({shortcut})", { shortcut: threadPanelShortcutLabel })
+          : gt("Toggle context")
       }
       side="bottom"
     >
@@ -126,9 +126,9 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           label={
             rightPanelAvailable
               ? rightPanelShortcutLabel
-                ? gt("Toggle right panel ({shortcut})", { shortcut: rightPanelShortcutLabel })
-                : gt("Toggle right panel")
-              : (rightPanelUnavailableLabel ?? gt("Right panel is unavailable"))
+                ? gt("Toggle Inspector ({shortcut})", { shortcut: rightPanelShortcutLabel })
+                : gt("Toggle Inspector")
+              : (rightPanelUnavailableLabel ?? gt("Inspector is unavailable"))
           }
           side="bottom"
         >
@@ -136,7 +136,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             className="shrink-0 [-webkit-app-region:no-drag]"
             pressed={rightPanelOpen}
             onPressedChange={onToggleRightPanel}
-            aria-label={gt("Toggle right panel")}
+            aria-label={gt("Toggle Inspector")}
             data-right-panel-toggle
             variant="ghost"
             size="sm"
@@ -231,7 +231,7 @@ export function WorkspaceTitlebarControls(props: {
     <div
       ref={controlsRef}
       className={cn(
-        "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]",
+        "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag] md:top-[calc(2.25rem+var(--workspace-controls-top))]",
         mobileSidebarSheetMounted && "hidden",
       )}
       data-workspace-titlebar-controls

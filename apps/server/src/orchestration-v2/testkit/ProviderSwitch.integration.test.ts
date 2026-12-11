@@ -137,6 +137,9 @@ function makeTestAdapter(input: {
   };
   readonly backgroundTasksEndWithProcess?: true;
   readonly backgroundWork?: Ref.Ref<boolean>;
+  readonly backgroundWorkEvents?: Deferred.Deferred<
+    (providerThread: OrchestrationV2ProviderThread) => Effect.Effect<void>
+  >;
   readonly closedSessions?: Ref.Ref<ReadonlyArray<string>>;
   /** Like ACP: opening resumes the initial native id, and forcing a new thread restarts the runtime. */
   readonly runtimeStarts?: Ref.Ref<ReadonlyArray<string>>;
@@ -153,6 +156,17 @@ function makeTestAdapter(input: {
       Effect.gen(function* () {
         if (input.holdOpenSession !== undefined) yield* Deferred.await(input.holdOpenSession);
         const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        if (input.backgroundWorkEvents !== undefined) {
+          yield* Deferred.succeed(input.backgroundWorkEvents, (providerThread) =>
+            PubSub.publish(events, {
+              type: "provider_thread.updated",
+              driver: input.driver,
+              providerThread,
+              pendingBackgroundWork: false,
+              sessionScoped: true,
+            }).pipe(Effect.asVoid),
+          );
+        }
         if (input.runtimeStarts !== undefined) {
           yield* Ref.update(input.runtimeStarts, (starts) => [
             ...starts,
@@ -304,7 +318,8 @@ function makeTestAdapter(input: {
                   providerThreadId: turnInput.providerThread.id,
                   runId: turnInput.runId,
                   cause:
-                    input.refusalCause ?? new ClaudeBackgroundWorkBlocksQueryReplacementError(),
+                    input.refusalCause ??
+                    new ClaudeAppendSystemPromptFileError({ path: "missing.md" }),
                 });
               yield* Effect.yieldNow;
               yield* Ref.update(input.capturedTurns, (turns) => [
@@ -2785,7 +2800,6 @@ describe("orchestration v2 provider switching", () => {
   );
 
   it.live.each([
-    ["background work", new ClaudeBackgroundWorkBlocksQueryReplacementError()],
     ["an unreadable append file", new ClaudeAppendSystemPromptFileError({ path: "missing.md" })],
     [
       "an MCP registration timeout",
@@ -2815,13 +2829,13 @@ describe("orchestration v2 provider switching", () => {
     ],
     // Injected history is text only, so a refusal after injection must not settle the image.
     [
-      "background work after native history injection",
-      new ClaudeBackgroundWorkBlocksQueryReplacementError(),
+      "an unreadable append file after native history injection",
+      new ClaudeAppendSystemPromptFileError({ path: "missing.md" }),
       true,
     ],
     [
-      "background work followed by a lost native session",
-      new ClaudeBackgroundWorkBlocksQueryReplacementError(),
+      "an unreadable append file followed by a lost native session",
+      new ClaudeAppendSystemPromptFileError({ path: "missing.md" }),
       false,
       true,
     ],
@@ -4402,8 +4416,16 @@ describe("orchestration v2 provider switching", () => {
       { background: false, queued: false, sharedHistory: false },
     ],
     [
-      "refuses the hand-off while the previous instance still runs background work",
-      { background: true, queued: false, sharedHistory: false },
+      "hands off after a usage limit while the previous provider still runs background work",
+      { background: true, queued: false, sharedHistory: false, usageLimit: true },
+    ],
+    [
+      "keeps a user-held queue paused when background work ends",
+      { background: true, queued: false, sharedHistory: true, stop: true },
+    ],
+    [
+      "queues a Claude relaunch refused before the prompt while background work runs",
+      { background: true, queued: false, sharedHistory: false, relaunch: true },
     ],
     [
       "keeps a busy previous session running when a queued hand-off starts",
@@ -4413,18 +4435,35 @@ describe("orchestration v2 provider switching", () => {
       "holds a queued account switch while the replaced session still runs background work",
       { background: true, queued: true, sharedHistory: true },
     ],
-  ] as const)("%s", ([, { background, queued, sharedHistory }]) =>
+  ] as const)("%s", ([, scenario]) =>
     Effect.gen(function* () {
+      const { background, queued, sharedHistory } = scenario;
       const cwd = yield* checkpointWorkspace("handoff-releases-session");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const refuseStarts = yield* Ref.make(0);
       const backgroundWork = yield* Ref.make(background);
+      const backgroundWorkEvents =
+        yield* Deferred.make<
+          (providerThread: OrchestrationV2ProviderThread) => Effect.Effect<void>
+        >();
+      const finishBackgroundWork = (providerThread: OrchestrationV2ProviderThread) =>
+        Effect.gen(function* () {
+          yield* Ref.set(backgroundWork, false);
+          const publish = yield* Deferred.await(backgroundWorkEvents);
+          yield* publish({ ...providerThread, updatedAt: yield* DateTime.now });
+        });
       const closedSessions = yield* Ref.make<ReadonlyArray<string>>([]);
       const firstStarted = yield* Deferred.make<void>();
       const releaseFirst = yield* Deferred.make<void>();
-      const secondSelection: ModelSelection = {
-        ...CLAUDE_MODEL_SELECTION,
-        instanceId: ProviderInstanceId.make("claude-second-account"),
-      };
+      const secondSelection: ModelSelection =
+        "usageLimit" in scenario
+          ? CODEX_MODEL_SELECTION
+          : {
+              ...CLAUDE_MODEL_SELECTION,
+              ...("relaunch" in scenario
+                ? { model: "claude-haiku-4-5" }
+                : { instanceId: ProviderInstanceId.make("claude-second-account") }),
+            };
       const adapters = [
         makeTestAdapter({
           instanceId: CLAUDE_MODEL_SELECTION.instanceId,
@@ -4434,13 +4473,27 @@ describe("orchestration v2 provider switching", () => {
           responseByRunOrdinal: { 1: "First account complete" },
           capturedTurns,
           backgroundWork,
+          backgroundWorkEvents,
+          refuseStarts,
+          refusalCause: new ClaudeBackgroundWorkBlocksQueryReplacementError(),
           closedSessions,
+          ...("usageLimit" in scenario
+            ? {
+                failedRunOrdinals: new Set([1]),
+                failure: makeProviderFailure({
+                  message: "Usage limit reached",
+                  class: "usage_limit",
+                  code: "usage_limit",
+                }),
+              }
+            : {}),
           ...(queued ? { holdFirstTurn: firstStarted, releaseFirstTurn: releaseFirst } : {}),
         }),
         makeTestAdapter({
           instanceId: secondSelection.instanceId,
-          driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          driver: "usageLimit" in scenario ? CODEX_DRIVER : CLAUDE_DRIVER,
+          capabilities:
+            "usageLimit" in scenario ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
           modelSelection: secondSelection,
           responseByRunOrdinal: { 2: "Second account complete" },
           capturedTurns,
@@ -4471,7 +4524,9 @@ describe("orchestration v2 provider switching", () => {
                 }),
             }),
           )
-        : ProviderAdapterRegistry.layerFromAdapters(adapters);
+        : ProviderAdapterRegistry.layerFromAdapters(
+            "relaunch" in scenario ? [adapters[0]!] : adapters,
+          );
       const handoffThreadId = ThreadId.make("thread:handoff-releases-session");
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -4548,12 +4603,8 @@ describe("orchestration v2 provider switching", () => {
             ],
           );
           assert.lengthOf(yield* Ref.get(capturedTurns), 1);
-          yield* Ref.set(backgroundWork, false);
-          yield* orchestrator.dispatch({
-            type: "queue.resume",
-            commandId: CommandId.make("command:handoff-releases-session:resume"),
-            threadId: handoffThreadId,
-          });
+          assert.deepEqual(afterQueue.runs[1]?.queueBlockedByBackgroundWork, [firstSession!.id]);
+          yield* finishBackgroundWork(afterQueue.providerThreads[0]!);
           yield* worker.drain();
           const resumed = yield* waitForIdle(handoffThreadId);
           assert.deepEqual(
@@ -4577,24 +4628,52 @@ describe("orchestration v2 provider switching", () => {
         );
         assert.equal(firstSession?.status, "ready");
 
-        if (background) {
+        if (background && (sharedHistory || "relaunch" in scenario)) {
           // Native subagents live only in the adapter's roster, so the projection's
           // pendingBackgroundTasks stays empty while the probe still reports work.
           assert.deepEqual(afterFirst.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
-          const refused = yield* send(2, secondSelection, ":refused").pipe(Effect.flip);
-          assert.include(String(refused.cause), "still running background agents or commands");
+          if ("relaunch" in scenario) yield* Ref.set(refuseStarts, 1);
+          yield* send(2, secondSelection);
+          if ("relaunch" in scenario) yield* worker.drain();
           const unchanged = yield* orchestrator.getThreadProjection(handoffThreadId);
-          assert.lengthOf(unchanged.runs, 1);
+          assert.equal(unchanged.runs[1]?.status, "queued");
+          assert.deepEqual(unchanged.runs[1]?.queueBlockedByBackgroundWork, [firstSession!.id]);
           assert.deepEqual(yield* Ref.get(closedSessions), []);
           assert.equal(unchanged.thread.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
           assert.deepEqual(
             unchanged.providerSessions.map((session) => [session.id, session.status]),
             [[firstSession!.id, "ready"]],
           );
-          yield* Ref.set(backgroundWork, false);
+          if ("stop" in scenario) {
+            yield* orchestrator.dispatch({
+              type: "thread.stop",
+              commandId: CommandId.make("command:handoff-releases-session:stop"),
+              threadId: handoffThreadId,
+            });
+          }
+          const eventSink = yield* EventSink.EventSinkV2;
+          const afterSequence = yield* eventSink.latestSequence();
+          yield* finishBackgroundWork(afterFirst.providerThreads[0]!);
+          if ("stop" in scenario) {
+            yield* eventSink
+              .stream({ afterSequence, eventType: "provider-thread.updated" })
+              .pipe(Stream.runHead);
+            yield* worker.drain();
+            const paused = yield* orchestrator.getThreadProjection(handoffThreadId);
+            assert.equal(paused.runs[1]?.status, "queued");
+            assert.isTrue(paused.runs[1]?.queueHeld);
+            assert.isNull(paused.runs[1]?.queueBlockedByBackgroundWork);
+            assert.lengthOf(yield* Ref.get(capturedTurns), 1);
+            return;
+          }
+        } else {
+          yield* send(2, secondSelection);
+          if ("usageLimit" in scenario) {
+            const starting = yield* orchestrator.getThreadProjection(handoffThreadId);
+            assert.notEqual(starting.runs[1]?.status, "queued");
+          }
         }
 
-        yield* send(2, secondSelection);
         yield* worker.drain();
         const afterSecond = yield* waitForIdle(handoffThreadId);
         yield* worker.drain();
@@ -4603,17 +4682,23 @@ describe("orchestration v2 provider switching", () => {
         assert.deepEqual(
           projection.runs.map((run) => [run.providerInstanceId, run.status]),
           [
-            [CLAUDE_MODEL_SELECTION.instanceId, "completed"],
+            [CLAUDE_MODEL_SELECTION.instanceId, "usageLimit" in scenario ? "failed" : "completed"],
             [secondSelection.instanceId, "completed"],
           ],
         );
-        assert.lengthOf(afterSecond.contextHandoffs, 1);
-        assert.deepEqual(
+        assert.lengthOf(afterSecond.contextHandoffs, "relaunch" in scenario ? 0 : 1);
+        assert.lengthOf(yield* Ref.get(capturedTurns), 2);
+        assert.sameMembers(
           projection.providerSessions.map((session) => session.providerInstanceId),
-          [secondSelection.instanceId],
+          "usageLimit" in scenario
+            ? [CLAUDE_MODEL_SELECTION.instanceId, secondSelection.instanceId]
+            : [secondSelection.instanceId],
         );
         // The detached event alone hides the session; the runtime must also close.
-        assert.deepEqual(yield* Ref.get(closedSessions), [firstSession!.id]);
+        assert.deepEqual(
+          yield* Ref.get(closedSessions),
+          "relaunch" in scenario || "usageLimit" in scenario ? [] : [firstSession!.id],
+        );
       }).pipe(
         Effect.provide(
           ProviderReplayHarness.layerWithRegistry(
@@ -4759,9 +4844,9 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  // regression: a session kept by a queued hand-off is probed when a later change detaches it
+  // A retained session may still own background work when the user switches providers again.
   it.live(
-    "refuses a later instance change while a retained hand-off session runs background work",
+    "allows a later instance change while a retained hand-off session runs background work",
     () =>
       Effect.gen(function* () {
         const cwd = yield* checkpointWorkspace("retained-session-background");
@@ -4826,20 +4911,19 @@ describe("orchestration v2 provider switching", () => {
           );
           assert.equal(codexSession?.status, "ready");
 
-          const refused = yield* selectGrok("busy").pipe(Effect.flip);
-          assert.include(String(refused.cause), "still running background agents or commands");
+          yield* selectGrok("busy");
           yield* worker.drain();
-          const unchanged = yield* orchestrator.getThreadProjection(threadId);
-          assert.equal(unchanged.thread.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+          const selected = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(selected.thread.providerInstanceId, GROK_MODEL_SELECTION.instanceId);
           assert.include(
-            unchanged.providerSessions.map((session) => session.id),
+            selected.providerSessions.map((session) => session.id),
             codexSession!.id,
           );
 
           yield* Ref.set(codexBackgroundWork, false);
-          yield* selectGrok("idle");
+          yield* send(3, GROK_MODEL_SELECTION);
           yield* worker.drain();
-          const switched = yield* orchestrator.getThreadProjection(threadId);
+          const switched = yield* waitForIdle(threadId);
           assert.equal(switched.thread.providerInstanceId, GROK_MODEL_SELECTION.instanceId);
           assert.notInclude(
             switched.providerSessions.map((session) => session.id),

@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderDriverKind, type AcpRegistrySearchAgent } from "@ocean/contracts";
+import { EnvironmentId } from "@ocean/contracts";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -8,24 +8,12 @@ const actions = vi.hoisted(() => ({
   toast: vi.fn(),
   onOpenChange: vi.fn(),
   canManageProviders: true,
+  prepareAcpRegistryAgent: vi.fn(),
 }));
 const settingsHooks = vi.hoisted(() => ({
   read: vi.fn(() => ({ providerInstances: {} })),
   mutate: vi.fn(),
   useMutation: vi.fn(),
-}));
-const preparedAgent = vi.hoisted((): AcpRegistrySearchAgent => ({
-  id: "kilo",
-  name: "Kilo Code",
-  version: "4.2.0",
-  description: "Kilo ACP agent",
-  authors: ["Kilo"],
-  license: "Apache-2.0",
-  website: null,
-  repository: null,
-  icon: "https://cdn.agentclientprotocol.com/registry/v1/latest/kilo.svg",
-  distribution: "binary",
-  integrity: "sha256",
 }));
 
 vi.mock(import("@ocean/client-runtime/state/runtime"), async (original) => ({
@@ -50,25 +38,9 @@ vi.mock(import("../ui/toast"), async (original) => {
   const actual = await original();
   return { ...actual, toastManager: { ...actual.toastManager, add: actions.toast } };
 });
-vi.mock(import("./AcpRegistrySearchStep"), async (original) => ({
+vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
-  AcpRegistrySearchStep: ((props: {
-    onPrepared: (agent: AcpRegistrySearchAgent) => void;
-    onManualConfiguration: () => void;
-    onLocalConfiguration: () => void;
-  }) => (
-    <div>
-      <button type="button" onClick={() => props.onPrepared(preparedAgent)}>
-        Use Kilo Code
-      </button>
-      <button type="button" onClick={props.onManualConfiguration}>
-        Enter registry agent
-      </button>
-      <button type="button" onClick={props.onLocalConfiguration}>
-        Use local command
-      </button>
-    </div>
-  )) as never,
+  useAtomCommand: () => actions.prepareAcpRegistryAgent,
 }));
 vi.mock(import("./ProviderWizardAuthenticationStep"), async (original) => ({
   ...(await original()),
@@ -116,7 +88,8 @@ function button(label: string) {
 const click = (label: string) => act(async () => button(label).click());
 const radio = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-    (element) => element.textContent?.trim() === label,
+    (element) =>
+      element.getAttribute("aria-label") === label || element.textContent?.trim() === label,
   );
 const input = (selector: string) => {
   const found = document.querySelector<HTMLInputElement>(selector);
@@ -143,6 +116,9 @@ function setup() {
   actions.canManageProviders = true;
   actions.toast.mockReset();
   actions.onOpenChange.mockReset();
+  actions.prepareAcpRegistryAgent
+    .mockReset()
+    .mockResolvedValue({ _tag: "Success", value: { prepared: true } });
   settingsHooks.read.mockReset().mockReturnValue({ providerInstances: {} });
   settingsHooks.mutate.mockReset().mockResolvedValue({ _tag: "Success", value: {} });
   settingsHooks.useMutation.mockReset().mockReturnValue(settingsHooks.mutate);
@@ -157,7 +133,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await using _screen = await render(dialog());
     await click("Configure manually");
     await click("Next");
-    await click("Add instance");
+    await click("Continue to sign-in");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
       instanceId: "codex_3",
@@ -168,133 +144,108 @@ describe("AddProviderInstanceDialog environment routing", () => {
         config: { setupMode: "existing" },
       },
     });
+    expect(signInStep()?.textContent).toContain("remote-device/codex_3");
   });
 
-  it("includes the explicitly added default accent color when creating a provider", async () => {
-    setup();
-    await using _screen = await render(dialog());
-    await click("Show more");
-    await click("Use Kilo Code");
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>('button[aria-label="Add accent color for Kilo Code"]')!
-        .click(),
-    );
-    await click("Add color");
-    await click("Continue to sign-in");
-
-    expect(settingsHooks.mutate).toHaveBeenCalledWith({
-      operation: "create",
-      instanceId: "acpRegistry_kilo_code",
-      instance: expect.objectContaining({ accentColor: "#2563eb" }),
-    });
-  });
-
-  it("keeps fx and the ACP Registry under Show more", async () => {
+  it("lists the 14 curated vendor CLIs under Other AI subs and hides fx, Cursor, and the raw ACP Registry", async () => {
     setup();
     await using _screen = await render(dialog());
     expect(radio("Codex")).toBeDefined();
     expect(radio("fx")).toBeUndefined();
-    expect(document.body.textContent).not.toContain("Use Kilo Code");
+    expect(radio("Cursor")).toBeUndefined();
+    expect(radio("Kiro")).toBeUndefined();
+    expect(radio("DeepSeek")).toBeUndefined();
 
-    await click("Show more");
-    button("Use Kilo Code");
-    await act(async () => radio("fx")!.click());
+    await click("Other AI subs");
+    const otherGrid = document.querySelector('[aria-label="Other AI subs"]');
+    expect(otherGrid).not.toBeNull();
+    const otherLabels = [...otherGrid!.querySelectorAll<HTMLElement>('[role="radio"]')].map(
+      (element) => element.getAttribute("aria-label"),
+    );
+    expect(otherLabels).toEqual([
+      "Kiro",
+      "DeepSeek",
+      "Devin",
+      "Qwen Code",
+      "Gemini CLI",
+      "GitHub Copilot",
+      "Kimi Code",
+      "Mistral Vibe",
+      "Junie",
+      "Factory Droid",
+      "Amp",
+      "Cline",
+      "Auggie",
+      "MiniMax Code",
+    ]);
+    expect(document.body.textContent).not.toContain("ACP Registry");
+    expect(document.body.textContent).not.toContain("Enter manually");
+    expect(document.body.textContent).not.toContain("Local ACP command");
+    expect(document.body.textContent).not.toContain("Agoragentic");
+    expect(document.body.textContent).not.toContain("crow-cli");
+
+    await act(async () => radio("Devin")!.click());
     await click("Next");
-    await click("Next");
-    await click("Add instance");
+    await click("Continue to sign-in");
+    expect(actions.prepareAcpRegistryAgent).toHaveBeenCalledWith({
+      environmentId: remoteEnvironmentId,
+      input: { agentId: "devin" },
+    });
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "fx",
-      instance: { driver: "fx", enabled: true, displayName: "fx" },
+      instanceId: "acpRegistry_devin",
+      instance: {
+        driver: "acpRegistry",
+        enabled: true,
+        displayName: "Devin",
+        config: {
+          agentId: "devin",
+          distribution: "auto",
+          registryIconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/devin.svg",
+        },
+      },
     });
+    expect(signInStep()?.textContent).toContain("remote-device/acpRegistry_devin");
   });
 
-  it("awaits an atomic create before closing and retains prepared ACP metadata", async () => {
+  it("includes an explicitly added accent color and advances to Sign in for Antigravity", async () => {
     setup();
     const mutation = deferred<{ readonly _tag: "Success"; readonly value: unknown }>();
     settingsHooks.mutate.mockReturnValueOnce(mutation.promise);
     await using _screen = await render(dialog());
-    await click("Show more");
-    await click("Use Kilo Code");
-
-    expect(document.body.textContent).toContain("v4.2.0 · binary");
+    await act(async () => radio("Antigravity")!.click());
+    await click("Next");
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>('button[aria-label="Add accent color for Antigravity"]')!
+        .click(),
+    );
+    await click("Add color");
+    await click("Next");
     await click("Continue to sign-in");
+
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "acpRegistry_kilo_code",
-      instance: {
-        driver: ProviderDriverKind.make("acpRegistry"),
+      instanceId: "antigravity",
+      instance: expect.objectContaining({
+        driver: "antigravity",
         enabled: true,
-        displayName: "Kilo Code",
-        config: {
-          agentId: "kilo",
-          distribution: "auto",
-          registryIconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/kilo.svg",
-        },
-      },
+        accentColor: "#2563eb",
+      }),
     });
     expect(signInStep()).toBeNull();
 
     await act(async () => mutation.resolve({ _tag: "Success", value: {} }));
     expect(actions.onOpenChange).not.toHaveBeenCalled();
-    expect(signInStep()?.textContent).toContain("remote-device/acpRegistry_kilo_code");
-    expect(settingsHooks.mutate).toHaveBeenCalledTimes(1);
+    expect(signInStep()?.textContent).toContain("remote-device/antigravity");
     await click("Finish sign-in");
     expect(actions.onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("creates a local command in the selected environment without a sign-in step", async () => {
-    setup();
-    await using _screen = await render(dialog());
-    await click("Show more");
-    await click("Use local command");
-    await click("Next");
-    expect(document.body.textContent).toContain("Executable is required.");
-    expect(settingsHooks.mutate).not.toHaveBeenCalled();
-
-    await type("#add-provider-acpRegistry-manual-commandPath", "dsh");
-    const commandArgs = ["--profile", "acp", " literal $(value) ; ", ""];
-    for (const [index, argument] of commandArgs.entries()) {
-      await click("Add argument");
-      if (argument) await type(`input[aria-label="Argument ${index + 1}"]`, argument);
-    }
-    await click("Add variable");
-    await type('input[aria-label="Environment variable name 1"]', "DSH_PROFILE");
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>(
-          'button[aria-label="Mark environment variable DSH_PROFILE as sensitive"]',
-        )!
-        .click(),
-    );
-    await type('input[aria-label="Environment variable value 1"]', "work");
-    await click("Next");
-    await type("#add-provider-label", "Deepseek Harness");
-    await click("Add instance");
-
-    expect(settingsHooks.useMutation).toHaveBeenCalledWith(remoteEnvironmentId);
-    expect(settingsHooks.mutate).toHaveBeenCalledWith({
-      operation: "create",
-      instanceId: "acpRegistry_deepseek_harness",
-      instance: {
-        driver: "acpRegistry",
-        enabled: true,
-        displayName: "Deepseek Harness",
-        config: { source: "local", commandPath: "dsh", commandArgs },
-        environment: [
-          expect.objectContaining({ name: "DSH_PROFILE", value: "work", sensitive: false }),
-        ],
-      },
-    });
-    expect(actions.onOpenChange).toHaveBeenCalledWith(false);
-    expect(signInStep()).toBeNull();
   });
 
   it("rejects a queued save after the provider grant is revoked", async () => {
     setup();
     await using screen = await prepareCodexInstance();
-    const save = button("Add instance");
+    const save = button("Continue to sign-in");
     actions.canManageProviders = false;
     // Click before React renders the revoked grant.
     await act(async () => save.click());
@@ -303,6 +254,6 @@ describe("AddProviderInstanceDialog environment routing", () => {
     expect(actions.toast).not.toHaveBeenCalled();
     expect(actions.onOpenChange).not.toHaveBeenCalled();
     await screen.rerender(dialog());
-    expect(button("Add instance").disabled).toBe(true);
+    expect(button("Continue to sign-in").disabled).toBe(true);
   });
 });

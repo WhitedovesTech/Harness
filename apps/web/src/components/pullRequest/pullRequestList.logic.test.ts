@@ -121,7 +121,7 @@ describe("visible pull request line-count targets", () => {
       withDiffStat(
         own,
         mergePullRequestDiffStats(stats, [
-          { ...stat, repository: "PingDotGG/Ocean", additions: 7 },
+          { ...stat, repository: "Ocean-App/Ocean", additions: 7 },
         ]),
       ),
     ).toMatchObject({ additions: 7, deletions: 2 });

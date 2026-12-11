@@ -208,16 +208,11 @@ it.effect("seeds bundled skills, upgrades untouched copies, and preserves edits 
         isPortReachable: async () => false,
       };
       await writeBundle("v1", "2025-01-01T00:00:00Z");
-      await NodeFSP.writeFile(NodePath.join(bundle, "THIRD_PARTY_NOTICES.md"), "Notices");
       await NodeFSP.mkdir(NodePath.join(canonical, "existing"), { recursive: true });
       await NodeFSP.writeFile(skill(canonical, "existing"), "My existing skill");
       await syncOceanCliEnvironment(input);
       expect(await NodeFSP.readFile(skill(canonical, "upgrade"), "utf8")).toBe("v1");
       expect(await NodeFSP.readFile(skill(mirror, "upgrade"), "utf8")).toBe("v1");
-      expect(
-        await NodeFSP.readFile(NodePath.join(canonical, "THIRD_PARTY_NOTICES.md"), "utf8"),
-      ).toBe("Notices");
-      expect(await NodeFSP.readdir(mirror)).not.toContain("THIRD_PARTY_NOTICES.md");
 
       await NodeFSP.writeFile(skill(canonical, "edited"), "My edit");
       await NodeFSP.writeFile(skill(mirror, "edited"), "My Codex edit");

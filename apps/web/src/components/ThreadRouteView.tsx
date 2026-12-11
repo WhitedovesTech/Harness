@@ -9,6 +9,7 @@ import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
+import { AccountGate, OptionalAccountSignIn } from "../account/AccountGate";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -20,7 +21,7 @@ import {
   useAnyEnvironmentHiding,
   useQuietThreadShell,
 } from "../state/entities";
-import { environmentUnreachableAtom } from "../state/presentation";
+import { environmentUnreachableAtom, useEnvironmentPresentation } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { environmentThreadShells, threadFamilies, useEnvironmentThread } from "../state/threads";
@@ -77,6 +78,9 @@ export function ThreadRouteView({
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
   );
+  const environmentAccountRequired =
+    useEnvironmentPresentation(serverThreadRef?.environmentId ?? null).presentation?.connection
+      .accountRequired === true;
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(shellStatus);
   const draftThread = useComposerDraftStore((store) =>
     serverThreadRef ? store.getDraftThreadByRef(serverThreadRef) : null,
@@ -101,6 +105,14 @@ export function ThreadRouteView({
   if (nextHandoffKey !== handoffKey) {
     setHandoffKey(nextHandoffKey);
   }
+  // The last thread view that rendered, kept on screen while the next target loads (below,
+  // once this render's view is known) instead of blanking the content area in between.
+  const [retainedView, setRetainedView] = useState<{
+    targetKey: string;
+    view: React.ReactNode;
+  } | null>(null);
+  const targetKey =
+    target.kind === "server" ? scopedThreadKey(target.threadRef) : `draft:${target.draftId}`;
   const environmentHasDraftThreads = useComposerDraftStore((store) =>
     serverThreadRef ? store.hasDraftThreadsInEnvironment(serverThreadRef.environmentId) : false,
   );
@@ -216,6 +228,21 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
+  } else if (environmentAccountRequired) {
+    // An older host answers, but refuses this device while it is signed out.
+    // Signing in here is the way back in on that host; the gate retries this
+    // environment as soon as its account reports a profile, and Open
+    // Environments remains the way to keep working elsewhere.
+    view = (
+      <AccountGate environmentId={target.threadRef.environmentId}>
+        <div className="flex flex-1 flex-col">
+          <UnreachableEnvironmentState />
+          <div className="mx-auto w-full max-w-md px-6 pb-10">
+            <OptionalAccountSignIn environmentId={target.threadRef.environmentId} />
+          </div>
+        </div>
+      </AccountGate>
+    );
   } else if (renderState === "unreachable") {
     view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {
@@ -234,13 +261,22 @@ export function ThreadRouteView({
     );
   }
 
+  if (view !== null && retainedView?.targetKey !== targetKey) {
+    setRetainedView({ targetKey, view });
+  }
+  const shownView =
+    view ??
+    (redirect === null && target.kind === "server" && renderState === "loading"
+      ? (retainedView?.view ?? null)
+      : null);
+
   return (
     <SidebarInset
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
       inert={background}
     >
       <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        <HiddenThreadContext value={background}>{shownView}</HiddenThreadContext>
       </BackgroundThreadContext>
       {background ? null : redirect}
     </SidebarInset>

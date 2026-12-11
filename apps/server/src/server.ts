@@ -23,7 +23,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentHttpApi, type RepositoryIdentity } from "@ocean/contracts";
 import * as FeatureFlags from "@ocean/shared/FeatureFlags";
 import * as HostProcess from "@ocean/shared/HostProcess";
-import { resolveWindowsEnvironment } from "@ocean/shared/shell";
+import { appendKnownCliDirsToPath, resolveWindowsEnvironment } from "@ocean/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
@@ -33,6 +33,8 @@ import * as Ref from "effect/Ref";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
+import * as Account from "./account/Account.ts";
+import * as AccountHttp from "./account/http.ts";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
@@ -75,6 +77,7 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import * as DelegatedTaskAnalytics from "./telemetry/DelegatedTaskAnalytics.ts";
 import * as ProviderUsageAnalytics from "./telemetry/ProviderUsageAnalytics.ts";
 import * as ModelManifest from "./provider/ModelManifest.ts";
+import * as ProviderAutoScan from "./provider/providerAutoScan.ts";
 import * as ResetCreditCoordinator from "./provider/resetCreditCoordinator.ts";
 import * as EventNdjsonLogger from "./provider/EventNdjsonLogger.ts";
 import * as ProviderLatestVersions from "@ocean/provider-core/server/ProviderLatestVersions";
@@ -100,6 +103,8 @@ import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrid
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as PanelControl from "./mcp/PanelControl.ts";
+import * as BeastModePlatformLive from "./beastMode/BeastModePlatformLive.ts";
+import * as BeastModeService from "./beastMode/BeastModeService.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
@@ -228,6 +233,8 @@ import * as ResourceAttribution from "./resourceTelemetry/ResourceAttribution.ts
 import * as ResourceMonitorBinary from "./resourceTelemetry/ResourceMonitorBinary.ts";
 import * as ProcessGroupMetrics from "./resourceTelemetry/ProcessGroupMetrics.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
+import * as ProcessAttribution from "./resourceTelemetry/ProcessAttribution.ts";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import * as AntigravityUsage from "./provider/Drivers/AntigravityUsage.ts";
 import { MuseUsageHome } from "@ocean/provider-muse/server";
 import * as CursorAccountReader from "@ocean/provider-cursor/server/CursorAccountReader";
@@ -311,9 +318,22 @@ const layerDesktopTelemetryReceiver = DesktopTelemetryReceiver.layer.pipe(
   Layer.provideMerge(layerServerSettings),
 );
 
+const layerProcessAttribution = ProcessAttribution.layer;
+
+const layerSpawnedProcessRecorder = Layer.unwrap(
+  Effect.gen(function* () {
+    const attribution = yield* ProcessAttribution.ProcessAttribution;
+    return Layer.succeed(ProcessAttributionRecorder.SpawnedProcessRecorder, {
+      record: (input: ProcessAttributionRecorder.SpawnedProcessAttribution) =>
+        attribution.register(input),
+    });
+  }),
+);
+
 const layerResourceTelemetry = ResourceTelemetry.layer.pipe(
   Layer.provideMerge(layerNativeTelemetry),
   Layer.provideMerge(layerDesktopTelemetryReceiver),
+  Layer.provideMerge(layerProcessAttribution),
 );
 
 const layerHostPowerMonitor = HostPowerMonitor.layer.pipe(
@@ -331,6 +351,7 @@ const layerBackground = BackgroundPolicy.layer.pipe(
 );
 
 const layerUsage = UsageService.layer.pipe(
+  Layer.provide(SqlitePersistence.layerConfig),
   Layer.provide(
     Layer.mergeAll(
       AntigravityUsage.layer,
@@ -806,7 +827,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(layerTerminal, layerPreview, layerDevice)),
   Layer.provideMerge(layerPersistence),
   Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
-  Layer.provideMerge(ProviderRegistry.layer),
+  Layer.provideMerge(Layer.merge(ProviderRegistry.layer, layerSpawnedProcessRecorder)),
   Layer.provideMerge(
     ProviderInstanceRegistryHydration.layer.pipe(
       Layer.provide(SqlitePersistence.layerConfig),
@@ -864,6 +885,7 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
     Layer.mergeAll(AssetSigner.layer, EnvironmentKeys.layer, WorkspacePreviewRevisions.layer),
   ),
   Layer.provideMerge(ServerSecretStore.layer),
+  Layer.provideMerge(Account.layer.pipe(Layer.provide(ServerSecretStore.layer))),
   Layer.provideMerge(
     Layer.mergeAll(
       CloudCliTokenManager.layer.pipe(
@@ -906,6 +928,7 @@ const layerCommandReadiness = HttpRouter.middleware(
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
+      Layer.provide(AccountHttp.layer),
       Layer.provide(AuthHttp.layer),
       Layer.provide(McpOAuthHttp.layer.pipe(Layer.provide(McpOAuth.layer))),
       Layer.provide(PeerClientPairingHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
@@ -932,6 +955,9 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,
+    AccountHttp.layerDesktopUpdates,
+    AccountHttp.layerDesktopBeastModeStop,
+    AccountHttp.layerSignInState,
   ),
   McpHttpServer.layer.pipe(
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
@@ -1001,8 +1027,9 @@ const layerMakeServer = Layer.unwrap(
     // fixPath rewrites PATH, so pin the launcher the shell chose before it does.
     const invokedAs = (yield* resolveLauncherPath) ?? (yield* HostProcess.InvokedAs);
     if ((yield* HostProcess.Platform) === "win32") {
+      const environment = yield* HostProcess.Environment;
+      appendKnownCliDirsToPath(environment, "win32");
       if (config.shellEnvironmentPrepared !== true) {
-        const environment = yield* HostProcess.Environment;
         yield* ServerActivation.forkParked(
           refreshWindowsPath(resolveWindowsEnvironment(environment)),
         ).pipe(Effect.provideService(ServerActivation.ServerActivation, awaitActivation));
@@ -1431,10 +1458,36 @@ const layerMakeServer = Layer.unwrap(
       withRootRequestSpans,
       Layer.tap(() => Deferred.succeed(routesReady, undefined).pipe(Effect.orDie)),
     );
+    const layerFirstRunProviderAutoScan = Layer.effectDiscard(
+      ServerActivation.forkParked(
+        Effect.gen(function* () {
+          const autoEnabled = yield* ProviderAutoScan.scanAndAutoEnableInstalledProviders({
+            onlyIfUnconfigured: true,
+          });
+          if (autoEnabled.length > 0) {
+            // A full refresh probes every enabled CLI; with no client demanding provider
+            // status yet, the managed first checks probe on demand instead.
+            const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+            const demanded = yield* backgroundPolicy.shouldRunScopeWork({
+              type: "provider-status",
+            });
+            if (demanded) {
+              const registry = yield* ProviderRegistry.ProviderRegistry;
+              yield* registry.refresh().pipe(Effect.ignore);
+            }
+          }
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("First-run provider auto-scan failed", { cause }),
+          ),
+        ),
+      ),
+    );
     const layerServerApplication = Layer.mergeAll(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerFirstRunProviderAutoScan,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,
@@ -1451,6 +1504,13 @@ const layerMakeServer = Layer.unwrap(
       ),
       Layer.provide(layerActivation),
       Layer.provide(PanelControl.layer),
+      // One instance for /mcp and the WebSocket RPCs, so the kill switch reaches both.
+      Layer.provide(
+        BeastModeService.layer.pipe(
+          Layer.provide(BeastModePlatformLive.layer),
+          Layer.provide(layerServerSettings),
+        ),
+      ),
       Layer.provideMerge(
         RelayTracing.layerServerRelayBroker.pipe(Layer.provide(ManagedPolicy.layer)),
       ),

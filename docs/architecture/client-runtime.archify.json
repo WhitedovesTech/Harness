@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "client-runtime",
+  "title": "Client connection runtime (shared)",
+  "subtitle": "One connection owner per environment in packages/client-runtime; platforms supply services, React views consume the runtime.",
+  "notes": [
+    "The supervisor is the sole owner of transport retries — endpoint resolution and session opening are single attempts.",
+    "HTTP authorization is separate from socket lifetime: a failed HTTP refresh never tears down a healthy socket.",
+    "Transport health is not data freshness: cached projections stay readable offline, and reconnection never auto-replays mutations."
+  ],
+  "components": [
+    {
+      "id": "platform",
+      "label": "Platform apps",
+      "sublabel": "web · desktop · mobile\nstorage, credentials, network, lifecycle",
+      "tone": "client",
+      "col": 0,
+      "row": 1
+    },
+    {
+      "id": "supervisor",
+      "label": "Supervisor",
+      "sublabel": "sole retry owner · jittered,\ncapped backoff · supervisor.ts",
+      "tone": "core",
+      "col": 1,
+      "row": 0
+    },
+    {
+      "id": "registry",
+      "label": "Connection registry",
+      "sublabel": "scoped by environment\nregistry.ts",
+      "tone": "core",
+      "col": 1,
+      "row": 1
+    },
+    {
+      "id": "endpoint",
+      "label": "Endpoint + session open",
+      "sublabel": "single attempt\nresolver.ts · driver.ts",
+      "tone": "core",
+      "col": 2,
+      "row": 0
+    },
+    {
+      "id": "server",
+      "label": "Ocean server (environment)",
+      "sublabel": "RPC socket +\ninitial configuration",
+      "tone": "server",
+      "col": 3,
+      "row": 1
+    },
+    {
+      "id": "authz",
+      "label": "Authorization service",
+      "sublabel": "current HTTP credentials\nper request",
+      "tone": "core",
+      "col": 2,
+      "row": 2
+    },
+    {
+      "id": "subscriptions",
+      "label": "Shell / thread subscriptions",
+      "sublabel": "cached projections readable offline\nthreads.ts · shell.ts",
+      "tone": "core",
+      "col": 1,
+      "row": 3
+    },
+    {
+      "id": "atoms",
+      "label": "RPC commands & atoms",
+      "sublabel": "createEnvironmentRpcCommand\npermissionAtom · state/runtime.ts",
+      "tone": "core",
+      "col": 3,
+      "row": 3
+    }
+  ],
+  "relations": [
+    { "from": "platform", "to": "registry", "label": "platform services + lifecycle" },
+    { "from": "registry", "to": "supervisor", "label": "scoped connections" },
+    { "from": "supervisor", "to": "endpoint", "label": "opens sessions" },
+    { "from": "endpoint", "to": "server", "label": "RPC session" },
+    { "from": "registry", "to": "authz", "label": "HTTP auth (not socket lifetime)" },
+    {
+      "from": "supervisor",
+      "to": "subscriptions",
+      "label": "subscriptions follow replacement sessions"
+    },
+    { "from": "subscriptions", "to": "atoms", "label": "atoms expose state" },
+    { "from": "atoms", "to": "server", "label": "guarded mutations, no auto-replay" }
+  ]
+}

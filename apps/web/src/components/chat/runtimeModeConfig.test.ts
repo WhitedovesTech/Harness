@@ -23,7 +23,7 @@ describe("draftSupportedRuntimeModes", () => {
   it.each([
     { label: "one provider that supports it", selections: [supervisedOnly, noAuto] },
     { label: "a provider that reports no modes", selections: [supervisedOnly, everyMode] },
-  ])("shows Full access when a multi-model draft includes $label", ({ selections }) => {
+  ])("shows Full when a multi-model draft includes $label", ({ selections }) => {
     const modes = draftSupportedRuntimeModes(
       supervisedOnly.supportedRuntimeModes,
       selections,

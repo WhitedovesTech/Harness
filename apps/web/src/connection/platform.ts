@@ -1,3 +1,4 @@
+import { isTauri } from "~/env";
 import { msg } from "gt-react";
 import {
   ClientCapabilities,
@@ -95,6 +96,9 @@ const layerConnectivity = Connectivity.layer({
   ),
 });
 
+const SLEEP_CHECK_INTERVAL_MS = 5_000;
+const SLEEP_JUMP_THRESHOLD_MS = 15_000;
+
 interface NetworkInformationLike extends EventTarget {
   readonly type?: string;
 }
@@ -103,29 +107,108 @@ interface NetworkInformationLike extends EventTarget {
 const networkPathChanges = Stream.callback<"network-changed">((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
+      const cleanups: Array<() => void> = [];
       const connection =
         typeof navigator === "undefined"
           ? undefined
           : (navigator as Navigator & { readonly connection?: NetworkInformationLike }).connection;
-      if (connection?.type === undefined) return undefined;
-      let previous = connection.type;
-      const listener = () => {
-        const type = connection.type;
-        if (type === undefined || type === previous) return;
-        previous = type;
-        Queue.offerUnsafe(queue, "network-changed");
-      };
-      connection.addEventListener("change", listener);
-      return { connection, listener };
+      if (connection?.type !== undefined) {
+        let previous = connection.type;
+        const listener = () => {
+          const type = connection.type;
+          if (type === undefined || type === previous) return;
+          previous = type;
+          Queue.offerUnsafe(queue, "network-changed");
+        };
+        connection.addEventListener("change", listener);
+        cleanups.push(() => connection.removeEventListener("change", listener));
+      }
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        let previousStatus = currentNetworkStatus();
+        const onOffline = () => {
+          previousStatus = "offline";
+        };
+        const onOnline = () => {
+          const wasOnline = previousStatus === "online";
+          previousStatus = "online";
+          if (wasOnline) {
+            Queue.offerUnsafe(queue, "network-changed");
+          }
+        };
+        window.addEventListener("offline", onOffline);
+        window.addEventListener("online", onOnline);
+        cleanups.push(() => {
+          window.removeEventListener("offline", onOffline);
+          window.removeEventListener("online", onOnline);
+        });
+      }
+      return cleanups;
     }),
-    (subscription) =>
-      Effect.sync(() =>
-        subscription?.connection.removeEventListener("change", subscription.listener),
-      ),
+    (cleanups) =>
+      Effect.sync(() => {
+        for (const cleanup of cleanups) cleanup();
+      }),
   ).pipe(Effect.asVoid),
 );
 
-const layerWakeups = Wakeups.layer({
+// Visible tabs skip visibilitychange across OS sleep, so detect wall-clock jumps with a host timer.
+function subscribeSleepJump(onWake: () => void): () => void {
+  let lastTickAt = Date.now();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    const elapsed = now - lastTickAt;
+    lastTickAt = now;
+    if (elapsed >= SLEEP_CHECK_INTERVAL_MS + SLEEP_JUMP_THRESHOLD_MS) {
+      onWake();
+    }
+  }, SLEEP_CHECK_INTERVAL_MS);
+  return () => clearInterval(timer);
+}
+
+const systemResumeWakeups = Stream.callback<"application-active-long">((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const cleanups: Array<() => void> = [];
+      const unsubscribeDesktop =
+        typeof window !== "undefined"
+          ? window.desktopBridge?.onSystemResume?.(() => {
+              Queue.offerUnsafe(queue, "application-active-long");
+            })
+          : undefined;
+      if (unsubscribeDesktop) {
+        cleanups.push(unsubscribeDesktop);
+      }
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        const onResume = () => {
+          Queue.offerUnsafe(queue, "application-active-long");
+        };
+        document.addEventListener("resume", onResume);
+        cleanups.push(() => document.removeEventListener("resume", onResume));
+      }
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        const onPageShow = (event: PageTransitionEvent) => {
+          if (event.persisted) {
+            Queue.offerUnsafe(queue, "application-active-long");
+          }
+        };
+        window.addEventListener("pageshow", onPageShow);
+        cleanups.push(() => window.removeEventListener("pageshow", onPageShow));
+      }
+      cleanups.push(
+        subscribeSleepJump(() => {
+          Queue.offerUnsafe(queue, "application-active-long");
+        }),
+      );
+      return cleanups;
+    }),
+    (cleanups) =>
+      Effect.sync(() => {
+        for (const cleanup of cleanups) cleanup();
+      }),
+  ).pipe(Effect.asVoid),
+);
+
+export const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
     [
       Stream.callback<"application-active">((queue) =>
@@ -163,6 +246,7 @@ const layerWakeups = Wakeups.layer({
             }),
         ).pipe(Effect.asVoid),
       ),
+      systemResumeWakeups,
       managedRelayAccountChanges(appAtomRegistry).pipe(
         Stream.map(() => "credentials-changed" as const),
       ),
@@ -423,7 +507,9 @@ const layerCapabilities = Layer.effectContext(
           if (bridge === undefined) {
             return yield* new ConnectionBlockedError({
               reason: "unsupported",
-              detail: m(msg("SSH environments are only available in the desktop app.")),
+              detail: isTauri()
+                ? m(msg("SSH environments are not available in this desktop build yet."))
+                : m(msg("SSH environments are only available in the desktop app.")),
             });
           }
           return yield* provisionDesktopSshEnvironment(bridge, target, expectedEnvironmentId);
@@ -434,7 +520,9 @@ const layerCapabilities = Layer.effectContext(
         if (bridge === undefined) {
           return yield* new ConnectionBlockedError({
             reason: "unsupported",
-            detail: m(msg("SSH environments are only available in the desktop app.")),
+            detail: isTauri()
+              ? m(msg("SSH environments are not available in this desktop build yet."))
+              : m(msg("SSH environments are only available in the desktop app.")),
           });
         }
         return yield* prepareDesktopSshEnvironment(bridge, input);

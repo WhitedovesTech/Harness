@@ -118,10 +118,7 @@ import * as ProviderEventLoggers from "@ocean/provider-core/server/ProviderEvent
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "@ocean/provider-core/server/runtimeInstructions";
 import * as ProviderAdapter from "@ocean/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@ocean/provider-core/server/ProviderContinuationRequests";
-import {
-  makeProviderFailure,
-  PROVIDER_RETRY_BUDGET_MS,
-} from "@ocean/provider-core/server/failure";
+import { makeProviderFailure, PROVIDER_RETRY_BUDGET_MS } from "@ocean/provider-core/server/failure";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
 import * as IdAllocator from "@ocean/provider-core/server/IdAllocator";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
@@ -734,7 +731,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
 
 describe("ClaudeAdapterV2 MCP query overrides", () => {
   const T3_MCP_SERVERS = {
-    "ocean": {
+    ocean: {
       type: "http",
       url: "http://127.0.0.1:43123/mcp",
       headers: {
@@ -899,7 +896,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     assert.deepEqual(overrides, {
       allowedTools: ["Read", "mcp__ocean__*"],
       mcpServers: {
-        "ocean": {
+        ocean: {
           type: "http",
           url: "http://127.0.0.1:43123/mcp",
           headers: {
@@ -967,7 +964,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       resume: false,
       cwd: "/workspace",
       ...(input.mcp
-        ? { mcpServers: { "ocean": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
+        ? { mcpServers: { ocean: { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
       agentFeedback: input.agentFeedback ?? "off",
@@ -985,6 +982,39 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   it("leaves the device block out without device access or without T3 tools", () => {
     assert.notInclude(append({ mcp: true, deviceToolsAvailable: false }), "## Ocean devices");
     assert.notInclude(append({ mcp: false, deviceToolsAvailable: true }), "## Ocean devices");
+  });
+
+  it("keeps the T3 tools but drops Ocean's prose in a Lean session", () => {
+    const lean = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-opus-5-5",
+      },
+      nativeThreadId: "native-thread-claude-lean",
+      resume: false,
+      cwd: "/workspace",
+      mcpServers: { ocean: { type: "http" as const, url: "http://127.0.0.1/mcp" } },
+      deviceToolsAvailable: true,
+      agentFeedback: "auto",
+      contextLevel: "lean",
+      environment: {},
+    });
+    const text = (lean.systemPrompt as { readonly append?: string }).append ?? "";
+
+    assert.deepEqual(Object.keys(lean.mcpServers ?? {}), ["ocean"]);
+    assert.isUndefined(lean.hooks?.SubagentStart);
+    assert.include(text, "<runtime_info>");
+    for (const prose of [
+      "Use `delegate_task`",
+      "ocean_background_wait",
+      "send_to_user",
+      "## Ocean devices",
+      "<pull_request_linking>",
+      "ocean_feedback",
+    ]) {
+      assert.notInclude(text, prose);
+    }
+    assert.include(append({ mcp: true, deviceToolsAvailable: false }), "Use `delegate_task`");
   });
 
   it("gives the agent feedback line only to a session with T3 tools", () => {
@@ -3198,6 +3228,7 @@ describe("ClaudeAdapterV2 native fork", () => {
       const providerSessionId = ProviderSessionId.make("provider-session-claude-fork");
       const sourceThreadId = ThreadId.make("thread-claude-fork-source");
       const targetThreadId = ThreadId.make("thread-claude-fork-target");
+      const currentWorkspace = NodePath.resolve("/workspace");
       const runtime = yield* adapter.openSession({
         threadId: sourceThreadId,
         providerSessionId,
@@ -3208,7 +3239,7 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
       const sourceProviderThread = yield* runtime.ensureThread({
@@ -3220,7 +3251,7 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
       const now = yield* DateTime.now;
@@ -3321,13 +3352,13 @@ describe("ClaudeAdapterV2 native fork", () => {
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
-          cwd: "/workspace",
+          cwd: currentWorkspace,
         }),
       });
 
       assert.equal(openedQueries[0]?.options.resume, forkedSessionId);
       assert.equal(openedQueries[0]?.options.sessionId, undefined);
-      assert.equal(openedQueries[0]?.options.cwd, NodePath.resolve("/workspace"));
+      assert.equal(openedQueries[0]?.options.cwd, currentWorkspace);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -3412,7 +3443,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
             resume: false,
             cwd: null,
             environment: { PATH: "/usr/bin" },
-            mcpServers: { "ocean": t3McpServer },
+            mcpServers: { ocean: t3McpServer },
           }),
           pathToClaudeCodeExecutable: "/opt/claude/cli.js",
           spawnClaudeCodeProcess: cli.spawn,
@@ -3461,7 +3492,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
 
       assert.deepInclude(cli.controlRequests, {
         subtype: "mcp_set_servers",
-        servers: { "ocean": t3McpServer },
+        servers: { ocean: t3McpServer },
       });
       assert.deepInclude(
         cli.controlRequests.find((request) => Reflect.get(request, "subtype") === "initialize"),
@@ -9232,20 +9263,23 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   describe("a model change after a Claude Code update", () => {
-    /** An install as the Claude installer lays it out: one file per version and a link. */
+    // Windows needs no symlink privilege for a directory junction, and realpath still changes.
     const makeInstall = Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
+      const platform = yield* HostProcess.Platform;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-program-" });
-      const link = NodePath.join(root, "claude");
+      const current = NodePath.join(root, "current");
+      const binary = platform === "win32" ? "claude.exe" : "claude";
       const install = (version: string) => {
-        const file = NodePath.join(root, version);
-        NodeFS.writeFileSync(file, "#!/bin/sh\n", { mode: 0o755 });
-        NodeFS.rmSync(link, { force: true });
-        NodeFS.symlinkSync(file, link);
+        const directory = NodePath.join(root, version);
+        NodeFS.mkdirSync(directory);
+        NodeFS.writeFileSync(NodePath.join(directory, binary), "#!/bin/sh\n", { mode: 0o755 });
+        NodeFS.rmSync(current, { force: true });
+        NodeFS.symlinkSync(directory, current, platform === "win32" ? "junction" : "dir");
       };
       install("1.0.0");
       return {
-        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath: link },
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath: NodePath.join(current, binary) },
         update: () => install("1.0.1"),
       };
     });

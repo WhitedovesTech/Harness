@@ -399,6 +399,14 @@
       "types": "./src/state/issueTrackers.ts",
       "default": "./src/state/issueTrackers.ts"
     },
+    "./state/beastMode": {
+      "types": "./src/state/beastMode.ts",
+      "default": "./src/state/beastMode.ts"
+    },
+    "./state/temp": {
+      "types": "./src/state/temp.ts",
+      "default": "./src/state/temp.ts"
+    },
     "./state/source-control": {
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
@@ -466,6 +474,10 @@
     "./state/context-window": {
       "types": "./src/state/contextWindow.ts",
       "default": "./src/state/contextWindow.ts"
+    },
+    "./state/agent-access": {
+      "types": "./src/state/agentAccess.ts",
+      "default": "./src/state/agentAccess.ts"
     },
     "./state/thread-agent-tree": {
       "types": "./src/state/threadAgentTree.ts",
@@ -684,6 +696,7 @@
     "@ocean/contracts": "workspace:*",
     "@ocean/issue-tracker-linear": "workspace:*",
     "@ocean/provider-acp-registry": "workspace:*",
+    "@ocean/provider-api": "workspace:*",
     "@ocean/provider-core": "workspace:*",
     "@ocean/provider-cursor": "workspace:*",
     "@ocean/provider-fx": "workspace:*",

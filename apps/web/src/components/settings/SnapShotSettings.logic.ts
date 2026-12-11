@@ -1,6 +1,7 @@
 import type { ClientSettingsPatch, DesktopSnapShotState, SnapShotSound } from "@ocean/contracts";
 import { msg } from "gt-react";
 
+import { isTauri } from "../../env";
 import { m, type MessageResolver } from "../../i18n/messages";
 import {
   captureSetupBackend,
@@ -140,8 +141,11 @@ export function snapShotUnavailableMessage(
   resolve: MessageResolver = m,
 ): string | undefined {
   if (hasBridge) return undefined;
-  return typeof window !== "undefined" && window.desktopBridge
-    ? resolve(msg("Update the desktop app to use snapshots."))
+  if (typeof window !== "undefined" && window.desktopBridge) {
+    return resolve(msg("Update the desktop app to use snapshots."));
+  }
+  return isTauri()
+    ? resolve(msg("Window snapshots are not available in this desktop build."))
     : resolve(msg("Only available in the desktop app."));
 }
 

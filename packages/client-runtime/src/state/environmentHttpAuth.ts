@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
@@ -126,7 +127,10 @@ export const executeConnectedEnvironmentHttpRequest = Effect.fn(
   >,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-  const prepared = yield* SubscriptionRef.get(supervisor.prepared);
+  let prepared = yield* SubscriptionRef.get(supervisor.prepared);
+  if (Option.isNone(prepared) && input.group === "account" && supervisor.accountConnection) {
+    prepared = yield* Ref.get(supervisor.accountConnection);
+  }
   if (Option.isNone(prepared)) {
     return yield* new RemoteEnvironmentAuthFetchError({
       ...translatableMessage(msg("The environment is not connected.")),

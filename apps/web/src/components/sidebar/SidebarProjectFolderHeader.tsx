@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@ocean/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@ocean/client-runtime/environment";
 import type { ContextMenuSource } from "@ocean/contracts";
-import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
+import { ActivityIcon, ChevronDownIcon, EllipsisIcon, SquarePenIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
@@ -28,6 +28,16 @@ const FOLDER_DOT_LABEL = {
   working: msg(", working", { $context: "project folder status, read after its name" }),
 } as const;
 
+export function SidebarProjectActivity() {
+  const m = useMessages();
+  return (
+    <span className="inline-flex shrink-0 items-center text-info-foreground">
+      <ActivityIcon aria-hidden className="size-3.5" />
+      <span className="sr-only">{m(FOLDER_DOT_LABEL.working)}</span>
+    </span>
+  );
+}
+
 /** The folder's sidebar tree row; its thread rows name it as their parent. */
 export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
@@ -41,6 +51,7 @@ export function sidebarFolderRowId(projectKey: string) {
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
+  running: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
@@ -86,22 +97,21 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
-        className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <ProjectFavicon project={group} className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-sidebar-foreground">
           {group.displayName}
         </span>
-        {dot ? (
+        {props.running ? <SidebarProjectActivity /> : null}
+        {dot && dot !== "working" ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
           </span>
         ) : null}
-        {collapsed && hiddenThreads.length > 0 ? (
-          <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-            {hiddenThreads.length}
-          </span>
-        ) : null}
+        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
+          {collapsed && hiddenThreads.length > 0 ? hiddenThreads.length : null}
+        </span>
         <ChevronDownIcon
           aria-hidden
           className={cn(
@@ -111,26 +121,47 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         />
       </button>
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      <span className="absolute inset-y-0 right-6 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger
           render={
             <Button
               data-sidebar-action-for={rowId}
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("New thread in {project}", { project: group.displayName })}
+              aria-label={gt("New session in {project}", { project: group.displayName })}
               onClick={() => props.onNewThread(group)}
             />
           }
           label={
             <>
               <T>
-                New thread in <Var>{group.displayName}</Var>
+                New session in <Var>{group.displayName}</Var>
               </T>
             </>
           }
         >
           <SquarePenIcon aria-hidden />
+        </SharedTooltipTrigger>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              data-sidebar-action-for={rowId}
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt("Project actions for {project}", { project: group.displayName })}
+              onClick={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect();
+                props.onContextMenu(
+                  group,
+                  { x: bounds.left, y: bounds.bottom },
+                  contextMenuSourceOf(event),
+                );
+              }}
+            />
+          }
+          label={gt("Project actions for {project}", { project: group.displayName })}
+        >
+          <EllipsisIcon aria-hidden />
         </SharedTooltipTrigger>
       </span>
     </li>

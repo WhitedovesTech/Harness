@@ -39,7 +39,9 @@ function connect(bufferedAudio?: Float32Array, canSend = () => true) {
   });
   if (bufferedAudio) {
     stream.feed(bufferedAudio);
-    expect(socket.sent).toHaveLength(0);
+    // Sent right after the start command, without waiting for "ready": the bounded
+    // in-flight window overlaps the first transfer with upstream setup.
+    expect(socket.sent).toHaveLength(1);
   }
   socket.receive({ type: "ready" });
   return { socket, abort, onText, onError, stream };
@@ -105,6 +107,78 @@ it("fails on disconnect and times out stalled inference", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("sends the bounded in-flight window before ready, in order, without sending before open", async () => {
+  const socket = new TestSocket();
+  const abort = new AbortController();
+  const onReady = vi.fn();
+  const onError = vi.fn();
+  const stream = openSpeechStream({
+    url: "wss://environment.test/ws/voice",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    provider: "gemini",
+    signal: abort.signal,
+    canSend: () => true,
+    onReady,
+    onText: vi.fn(),
+    onError,
+    createSocket: () => socket as unknown as WebSocket,
+  });
+  const pcm = (sent: string | Uint8Array) =>
+    new Float32Array((sent as Uint8Array).slice().buffer)[0];
+
+  stream.feed(new Float32Array([0.1]));
+  expect(socket.sent).toHaveLength(0);
+
+  socket.dispatchEvent(new Event("open"));
+  expect(JSON.parse(socket.sent[0] as string)).toMatchObject({ type: "start", provider: "gemini" });
+  // The chunk queued before open goes out with the start command, before "ready".
+  expect(socket.sent).toHaveLength(2);
+  expect(pcm(socket.sent[1]!)).toBeCloseTo(0.1);
+  expect(onReady).not.toHaveBeenCalled();
+
+  stream.feed(new Float32Array([0.2]));
+  stream.feed(new Float32Array([0.3]));
+  // Only two chunks may be in flight before an acknowledgement.
+  expect(socket.sent).toHaveLength(3);
+
+  socket.receive({ type: "ready" });
+  expect(onReady).toHaveBeenCalledOnce();
+  expect(socket.sent).toHaveLength(3);
+
+  const final = stream.finish();
+  socket.receive({ type: "update", revision: 1, text: null });
+  expect(socket.sent).toHaveLength(4);
+  expect(pcm(socket.sent[3]!)).toBeCloseTo(0.3);
+  socket.receive({ type: "update", revision: 2, text: null });
+  expect(socket.sent).toHaveLength(4);
+  socket.receive({ type: "update", revision: 3, text: null });
+  expect(socket.sent[4]).toBe('{"type":"finish"}');
+  socket.receive({ type: "finished", text: "done" });
+  await expect(final).resolves.toBe("done");
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("does not send start or queued audio when consent is revoked at open", async () => {
+  const socket = new TestSocket();
+  const abort = new AbortController();
+  const onError = vi.fn();
+  const stream = openSpeechStream({
+    url: "wss://environment.test/ws/voice",
+    options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    provider: "gemini",
+    signal: abort.signal,
+    canSend: () => false,
+    onText: vi.fn(),
+    onError,
+    createSocket: () => socket as unknown as WebSocket,
+  });
+  stream.feed(new Float32Array([0.1]));
+  socket.dispatchEvent(new Event("open"));
+  expect(socket.sent).toHaveLength(0);
+  await expect(stream.finish()).rejects.toThrow("revoked");
+  expect(onError).toHaveBeenCalledOnce();
 });
 
 it("sends cloud provider on start, fires onReady, and handles pushed transcript updates", async () => {

@@ -95,6 +95,7 @@ import {
 } from "@ocean/shared/claudeCompaction";
 import {
   type AgentFeedbackMode,
+  type SubagentLimits,
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ClaudeSettings,
@@ -200,6 +201,7 @@ import * as ProcessRunner from "../../processRunner.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
 import { spawnAndCollect } from "@ocean/provider-core/server/snapshotProbe";
+import * as ProcessAttributionRecorder from "@ocean/provider-core/server/processAttribution";
 import { signalProcessGroup } from "@ocean/provider-core/server/processGroup";
 import {
   claudeLocalSettingsDirectory,
@@ -229,7 +231,7 @@ import {
 import type { ManagedServerProvider } from "@ocean/provider-core/server/snapshot";
 import {
   OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-  OCEAN_ORCHESTRATION_INSTRUCTIONS,
+  oceanOrchestrationInstructions,
 } from "@ocean/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@ocean/provider-core/server/runtimeInstructions";
 import {
@@ -1663,6 +1665,7 @@ export const layerQueryRunner: Layer.Layer<
     const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
     const agentScope = yield* AgentScope;
     const providerProcesses = yield* ProviderProcesses.ProviderProcesses;
+    const spawnedProcessRecorder = yield* ProcessAttributionRecorder.SpawnedProcessRecorder;
     const platform = yield* HostProcess.Platform;
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const hostEnvironment = yield* HostProcess.Environment;
@@ -1864,6 +1867,15 @@ export const layerQueryRunner: Layer.Layer<
       let processExit: Promise<void> | undefined;
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
         const child = spawnProcess(spawnOptions);
+        const childPid = (child as { readonly pid?: number }).pid;
+        if (childPid !== undefined) {
+          const unregisterSpawned = spawnedProcessRecorder.record({
+            pid: childPid,
+            threadId: input.threadId,
+          });
+          child.once("exit", unregisterSpawned);
+          child.once("error", unregisterSpawned);
+        }
         spawnedProcess = child;
         // A spawn that fails emits only "error".
         const releaseAgent = portDiscovery.trackAgent();
@@ -2594,6 +2606,9 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly subagentLimits?: SubagentLimits;
+  /** Lean leaves Ocean's instruction prose out of the system prompt; the MCP tools stay. */
+  readonly contextLevel?: "lean" | "guided";
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2698,7 +2713,9 @@ export function makeClaudeQueryOptions(input: {
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
           },
         } as ClaudeSdkSettings);
-  const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const lean = input.contextLevel === "lean";
+  const deviceInstructions =
+    !lean && input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2757,15 +2774,14 @@ export function makeClaudeQueryOptions(input: {
           harness: "Claude Code",
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          contextLevel: input.contextLevel,
         }) +
-          (input.mcpServers === undefined
+          (input.mcpServers === undefined || lean
             ? ""
-            : OCEAN_ORCHESTRATION_INSTRUCTIONS +
+            : oceanOrchestrationInstructions(input.subagentLimits) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
-              (deviceInstructions
-                ? `\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
-                : "")),
+              (deviceInstructions ? `\n${OCEAN_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n` : "")),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
@@ -2889,6 +2905,8 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__ocean__ocean_worktree_list",
   "mcp__ocean__ocean_project_list",
   "mcp__ocean__ocean_project_read",
+  "mcp__ocean__ocean_notebook_read",
+  "mcp__ocean__ocean_temp_list",
   "mcp__ocean__ocean_thread_search",
   "mcp__ocean__ocean_preview_list",
   "mcp__ocean__ocean_environment_read",
@@ -2898,6 +2916,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__ocean__html_render",
   "mcp__ocean__send_to_user",
   "mcp__ocean__ocean_submit_output",
+  "mcp__ocean__vault_list",
 ];
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
@@ -14154,6 +14173,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            ...(turnInput.runtimePolicy.contextLevel === undefined
+              ? {}
+              : { contextLevel: turnInput.runtimePolicy.contextLevel }),
+            ...(turnInput.subagentLimits === undefined
+              ? {}
+              : { subagentLimits: turnInput.subagentLimits }),
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,

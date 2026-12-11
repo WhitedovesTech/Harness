@@ -54,6 +54,16 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
+  it("lists repository pages in navigation and search", () => {
+    expect(
+      settingsNavGroups(false).find((group) => group.paths.includes("/settings/issues"))?.paths,
+    ).toEqual(["/settings/pull-requests", "/settings/issues"]);
+    expect(
+      searchSettings("pull requests").some((item) => item.to === "/settings/pull-requests"),
+    ).toBe(true);
+    expect(searchSettings("issues").some((item) => item.to === "/settings/issues")).toBe(true);
+  });
+
   it("matches titles, sections, and remembered setting details", () => {
     expect(searchSettings("word", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("network", ITEMS).map((item) => item.id)).toEqual(["network-access"]);
@@ -98,6 +108,15 @@ describe("searchSettings", () => {
     for (const query of ["side panel", "subagent", "side chat", "linked thread", "middle click"]) {
       expect(searchSettings(query).map((item) => item.id)).toContain("side-thread-open-target");
     }
+  });
+
+  it("finds the Temp folder page in nav and search", () => {
+    expect(settingsNavGroups(false).flatMap((group) => group.paths)).toContain("/settings/temp");
+    expect(searchSettings("temp folder")[0]).toMatchObject({
+      id: "temp-folder",
+      to: "/settings/temp",
+    });
+    expect(searchSettings("temporary downloads").map((item) => item.id)).toContain("temp-folder");
   });
 
   it("finds the Scheduled tasks page", () => {
@@ -413,5 +432,39 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/projects", "project-defaults")).toBeNull();
     expect(movedSettingsPath("/settings/connections", "remote-environments")).toBeNull();
     expect(movedSettingsPath("/settings/appearance", "theme")).toBeNull();
+  });
+});
+
+describe("Tauri desktop filtering", () => {
+  it("hides Electron-only SnapShots and browser bridge settings inside Tauri", () => {
+    const originalWindow = globalThis.window;
+    try {
+      Object.defineProperty(globalThis, "window", {
+        value: { __OCEAN_TAURI__: true } as unknown as Window,
+        configurable: true,
+        writable: true,
+      });
+      const navPaths = settingsNavGroups(false).flatMap((group) => group.paths);
+      expect(navPaths).not.toContain("/settings/snap-shot");
+      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain(
+        "/settings/snap-shot",
+      );
+      expect(searchSettings("browser profiles").map((item) => item.id)).not.toContain(
+        "browser-profiles",
+      );
+      expect(searchSettings("search engine").map((item) => item.id)).toContain(
+        "browser-search-engine",
+      );
+    } finally {
+      if (originalWindow === undefined) {
+        Reflect.deleteProperty(globalThis, "window");
+      } else {
+        Object.defineProperty(globalThis, "window", {
+          value: originalWindow,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
   });
 });

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "system-overview",
+  "title": "Ocean system overview",
+  "subtitle": "Clients, the shared client runtime, the environment server, Ocean Connect, and provider runtimes — execution stays on the server's machine.",
+  "notes": [
+    "The server (an environment) owns provider processes, terminals, Git, checkpoints, durable state, and project files.",
+    "Ocean Connect's relay manages links, bootstrap credentials, and tunnel allocations; regular HTTP/WebSocket traffic goes directly to the tunnel hostname, not through the relay.",
+    "The desktop app bundles a server, but its renderer follows the same client boundary as web and mobile."
+  ],
+  "components": [
+    {
+      "id": "control",
+      "label": "Control admin app",
+      "sublabel": "operator / account admin\napps/control",
+      "tone": "admin",
+      "col": 0,
+      "row": 0
+    },
+    {
+      "id": "web",
+      "label": "Web app",
+      "sublabel": "React / Vite · apps/web",
+      "tone": "client",
+      "col": 0,
+      "row": 1
+    },
+    {
+      "id": "desktop",
+      "label": "Desktop app",
+      "sublabel": "Electron · apps/desktop\ncan also host a server",
+      "tone": "client",
+      "col": 0,
+      "row": 2
+    },
+    {
+      "id": "mobile",
+      "label": "Mobile app",
+      "sublabel": "React Native · apps/mobile",
+      "tone": "client",
+      "col": 0,
+      "row": 3
+    },
+    {
+      "id": "client-runtime",
+      "label": "Client runtime",
+      "sublabel": "shared connection + domain state\npackages/client-runtime",
+      "tone": "core",
+      "col": 1,
+      "row": 1
+    },
+    {
+      "id": "contracts",
+      "label": "Contracts",
+      "sublabel": "typed wire boundary\npackages/contracts",
+      "tone": "core",
+      "col": 1,
+      "row": 2
+    },
+    {
+      "id": "relay",
+      "label": "Ocean Connect relay + tunnel",
+      "sublabel": "links, bootstrap, tunnel allocation\ncontrol plane only — not in data path",
+      "tone": "external",
+      "col": 2,
+      "row": 0
+    },
+    {
+      "id": "server",
+      "label": "Ocean server (environment)",
+      "sublabel": "apps/server · orchestration, RPC, MCP\nowns durable state on its machine",
+      "tone": "server",
+      "col": 2,
+      "row": 2
+    },
+    {
+      "id": "providers",
+      "label": "Provider CLIs & runtimes",
+      "sublabel": "packages/provider-*\nreached only via adapters",
+      "tone": "provider",
+      "col": 3,
+      "row": 1
+    },
+    {
+      "id": "workspace",
+      "label": "Project workspace & Git",
+      "sublabel": "files, terminals, checkpoints\n(hidden Git refs)",
+      "tone": "external",
+      "col": 3,
+      "row": 3
+    }
+  ],
+  "relations": [
+    { "from": "web", "to": "client-runtime", "label": "uses shared runtime" },
+    { "from": "desktop", "to": "client-runtime", "label": "uses shared runtime" },
+    { "from": "mobile", "to": "client-runtime", "label": "uses shared runtime" },
+    { "from": "client-runtime", "to": "contracts", "label": "typed RPC" },
+    {
+      "from": "contracts",
+      "to": "server",
+      "label": "same contracts server-side",
+      "style": "dashed"
+    },
+    {
+      "from": "client-runtime",
+      "to": "server",
+      "label": "authenticated RPC, direct or via tunnel"
+    },
+    { "from": "desktop", "to": "server", "label": "bundles / hosts a server" },
+    { "from": "control", "to": "relay", "label": "control-plane admin" },
+    { "from": "relay", "to": "server", "label": "link + tunnel management" },
+    { "from": "server", "to": "providers", "label": "provider processes" },
+    { "from": "server", "to": "workspace", "label": "owns workspace state" }
+  ]
+}

@@ -21,6 +21,7 @@ import {
   type OrchestrationV2TurnItem,
   type ProviderThreadId,
   type ProviderTurnId,
+  DEFAULT_SUBAGENT_LIMITS,
 } from "@ocean/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -35,6 +36,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -317,6 +319,7 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  readonly backgroundWorkEnded: Stream.Stream<ThreadId>;
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -503,6 +506,13 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      // Same per-turn read: the instructions state the live caps, and the guard enforces them.
+      const subagentLimits = Option.isNone(serverSettings)
+        ? Effect.succeed(DEFAULT_SUBAGENT_LIMITS)
+        : serverSettings.value.getSettings.pipe(
+            Effect.map((settings) => settings.subagents),
+            Effect.orElseSucceed(() => DEFAULT_SUBAGENT_LIMITS),
+          );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings)) return { browser: true, device: false };
@@ -569,6 +579,7 @@ export const layerWithOptions = (
           }),
       );
       const sessions = yield* Ref.make(new Map<string, LiveSessionEntry>());
+      const backgroundWorkEnded = yield* PubSub.unbounded<ThreadId>();
       // Retry per released entry; reusing ids must not lose cleanup for earlier threads.
       const releaseRecordRetries = yield* FiberSet.make();
       const nextSubscriberId = yield* Ref.make(0);
@@ -2738,8 +2749,11 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all({
+                agentFeedback: agentFeedbackMode,
+                subagentLimits,
+              }).pipe(
+                Effect.flatMap((live) => runtime.startTurn({ ...input, ...live })),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),
@@ -3032,6 +3046,7 @@ export const layerWithOptions = (
                 lostTasks: nativeEvent.tasks,
                 lostItems: [],
               }).pipe(
+                Effect.andThen(PubSub.publish(backgroundWorkEnded, nativeEvent.threadId)),
                 Effect.mapError(
                   (cause) =>
                     new ProviderAdapter.ProviderAdapterEventStreamError({
@@ -3152,10 +3167,31 @@ export const layerWithOptions = (
                         );
                     }).pipe(entry.requestEventPermit.withPermits(1));
                     yield* releaseLiveOutput;
+                    if (
+                      event.type === "provider_thread.updated" &&
+                      event.pendingBackgroundWork === false
+                    ) {
+                      yield* PubSub.publish(backgroundWorkEnded, threadId);
+                    }
                     return;
                   }
                   yield* publishToSubscribers(entry.eventSubscribers, { type: "event", event });
                   yield* releaseLiveOutput;
+                  if (
+                    (event.type === "provider_thread.updated" &&
+                      event.pendingBackgroundWork === false) ||
+                    (event.type === "background_work.updated" && !event.pending) ||
+                    (event.type === "subagent.updated" &&
+                      !isOrchestrationV2WorkActive(event.subagent.status)) ||
+                    event.type === "turn.terminal"
+                  ) {
+                    const current = (yield* Ref.get(sessions)).get(
+                      sessionKey(entry.runtime.providerSessionId),
+                    );
+                    if (current?.runtime === entry.runtime) {
+                      yield* PubSub.publishAll(backgroundWorkEnded, current.attachedThreadIds);
+                    }
+                  }
                 }),
               ),
             );
@@ -3237,6 +3273,7 @@ export const layerWithOptions = (
 
       return ProviderSessionManagerV2.of({
         shutdown,
+        backgroundWorkEnded: Stream.fromPubSub(backgroundWorkEnded),
         open: (input) =>
           sessionOpen.withLock(
             input.providerSessionId,
@@ -3314,6 +3351,7 @@ export const layerWithOptions = (
                     modelSelection: input.modelSelection,
                     runtimePolicy: input.runtimePolicy,
                     promptSuggestions: promptSuggestionsEnabled,
+                    subagentLimits: yield* subagentLimits,
                     ...(input.resumeFromSession === undefined
                       ? {}
                       : { resumeFromSession: input.resumeFromSession }),

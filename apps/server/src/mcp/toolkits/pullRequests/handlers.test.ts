@@ -74,12 +74,12 @@ function makeProject(
     locator: {
       source: "git-remote",
       remoteName: "origin",
-      remoteUrl: "git@github.com:T3Tools/Ocean.git",
+      remoteUrl: "git@github.com:ocean/ocean.git",
     },
     provider: SourceControlProviderKind.make("github"),
-    displayName: "T3Tools/Ocean",
-    owner: "T3Tools",
-    name: "Ocean",
+    displayName: "ocean/ocean",
+    owner: "ocean",
+    name: "ocean",
   },
 ): OrchestrationProjectShell {
   return {
@@ -286,7 +286,7 @@ describe("pull request toolkit handlers", () => {
       });
       expect(result).toEqual({
         host: "github.com",
-        repository: "ocean/ocean",
+        repository: "t3tools/ocean",
         number: 123,
         url: "https://github.com/T3Tools/Ocean/pull/123/files",
         alreadyLinked: false,
@@ -296,7 +296,7 @@ describe("pull request toolkit handlers", () => {
           type: "thread.pull-request.link",
           threadId: THREAD_ID,
           host: "github.com",
-          repository: "ocean/ocean",
+          repository: "t3tools/ocean",
           number: 123,
           source: "agent",
         },
@@ -337,7 +337,7 @@ describe("pull request toolkit handlers", () => {
             const url = `https://${host}/pingdotgg/ocean/pulls/21353`;
             expect(result).toMatchObject({
               host,
-              repository: "ocean-app/ocean",
+              repository: "pingdotgg/ocean",
               number: 21353,
               url,
             });
@@ -345,7 +345,7 @@ describe("pull request toolkit handlers", () => {
               {
                 type: "thread.pull-request.link",
                 host,
-                repository: "ocean-app/ocean",
+                repository: "pingdotgg/ocean",
                 number: 21353,
                 url,
               },

@@ -1,6 +1,7 @@
 import type { OrchestrationV2HistoricalMessage } from "@ocean/contracts";
 import {
   type AgentFeedbackMode,
+  type SubagentLimits,
   ChatAttachment,
   CheckpointId,
   MessageId,
@@ -74,6 +75,11 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
    */
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
+  /**
+   * The thread's context level with `auto` resolved for this provider and model. Absent means
+   * Guided, so adapters keep injecting Ocean's full instructions.
+   */
+  contextLevel: Schema.optional(Schema.Literals(["lean", "guided"])),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 
@@ -571,6 +577,8 @@ export interface ProviderAdapterV2OpenSessionInput {
   readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
   /** Labs flag, read live: emit `prompt_suggestion.updated` after completed turns, where the provider can. */
   readonly promptSuggestions?: Effect.Effect<boolean>;
+  /** Read at open so providers that embed instructions in a process show the live caps. */
+  readonly subagentLimits?: SubagentLimits;
   readonly resumeFromSession?: OrchestrationV2ProviderSession;
   readonly initialNativeThreadId?: string;
   readonly initialProviderItemIdentityVersion?: 2;
@@ -588,6 +596,8 @@ export interface ProviderAdapterV2EnsureThreadInput {
 
 export interface ProviderAdapterV2TurnInput {
   readonly agentFeedback?: AgentFeedbackMode;
+  /** Read per turn from settings; the orchestration instructions state these caps. */
+  readonly subagentLimits?: SubagentLimits;
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: ThreadId;
   readonly runId: RunId;

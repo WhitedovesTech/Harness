@@ -45,6 +45,12 @@ export class ProviderHost extends Context.Service<
       readonly subscribe: Effect.Effect<Stream.Stream<ServerSettings>, never, Scope.Scope>;
     };
     readonly shouldRunBackgroundWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
+    /**
+     * Completes when a client first demands background work for `scope` (immediately if it
+     * already does), and never polls. Absent on hosts without demand tracking, where first
+     * provider checks run right after startup as before.
+     */
+    readonly awaitBackgroundDemand?: (scope: BackgroundScope) => Effect.Effect<void>;
     /** Completes once server startup finishes; first provider checks wait for it. */
     readonly awaitServerReady?: Effect.Effect<void>;
     /** Absolute attachment path, or null if the ID does not resolve inside attachmentsDir. */

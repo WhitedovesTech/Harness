@@ -4,6 +4,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsNotifications",
   "SettingsThreads",
   "SettingsAbout",
+  "SettingsOceanAccount",
   "SettingsArchive",
   "SettingsAppearance",
   "SettingsLanguage",
@@ -22,10 +23,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsProjectGrouping",
   "SettingsClientStorage",
   "SettingsDiagnostics",
-  "SettingsOpenSourceLicenses",
   "SettingsUsage",
 ] as const;
 
 export type SettingsPageTarget = (typeof SETTINGS_PAGE_TARGETS)[number];
-
-export type SettingsLegalDocumentTarget = "SettingsLegal";

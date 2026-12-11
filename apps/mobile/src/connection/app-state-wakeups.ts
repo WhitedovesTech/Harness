@@ -7,6 +7,17 @@ export type MobileApplicationActiveWakeup = Extract<
   "application-active-probe" | "application-active-long"
 >;
 
+export function nextMobileBackgroundedAtMs(
+  appState: string | null | undefined,
+  previousBackgroundedAtMs: number | null,
+  nowMs: number,
+): number | null {
+  if (appState === "background" || appState === "inactive") {
+    return previousBackgroundedAtMs ?? nowMs;
+  }
+  return appState === "active" ? null : previousBackgroundedAtMs;
+}
+
 export function mobileApplicationActiveWakeup(
   backgroundedAtMs: number | null,
   activeAtMs: number,

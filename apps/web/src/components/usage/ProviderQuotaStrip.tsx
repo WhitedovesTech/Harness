@@ -1,4 +1,15 @@
-import type { ServerProvider, ServerProviderUsageWindow } from "@ocean/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, ServerProvider, ServerProviderUsageWindow } from "@ocean/contracts";
+import {
+  resolveUsageBudget,
+  summarizeLocalUsage,
+  usageBudgetTargetId,
+  usageProviderKindForDriver,
+} from "@ocean/shared/usageBudgets";
+import { formatTokens, formatUsd, makeWindow } from "@ocean/shared/usageFormat";
+import { useState } from "react";
+import { localUsagePhase, useUsage } from "../../state/usage";
+import { serverEnvironment } from "../../state/server";
 import {
   type LimitPace,
   paceOf,
@@ -136,14 +147,55 @@ function toneBarClass(tone: QuotaTone): string | null {
   }
 }
 
-export function ProviderQuotaStrip({
+export function ProviderQuotaStrip(props: {
+  readonly provider: ServerProvider;
+  readonly variant: "picker" | "settings";
+  readonly environmentId?: EnvironmentId | null | undefined;
+  readonly model?: string | undefined;
+  readonly onOpenUsage?: (() => void) | undefined;
+  readonly className?: string | undefined;
+}) {
+  return (
+    <>
+      <NativeQuotaStrip {...props} />
+      {props.environmentId != null && (props.provider.usageLimits?.windows.length ?? 0) > 0 ? (
+        <AdditionalLocalQuota {...props} environmentId={props.environmentId} />
+      ) : null}
+    </>
+  );
+}
+
+function AdditionalLocalQuota(props: {
+  readonly provider: ServerProvider;
+  readonly variant: "picker" | "settings";
+  readonly environmentId: EnvironmentId;
+  readonly model?: string | undefined;
+  readonly onOpenUsage?: (() => void) | undefined;
+  readonly className?: string | undefined;
+}) {
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
+  const nowMinute = useNowMinute();
+  const modelBudget = props.model
+    ? settings?.usageBudgets?.[usageBudgetTargetId(props.provider.driver, props.model)]
+    : undefined;
+  const providerBudget = settings?.usageBudgets?.[usageBudgetTargetId(props.provider.driver)];
+  return modelBudget?.enabled || providerBudget?.enabled ? (
+    <LocalQuotaStrip {...props} now={Date.parse(`${nowMinute}:00Z`)} />
+  ) : null;
+}
+
+function NativeQuotaStrip({
   provider,
   variant,
+  environmentId,
+  model,
   onOpenUsage,
   className,
 }: {
   readonly provider: ServerProvider;
   readonly variant: "picker" | "settings";
+  readonly environmentId?: EnvironmentId | null | undefined;
+  readonly model?: string | undefined;
   readonly onOpenUsage?: (() => void) | undefined;
   readonly className?: string | undefined;
 }) {
@@ -154,6 +206,20 @@ export function ProviderQuotaStrip({
   const summary = summarizeProviderQuota(provider, now);
   const accentColor = barColor(provider.driver);
   const displayName = provider.displayName?.trim() || String(provider.driver);
+
+  if (summary.windows.length === 0 && environmentId != null) {
+    return (
+      <LocalQuotaStrip
+        provider={provider}
+        environmentId={environmentId}
+        model={model}
+        variant={variant}
+        onOpenUsage={onOpenUsage}
+        className={className}
+        now={now}
+      />
+    );
+  }
 
   if (variant === "picker") {
     if (summary.windows.length === 0) {
@@ -318,5 +384,107 @@ export function ProviderQuotaStrip({
         </p>
       )}
     </div>
+  );
+}
+
+function LocalQuotaStrip({
+  provider,
+  environmentId,
+  model,
+  variant,
+  onOpenUsage,
+  className,
+  now,
+}: {
+  readonly provider: ServerProvider;
+  readonly environmentId: EnvironmentId;
+  readonly model?: string | undefined;
+  readonly variant: "picker" | "settings";
+  readonly onOpenUsage?: (() => void) | undefined;
+  readonly className?: string | undefined;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const [windows] = useState(() => ({
+    daily: makeWindow(32),
+    hourly: makeWindow(1, undefined, "hour"),
+  }));
+  const daily = useUsage(windows.daily);
+  const hourly = useUsage(windows.hourly);
+  const summaries = daily.environments.flatMap((entry) =>
+    entry.environmentId === environmentId && entry.summary ? [entry.summary] : [],
+  );
+  const hours = hourly.environments.flatMap((entry) =>
+    entry.environmentId === environmentId && entry.summary ? [entry.summary] : [],
+  );
+  const kind = usageProviderKindForDriver(provider.driver);
+  const usage = kind === null ? null : summarizeLocalUsage(hours, { provider: kind });
+  const phase = localUsagePhase(
+    [...daily.environments, ...hourly.environments].filter(
+      (entry) => entry.environmentId === environmentId,
+    ),
+    (usage?.totalTokens ?? 0) > 0 || (usage?.costUsd ?? 0) > 0,
+  );
+  const modelBudget = model
+    ? settings?.usageBudgets?.[usageBudgetTargetId(provider.driver, model)]
+    : undefined;
+  const budget = modelBudget?.enabled
+    ? modelBudget
+    : settings?.usageBudgets?.[usageBudgetTargetId(provider.driver)];
+  const progress =
+    budget?.enabled && (budget.period === "5h" ? hours : summaries).length > 0
+      ? resolveUsageBudget(
+          budget,
+          budget.period === "5h" ? hours : summaries,
+          { driver: provider.driver, model: budget === modelBudget ? model : undefined },
+          now,
+        )
+      : null;
+  const amount = (value: number) =>
+    budget?.metric === "costUsd" ? formatUsd(value) : formatTokens(value);
+  return (
+    <Link
+      to="/usage"
+      onClick={onOpenUsage}
+      className={cn(
+        variant === "picker"
+          ? "flex items-center justify-between gap-2 border-t px-2.5 py-1.5 text-2xs"
+          : "mt-2 flex flex-col gap-2 rounded-xl border p-3 text-xs",
+        className,
+      )}
+    >
+      <span>
+        {progress
+          ? gt("{remaining}% left · {used} used of {limit}", {
+              remaining: progress.remainingPercent,
+              used: amount(progress.used),
+              limit: amount(progress.limit),
+            })
+          : phase === "loading"
+            ? gt("Scanning local history…")
+            : phase === "empty"
+              ? gt("No local usage yet")
+              : gt("24h: {tokens} tokens · {cost}", {
+                  tokens: formatTokens(usage?.totalTokens ?? 0),
+                  cost: formatUsd(usage?.costUsd ?? 0),
+                })}
+      </span>
+      {phase === "loading" && !progress ? (
+        <span
+          aria-hidden
+          className="h-1.5 w-16 shrink-0 rounded-full bg-muted-foreground/15 motion-safe:animate-skeleton"
+        />
+      ) : null}
+      {progress ? (
+        <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+          <span
+            className="block h-full bg-primary"
+            style={{ width: `${progress.remainingPercent}%` }}
+          />
+        </span>
+      ) : null}
+      <span>{gt("Usage →")}</span>
+    </Link>
   );
 }

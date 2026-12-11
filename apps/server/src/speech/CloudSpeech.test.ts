@@ -14,7 +14,12 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
-import { BUNDLED_GEMINI_SPEECH_KEY } from "./bundledSpeechKeys.ts";
+import { Account } from "../account/Account.ts";
+
+const CONTROL_GEMINI_KEY = "control-test-key";
+const speechWithControl = CloudSpeech.layer.pipe(
+  Layer.provide(Layer.mock(Account)({ geminiKey: Effect.succeed(CONTROL_GEMINI_KEY) })),
+);
 
 it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved key", (provider) =>
   Effect.gen(function* () {
@@ -28,7 +33,7 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
     const upstream = vi.fn<typeof fetch>(async () => Response.json({ text: "hello" }));
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(
@@ -124,7 +129,7 @@ it.effect("uploads to OpenRouter only for a listed exact model, as zero-retentio
     );
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
@@ -182,7 +187,7 @@ it.effect("removing a key while a catalog read is pending prevents the upload", 
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
@@ -268,12 +273,12 @@ class MockGeminiWebSocket implements CloudSpeech.GeminiLiveWebSocketLike {
   }
 }
 
-it.effect("uses the bundled Gemini key until a user key replaces it", () =>
+it.effect("uses the Control-managed Gemini key until a user key replaces it", () =>
   Effect.gen(function* () {
     const urls: string[] = [];
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
@@ -307,15 +312,15 @@ it.effect("uses the bundled Gemini key until a user key replaces it", () =>
     expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
     yield* transcribe();
     expect(urls.map((url) => new URL(url).searchParams.get("key"))).toEqual([
-      BUNDLED_GEMINI_SPEECH_KEY,
+      CONTROL_GEMINI_KEY,
       "user-key",
-      BUNDLED_GEMINI_SPEECH_KEY,
+      CONTROL_GEMINI_KEY,
     ]);
   }),
 );
 
 it.effect(
-  "streams PCM16 over WebSocket to Gemini 3.5 Transcribe Live in SMART and VERBATIM modes",
+  "streams PCM16 to Gemini Transcribe Live 1 with a personal key and no Control account",
   () =>
     Effect.gen(function* () {
       const sockets: MockGeminiWebSocket[] = [];
@@ -328,8 +333,9 @@ it.effect(
           ),
         ),
       );
+      expect(yield* service.configured).toMatchObject({ gemini: false, geminiBuiltIn: false });
       yield* service.setKey("gemini", Redacted.make("gem-key-123"));
-      expect((yield* service.configured).gemini).toBe(true);
+      expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: false });
 
       const smartFactory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
         const socket = new MockGeminiWebSocket(url, (ws, payload) => {
@@ -369,7 +375,7 @@ it.effect(
       );
       expect(sockets[0]!.sent[0]).toEqual({
         setup: {
-          model: "models/gemini-3.5-transcribe-live",
+          model: "models/gemini-transcribe-live-1",
           generationConfig: { responseModalities: ["TEXT"] },
           inputAudioTranscription: {
             mode: "SMART",
@@ -418,7 +424,7 @@ it.effect(
       expect(verbatimResult).toBe("Hello um world");
       expect(sockets[1]!.sent[0]).toEqual({
         setup: {
-          model: "models/gemini-3.5-transcribe-live",
+          model: "models/gemini-transcribe-live-1",
           generationConfig: { responseModalities: ["TEXT"] },
           inputAudioTranscription: { mode: "VERBATIM" },
         },
@@ -430,7 +436,7 @@ it.effect("retries Gemini setup with minimal config on 1007 and maps auth/rate-l
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
@@ -474,7 +480,7 @@ it.effect("retries Gemini setup with minimal config on 1007 and maps auth/rate-l
     expect(retrySockets).toHaveLength(2);
     expect(retrySockets[1]!.sent[0]).toEqual({
       setup: {
-        model: "models/gemini-3.5-transcribe-live",
+        model: "models/gemini-transcribe-live-1",
         generationConfig: { responseModalities: ["TEXT"] },
         inputAudioTranscription: {},
       },
@@ -525,7 +531,7 @@ it.effect("streams live Gemini partial and finalized transcripts and preserves e
     const sockets: MockGeminiWebSocket[] = [];
     const service = yield* CloudSpeech.CloudSpeech.pipe(
       Effect.provide(
-        CloudSpeech.layer.pipe(
+        speechWithControl.pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
@@ -590,7 +596,7 @@ it.effect("streams live Gemini partial and finalized transcripts and preserves e
       }),
     ).pipe(Effect.provide(factory));
 
-    expect(new URL(sockets[0]!.url).searchParams.get("key")).toBe(BUNDLED_GEMINI_SPEECH_KEY);
+    expect(new URL(sockets[0]!.url).searchParams.get("key")).toBe(CONTROL_GEMINI_KEY);
     expect(updates).toEqual([
       { committed: "", tentative: "hel" },
       { committed: "", tentative: "hello oc" },

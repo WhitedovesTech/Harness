@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-popout-close"
+description = "Enables the popout_close command without any pre-configured scope."
+commands.allow = ["popout_close"]
+
+[[permission]]
+identifier = "deny-popout-close"
+description = "Denies the popout_close command without any pre-configured scope."
+commands.deny = ["popout_close"]

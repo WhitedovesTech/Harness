@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@ocean/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon, LockKeyholeIcon } from "lucide-react";
+import { CpuIcon, EllipsisIcon, LockKeyholeIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -59,6 +59,8 @@ interface ChatHeaderProps {
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
+  modelLabel?: string | null;
+  statusLabel?: string | null;
   onNewThreadInProject: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
@@ -84,6 +86,8 @@ export const ChatHeader = memo(function ChatHeader({
   parentThreadLink,
   onOpenThread,
   rightPanelOpen,
+  modelLabel,
+  statusLabel,
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
@@ -186,7 +190,7 @@ export const ChatHeader = memo(function ChatHeader({
       originalTitle: renamingTitle ?? activeThreadTitle,
     });
     if (resolution.action === "reject-empty") {
-      toastManager.add({ type: "warning", title: gt("Thread title cannot be empty") });
+      toastManager.add({ type: "warning", title: gt("Session title cannot be empty") });
       return;
     }
     if (resolution.action === "noop") return;
@@ -198,7 +202,7 @@ export const ChatHeader = memo(function ChatHeader({
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Failed to rename thread"),
+          title: gt("Failed to rename session"),
           description: error instanceof Error ? error.message : gt("An error occurred."),
         });
       }
@@ -219,7 +223,7 @@ export const ChatHeader = memo(function ChatHeader({
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
+    if ((event.target as HTMLElement).closest("[data-thread-actions-icon]") !== null) return;
     closeMenu();
     startRename();
   };
@@ -264,7 +268,7 @@ export const ChatHeader = memo(function ChatHeader({
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
-        ariaLabel={gt("Thread breadcrumb")}
+        ariaLabel={gt("Session breadcrumb")}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
         {activeProject ? (
@@ -274,15 +278,15 @@ export const ChatHeader = memo(function ChatHeader({
                 render={
                   <button
                     type="button"
-                    aria-label={gt("New thread in {project}", { project: activeProjectName })}
+                    aria-label={gt("New session in {project}", { project: activeProjectName })}
                     onClick={onNewThreadInProject}
-                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="inline-flex max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-muted/70 py-0.5 pr-2.5 pl-2 text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
                 }
                 label={
                   <>
                     <T>
-                      New thread in <Var>{activeProjectName}</Var>
+                      New session in <Var>{activeProjectName}</Var>
                     </T>
                   </>
                 }
@@ -308,7 +312,7 @@ export const ChatHeader = memo(function ChatHeader({
                 render={
                   <button
                     type="button"
-                    aria-label={gt("Open parent thread: {title}", {
+                    aria-label={gt("Open parent session: {title}", {
                       title: parentThreadLink.title,
                     })}
                     onClick={() => onOpenThread(parentThreadLink.threadId)}
@@ -340,7 +344,7 @@ export const ChatHeader = memo(function ChatHeader({
             <input
               autoFocus
               dir="auto"
-              aria-label={gt("Thread title")}
+              aria-label={gt("Session title")}
               className="min-w-0 flex-1 rounded-sm bg-transparent text-sm font-medium text-foreground outline-none ring-1 ring-inset ring-ring/50 focus:ring-ring"
               defaultValue={renamingTitle}
               onBlur={(event) => {
@@ -362,22 +366,22 @@ export const ChatHeader = memo(function ChatHeader({
               render={
                 <button
                   type="button"
-                  aria-label={gt("Thread actions for {title}", { title: activeThreadTitle })}
+                  aria-label={gt("Session actions for {title}", { title: activeThreadTitle })}
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
               label={activeThreadTitle}
             >
-              <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
+              <h2 className="min-w-0 font-semibold" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
-              <ChevronDownIcon
+              <EllipsisIcon
                 aria-hidden
-                data-thread-title-chevron
-                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100"
+                data-thread-actions-icon
+                className="size-3.5 shrink-0 text-muted-foreground"
               />
             </SharedTooltipTrigger>
           ) : (
@@ -413,6 +417,23 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {statusLabel ? (
+        <span
+          data-workspace-status-pill=""
+          className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-2xs font-medium text-muted-foreground"
+        >
+          {statusLabel}
+        </span>
+      ) : null}
+      {modelLabel ? (
+        <span
+          data-workspace-model-chip=""
+          className="inline-flex min-w-0 max-w-44 shrink-0 items-center gap-1 rounded-full border border-border/60 bg-muted/50 py-0.5 pr-2.5 pl-2 text-2xs font-medium text-muted-foreground"
+        >
+          <CpuIcon aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">{modelLabel}</span>
+        </span>
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
       {canUseVault && activeProject !== null && !activeProject.isScratch ? (
         <SharedTooltipTrigger
@@ -420,7 +441,7 @@ export const ChatHeader = memo(function ChatHeader({
             <Button
               size="icon-sm"
               variant="ghost-muted"
-              aria-label={gt("Vault")}
+              aria-label={gt(".env")}
               onClick={() =>
                 openVaultDialog({
                   environmentId: activeThreadEnvironmentId,
@@ -430,7 +451,7 @@ export const ChatHeader = memo(function ChatHeader({
               }
             />
           }
-          label={gt("Vault")}
+          label={gt(".env")}
         >
           <LockKeyholeIcon aria-hidden />
         </SharedTooltipTrigger>

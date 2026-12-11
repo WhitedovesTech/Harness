@@ -34,6 +34,8 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectNotebookService from "../project/ProjectNotebookService.ts";
+import * as TempStoreService from "../temp/TempStoreService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -294,7 +296,12 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
       Layer.provide(
-        Layer.mergeAll(Layer.mock(SecretRequests.SecretRequests)({}), VaultTestkit.layerUnused),
+        Layer.mergeAll(
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(ProjectNotebookService.ProjectNotebookService)({}),
+          Layer.mock(TempStoreService.TempStoreService)({}),
+          VaultTestkit.layerUnused,
+        ),
       ),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
@@ -375,6 +382,8 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(ProjectNotebookService.ProjectNotebookService)({}),
+        Layer.mock(TempStoreService.TempStoreService)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         VaultTestkit.layerUnused,

@@ -7,7 +7,11 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@ocean/provider-core/server/runtimeInstructions";
 
-import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_T3_MCP_EXTENSION_SOURCE,
+  PI_T3_SERVICE_TIER_COMMAND,
+  piT3McpExtensionSource,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 type RequestHook = (
@@ -84,6 +88,20 @@ describe("Pi orchestration prompt section", () => {
     }
   });
 
+  it("adds no guidance in a Lean session", async () => {
+    const bridge = await loadMcpBridge({ contextLevel: "lean" });
+    const sections: Record<string, string> = {};
+    const hook = bridge.handlers.get("before_agent_start")!;
+    assert.isUndefined(await hook({ systemPrompt: "base" }, { ui: { notify: assert.fail } }));
+    assert.isUndefined(
+      await hook(
+        { systemPrompt: "base", systemPromptOptions: { sections } },
+        { ui: { notify: assert.fail } },
+      ),
+    );
+    assert.deepEqual(sections, {});
+  });
+
   it("sets the guidance section on Pi builds with prompt sections", async () => {
     const bridge = await loadMcpBridge();
     const sections: Record<string, string> = {};
@@ -94,6 +112,17 @@ describe("Pi orchestration prompt section", () => {
     assert.isUndefined(result);
     assert.include(sections.t3_code_orchestration, "orchestrator_capabilities");
     assert.include(sections.t3_code_orchestration, PULL_REQUEST_LINKING_INSTRUCTIONS);
+  });
+
+  it("states the user's live subagent caps", () => {
+    assert.include(
+      piT3McpExtensionSource({ maxRunning: 7, maxPerSubscriptionAccount: 4 }),
+      "concurrent subagents at 7 (4 per subscription account)",
+    );
+    assert.include(
+      PI_T3_MCP_EXTENSION_SOURCE,
+      "concurrent subagents at 3 (2 per subscription account)",
+    );
   });
 });
 

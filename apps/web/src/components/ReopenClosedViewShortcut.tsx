@@ -163,11 +163,11 @@ export function ReopenClosedViewShortcut() {
       );
       destination = globalPullRequests
         ? linkOptions({
-            to: "/pull-requests",
+            to: "/settings/pull-requests",
             search: pullRequestsSearchForRestore(readPullRequestListPreferences(), selected),
           })
         : linkOptions({
-            to: "/issues",
+            to: "/settings/issues",
             search: issuesSearchForRestore(readIssueListPreferences(), selected),
           });
     } else {

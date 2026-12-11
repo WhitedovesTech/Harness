@@ -1,3 +1,7 @@
+import { ComposerContextLevel } from "./ComposerContextLevel";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { CommandId } from "@ocean/contracts";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -534,6 +538,7 @@ const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 
 export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps) {
   const gt = useGT();
+  const setContextLevel = useOrchestrationCommand(threadEnvironment.setContextLevel);
   const m = useMessages();
   const {
     composerDraftTarget,
@@ -3738,6 +3743,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       {...threadContextDropTargetProps()}
     >
       <ComposerBanner.Dock>
+        <ComposerBanner.Tabs>
+          {props.showAgentsTab ? <AgentsComposerTab threadRef={routeThreadRef} /> : null}
+          <ComposerStashBadge
+            count={stashQueue.length}
+            menuOpen={isStashMenuOpen}
+            pulseKey={stashPulseKey}
+            onToggleMenu={toggleStashMenuStable}
+          />
+        </ComposerBanner.Tabs>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           {showComposerTopDrawer ? (
@@ -3766,13 +3780,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             </ComposerBanner.Attachment>
           ) : null}
         </ComposerBanner.Column>
-        {props.showAgentsTab ? <AgentsComposerTab threadRef={routeThreadRef} /> : null}
-        <ComposerStashBadge
-          count={stashQueue.length}
-          menuOpen={isStashMenuOpen}
-          pulseKey={stashPulseKey}
-          onToggleMenu={toggleStashMenuStable}
-        />
       </ComposerBanner.Dock>
       {showComposerAttachAction ? (
         <ComposerAttachInput
@@ -3822,7 +3829,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   ) : showProviderUnavailable ? (
                     gt("Enable a provider in Settings")
                   ) : (
-                    gt("Ask anything...")
+                    gt("Describe a task, or type / for commands")
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
@@ -4106,6 +4113,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               >
                 {composerAttachButton && !dictationTakesFooter ? (
                   <div className="me-2">{composerAttachButton}</div>
+                ) : null}
+                {activeThread && !dictationTakesFooter ? (
+                  <ComposerContextLevel
+                    level={activeThread.source.contextLevel ?? "auto"}
+                    guidedTurnSeen={activeThread.source.guidedTurnSeen === true}
+                    provider={selectedProvider}
+                    model={selectedModel}
+                    disabled={!canOperateThread}
+                    onSelect={(contextLevel) => {
+                      void setContextLevel({
+                        environmentId,
+                        input: {
+                          type: "thread.context-level.set",
+                          commandId: CommandId.make(randomUUID()),
+                          threadId: activeThread.id,
+                          contextLevel,
+                        },
+                      });
+                    }}
+                  />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"

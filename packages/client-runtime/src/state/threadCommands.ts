@@ -5,6 +5,8 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import {
   WS_METHODS,
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2Command,
   type EnvironmentId,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadShell,
@@ -67,6 +69,7 @@ import {
   visitThread,
   watchThreadPullRequest,
 } from "../operations/commands.ts";
+import { requestGuarded } from "../rpc/client.ts";
 import { connectionProjectionPhase } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -388,6 +391,14 @@ export function createThreadEnvironmentAtoms<R, E>(
     setRuntimeMode: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-runtime-mode",
       execute: setThreadRuntimeMode,
+      scheduler,
+      concurrency,
+    }),
+    setContextLevel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:thread:set-context-level",
+      tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+      execute: (input: Extract<OrchestrationV2Command, { type: "thread.context-level.set" }>) =>
+        requestGuarded(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, input),
       scheduler,
       concurrency,
     }),

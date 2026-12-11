@@ -8,8 +8,13 @@ fn main() {
             "pick_folder",
             "open_external_url",
             "get_startup_state",
+            "show_main_window",
             "retry_start_server",
             "check_for_updates",
+            "set_beast_mode_hotkey",
+            "popout_open",
+            "popout_set_always_on_top",
+            "popout_close",
         ]),
     ))
     .expect("failed to build Tauri application")

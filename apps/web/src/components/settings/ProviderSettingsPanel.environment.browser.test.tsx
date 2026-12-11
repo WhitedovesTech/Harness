@@ -250,6 +250,68 @@ async function setup() {
 }
 
 describe("EnvironmentProviderSettings routing", () => {
+  it("edits API presets, models and the redacted key from the API tab", async () => {
+    await setup();
+    const instanceId = ProviderInstanceId.make("api");
+    const driver = ProviderDriverKind.make("api");
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [instanceId]: {
+          driver,
+          enabled: true,
+          config: { apiKey: "\u2022".repeat(6), preset: "ollama" },
+        },
+      },
+    };
+    state.mutateProviderInstance.mockImplementation(async (mutation) => {
+      state.settings = {
+        ...state.settings,
+        providerInstances: { [instanceId]: mutation.instance },
+      };
+      return AsyncResult.success({});
+    });
+    await using screen = await render(panel());
+    await screen.getByRole("button", { name: "API", exact: true }).click();
+    const protocol = screen.getByRole("combobox", { name: "API protocol" });
+    const key = screen.getByLabelText("API key", { exact: true });
+    await expect.element(key).toHaveValue("");
+    await expect
+      .element(key)
+      .toHaveAttribute("placeholder", "Stored secret, enter a new value to replace");
+    await expect.element(screen.getByPlaceholder("http://localhost:11434/v1")).toBeVisible();
+    await expect.element(protocol).not.toBeInTheDocument();
+
+    await screen.getByRole("combobox", { name: "API preset" }).click();
+    await page.getByRole("option", { name: "Custom endpoint" }).click();
+    await screen.rerender(panel());
+    await expect.element(protocol).toBeVisible();
+    await protocol.click();
+    await page.getByRole("option", { name: "Anthropic", exact: true }).click();
+    await screen.rerender(panel());
+    await expect.element(protocol).toHaveTextContent("Anthropic");
+
+    await screen.getByRole("button", { name: "Clear API key" }).click();
+    await screen.rerender(panel());
+    await expect
+      .element(screen.getByRole("button", { name: "Clear API key" }))
+      .not.toBeInTheDocument();
+    await expect.element(key).toHaveValue("");
+    await screen.getByRole("button", { name: "Add model", exact: true }).click();
+    await userEvent.fill(screen.getByLabelText("Model slug"), "api-model");
+    await userEvent.fill(screen.getByLabelText("Model name (optional)"), "API model");
+    await userEvent.fill(screen.getByLabelText("Context window (tokens)"), "32768");
+    await userEvent.fill(screen.getByLabelText("Maximum output tokens"), "4096");
+    await screen.getByRole("button", { name: "Save model" }).click();
+    expect(state.settings.providerInstances[instanceId]?.config).toEqual({
+      preset: "custom",
+      protocol: "anthropic",
+      models: [
+        { slug: "api-model", name: "API model", contextWindow: 32768, maxOutputTokens: 4096 },
+      ],
+    });
+  });
+
   it("does not substitute another account when the requested instance was removed", async () => {
     await setup();
     await setProviders([provider()]);
