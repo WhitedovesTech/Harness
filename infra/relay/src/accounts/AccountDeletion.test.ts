@@ -234,9 +234,12 @@ describe("AccountDeletion", () => {
       }),
       delete: (table: Table) => ({
         where: (condition: SQL | undefined) => {
-          const done = Effect.sync(() => {
-            calls.push(`delete ${getTableName(table)} ${params(condition).join(",")}`);
-          });
+          const failed = params(condition).includes("user_broken");
+          const done = failed
+            ? Effect.fail(new Error("unavailable"))
+            : Effect.sync(() => {
+                calls.push(`delete ${getTableName(table)} ${params(condition).join(",")}`);
+              });
           return Object.assign(done, { returning: () => Effect.as(done, []) });
         },
       }),
