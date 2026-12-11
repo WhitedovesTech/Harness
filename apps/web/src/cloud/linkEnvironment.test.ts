@@ -1,9 +1,4 @@
-import {
-  type DesktopBridge,
-  EnvironmentId,
-  type RelayClientInstallProgressEvent,
-  WS_METHODS,
-} from "@ocean/contracts";
+import { EnvironmentId, type RelayClientInstallProgressEvent, WS_METHODS } from "@ocean/contracts";
 import { RelayWebClientId } from "@ocean/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -24,7 +19,6 @@ import { type RpcSession } from "@ocean/client-runtime/rpc";
 import { EnvironmentRegistry } from "@ocean/client-runtime/connection";
 import { ManagedRelay } from "@ocean/client-runtime/relay";
 import { layerRemoteHttpClient } from "@ocean/client-runtime/rpc";
-import { __resetDesktopPrimaryAuthForTests } from "../environments/primary/desktopAuth";
 
 import { readCloudLinkState, unlinkEnvironmentFromCloud } from "./linkEnvironment";
 
@@ -193,7 +187,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  __resetDesktopPrimaryAuthForTests();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -213,17 +206,9 @@ describe("web cloud link environment client", () => {
         }),
       );
       vi.stubGlobal("fetch", fetchMock);
-      vi.stubGlobal("window", {
-        location: { origin: "ocean://app" },
-        desktopBridge: {
-          getLocalEnvironmentBearerToken: vi.fn().mockResolvedValue("desktop-bearer-token"),
-        } as unknown as DesktopBridge,
-      });
+      vi.stubGlobal("window", { location: { origin: "ocean://app" } });
 
-      for (const [target, token] of [
-        [TARGET, "desktop-bearer-token"],
-        [SAVED_SERVICE_TARGET, "saved-service-token"],
-      ] as const) {
+      for (const [target, token] of [[SAVED_SERVICE_TARGET, "saved-service-token"]] as const) {
         fetchMock.mockClear();
         yield* withServices(
           readCloudLinkState({
@@ -258,12 +243,7 @@ describe("web cloud link environment client", () => {
         ),
       );
       vi.stubGlobal("fetch", fetchMock);
-      vi.stubGlobal("window", {
-        location: { origin: "ocean://app" },
-        desktopBridge: {
-          getLocalEnvironmentBearerToken: vi.fn().mockResolvedValue("desktop-bearer-token"),
-        } as unknown as DesktopBridge,
-      });
+      vi.stubGlobal("window", { location: { origin: "ocean://app" } });
 
       const error = yield* withServices(
         unlinkEnvironmentFromCloud({

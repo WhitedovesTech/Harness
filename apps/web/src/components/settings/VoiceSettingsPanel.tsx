@@ -62,7 +62,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { supportsAppleSpeechLocale, useAppleSpeechLocales } from "../../speech/appleSpeech";
+import { supportsAppleSpeechLocale, listAppleSpeechLocales } from "../../speech/appleSpeech";
 import { cn } from "~/lib/utils";
 import {
   listAudioInputs,
@@ -1353,7 +1353,7 @@ export function VoiceSettingsPanel() {
   const settingsScope = useOptionalSettingsScope();
   const destination = useVoiceTranscriptionDestination();
   const accountStatus = useAccountStatus();
-  const appleSpeechLocales = useAppleSpeechLocales();
+  const appleSpeechLocales = listAppleSpeechLocales();
   const appleSpeechLanguages =
     !appleSpeechLocales.includes(settings.speechLanguage) &&
     supportsAppleSpeechLocale(appleSpeechLocales, settings.speechLanguage)

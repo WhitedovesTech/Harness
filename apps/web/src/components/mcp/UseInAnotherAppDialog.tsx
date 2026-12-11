@@ -30,7 +30,6 @@ import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { readCachedCloudLinkState } from "~/cloud/cloudLinkState";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
-import { isElectron } from "~/env";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import {
   namedClipboardTarget,
@@ -421,9 +420,12 @@ function GateScreen({
               "Apps like Poke and Claude run in the cloud. They need a public address to reach {environment}.",
               { environment: name },
             ),
-            gt("Ocean Connect gives {environment} that address. Each app still needs your approval.", {
-              environment: name,
-            }),
+            gt(
+              "Ocean Connect gives {environment} that address. Each app still needs your approval.",
+              {
+                environment: name,
+              },
+            ),
           ]}
         >
           {/* Clerk's sign-in is its own modal, so this dialog closes first. */}
@@ -731,10 +733,7 @@ function PrimaryAction({ app, mcpUrl }: { readonly app: McpApp; readonly mcpUrl:
   // opens an app link in place (a new tab for it would stay blank), so its toast keeps the web.
   const openApp = () => {
     if (appLink === null) return openLink(link);
-    if (!isElectron) return window.location.assign(appLink);
-    void readLocalApi()
-      ?.shell.openExternal(appLink)
-      .catch(() => openLink(link));
+    window.location.assign(appLink);
   };
   const handOff = async () => {
     if (copy !== null) {
@@ -755,17 +754,13 @@ function PrimaryAction({ app, mcpUrl }: { readonly app: McpApp; readonly mcpUrl:
         title: copy.title,
         // A browser can block an open that follows the copy, and no platform reliably reports an
         // app link nothing handles (Linux says it opened), so these keep a way through.
-        ...(isElectron && appLink === null
-          ? {}
-          : {
-              actionProps: {
-                children:
-                  appLink === null
-                    ? gt("Open {app}", { app: app.name })
-                    : gt("Get {app}", { app: app.name }),
-                onClick: () => openLink(link),
-              },
-            }),
+        actionProps: {
+          children:
+            appLink === null
+              ? gt("Open {app}", { app: app.name })
+              : gt("Get {app}", { app: app.name }),
+          onClick: () => openLink(link),
+        },
       });
     }
     openApp();

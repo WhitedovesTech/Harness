@@ -1,6 +1,5 @@
 import { useClerk } from "@clerk/react";
 
-import { isElectron } from "../../env";
 import { resolveClerkSignInProps } from "./authRedirect";
 import { retryClerkLoad } from "./clerkLoadFailure";
 
@@ -11,7 +10,7 @@ export function useT3ConnectAuthPrompt() {
       retryClerkLoad();
       return;
     }
-    clerk.openSignIn(resolveClerkSignInProps(window.location.href, isElectron));
+    clerk.openSignIn(resolveClerkSignInProps(window.location.href));
   };
   return { openAuthPrompt };
 }

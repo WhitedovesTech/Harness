@@ -68,11 +68,5 @@ describe("hasCloudPublicConfig", () => {
 
       expect(hasCloudPublicConfig()).toBe(expected);
     });
-
-    it("keeps production keys available in the Electron auth shell", () => {
-      vi.stubGlobal("window", { location: new URL("file:///app/index.html"), desktopBridge: {} });
-
-      expect(hasCloudPublicConfig()).toBe(true);
-    });
   });
 });

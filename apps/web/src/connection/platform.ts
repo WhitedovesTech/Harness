@@ -18,7 +18,6 @@ import {
   type PlatformConnectionRegistration,
   PrimaryConnectionRegistration,
   PrimaryConnectionTarget,
-  sshTargetKey,
   Wakeups,
 } from "@ocean/client-runtime/connection";
 import { bootstrapRemoteBearerSession } from "@ocean/client-runtime/authorization";
@@ -27,11 +26,7 @@ import { managedRelayAccountChanges, managedRelaySessionAtom } from "@ocean/clie
 import { EnvironmentRpcRequestObserver } from "@ocean/client-runtime/rpc";
 import {
   AuthStandardClientScopes,
-  type DesktopBridge,
   type DesktopEnvironmentBootstrap,
-  type DesktopSshEnvironmentBootstrap,
-  type DesktopSshEnvironmentTarget,
-  type EnvironmentId,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@ocean/contracts";
 import * as Clock from "effect/Clock";
@@ -45,7 +40,6 @@ import * as Stream from "effect/Stream";
 import { FetchHttpClient } from "effect/http";
 
 import { APP_VERSION } from "../branding";
-import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import {
   readPrimaryEnvironmentTarget,
@@ -169,15 +163,6 @@ const systemResumeWakeups = Stream.callback<"application-active-long">((queue) =
   Effect.acquireRelease(
     Effect.sync(() => {
       const cleanups: Array<() => void> = [];
-      const unsubscribeDesktop =
-        typeof window !== "undefined"
-          ? window.desktopBridge?.onSystemResume?.(() => {
-              Queue.offerUnsafe(queue, "application-active-long");
-            })
-          : undefined;
-      if (unsubscribeDesktop) {
-        cleanups.push(unsubscribeDesktop);
-      }
       if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
         const onResume = () => {
           Queue.offerUnsafe(queue, "application-active-long");
@@ -265,173 +250,17 @@ export function currentClientMetadata() {
       platform: navigator.platform,
       maxTouchPoints: navigator.maxTouchPoints,
     },
-    desktopBridge: window.desktopBridge,
   });
 }
 
-function sshPreparationError(cause: unknown) {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  if (message.toLowerCase().includes("cancel")) {
-    return new ConnectionBlockedError({
-      reason: "authentication",
-      detail: message,
-    });
-  }
-  return new ConnectionTransientError({
-    reason: "remote-unavailable",
-    detail: m(msg("Could not prepare the SSH environment: {message}", { message })),
+function sshEnvironmentUnsupported() {
+  return new ConnectionBlockedError({
+    reason: "unsupported",
+    detail: isTauri()
+      ? m(msg("SSH environments are not available in this desktop build yet."))
+      : m(msg("SSH environments are only available in the desktop app.")),
   });
 }
-
-// IPC keeps running after its waiter is interrupted. A retry can adopt only
-// that interrupted waiter's unfinished setup.
-const pendingSshSetups = new Map<
-  string,
-  { readonly promise: Promise<DesktopSshEnvironmentBootstrap>; signal: AbortSignal }
->();
-
-const ensureDesktopSshEnvironment = (bridge: DesktopBridge, target: DesktopSshEnvironmentTarget) =>
-  Effect.tryPromise({
-    try: (signal) => {
-      const key = sshTargetKey(target);
-      const pending = pendingSshSetups.get(key);
-      if (pending?.signal.aborted) {
-        pending.signal = signal;
-        return pending.promise;
-      }
-      const setup = {
-        promise: bridge.ensureSshEnvironment(target, { issuePairingToken: true }),
-        signal,
-      };
-      pendingSshSetups.set(key, setup);
-      const forget = () => {
-        if (pendingSshSetups.get(key) === setup) pendingSshSetups.delete(key);
-      };
-      setup.promise.then(forget, forget);
-      return setup.promise;
-    },
-    catch: sshPreparationError,
-  });
-
-export const provisionDesktopSshEnvironment = Effect.fn(
-  "web.connectionPlatform.ssh.provisionDesktop",
-)(function* (
-  bridge: DesktopBridge,
-  target: DesktopSshEnvironmentTarget,
-  expectedEnvironmentId?: EnvironmentId,
-) {
-  const bootstrap = yield* ensureDesktopSshEnvironment(bridge, target);
-  const pairingToken = bootstrap.pairingToken;
-  if (pairingToken === null) {
-    return yield* new ConnectionBlockedError({
-      reason: "authentication",
-      detail: m(msg("The SSH environment did not issue a pairing credential.")),
-    });
-  }
-  const descriptor = yield* Effect.tryPromise({
-    try: () => bridge.fetchSshEnvironmentDescriptor(bootstrap.httpBaseUrl),
-    catch: sshPreparationError,
-  });
-  if (expectedEnvironmentId !== undefined && descriptor.environmentId !== expectedEnvironmentId) {
-    return yield* new ConnectionBlockedError({
-      reason: "configuration",
-      detail: m(
-        msg(
-          "That host reaches {label}, a different machine. Add it as its own environment instead.",
-          { label: descriptor.label },
-        ),
-      ),
-    });
-  }
-  const access = yield* Effect.tryPromise({
-    try: () => bridge.bootstrapSshBearerSession(bootstrap.httpBaseUrl, pairingToken),
-    catch: (cause) => {
-      const error = sshPreparationError(cause);
-      // A reused remote server on another build can fail to decode the grant
-      // the desktop's runner just minted, and answers 500 on every retry.
-      if (
-        error._tag === "ConnectionBlockedError" ||
-        descriptor.serverVersion === APP_VERSION ||
-        !error.detail.includes("[ssh_http:500]")
-      ) {
-        return error;
-      }
-      return new ConnectionBlockedError({
-        reason: "configuration",
-        detail: m(
-          msg(
-            "{label} runs Ocean {serverVersion}, but this desktop is {appVersion}, and that server could not accept its pairing. Restart the T3 server on {label} so it runs {appVersion}, then retry.",
-            {
-              label: descriptor.label,
-              serverVersion: descriptor.serverVersion,
-              appVersion: APP_VERSION,
-            },
-          ),
-        ),
-      });
-    },
-  });
-  return {
-    environmentId: descriptor.environmentId,
-    label: descriptor.label,
-    bootstrap,
-    bearerToken: access.access_token,
-  };
-});
-
-/** Reuses SSH pairing tokens with all standard scopes to avoid adding a session on each connection. */
-export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ssh.prepareDesktop")(
-  function* (
-    bridge: DesktopBridge,
-    input: {
-      readonly target: DesktopSshEnvironmentTarget;
-      readonly expectedEnvironmentId: EnvironmentId;
-      readonly bearerToken?: string;
-    },
-  ) {
-    const bearerToken = input.bearerToken;
-    if (bearerToken !== undefined) {
-      const bootstrap = yield* Effect.tryPromise({
-        try: () => bridge.ensureSshEnvironment(input.target, { issuePairingToken: false }),
-        catch: sshPreparationError,
-      });
-      // Check identity before sending saved credentials or pairing.
-      const descriptor = yield* Effect.tryPromise({
-        try: () => bridge.fetchSshEnvironmentDescriptor(bootstrap.httpBaseUrl),
-        catch: sshPreparationError,
-      });
-      if (descriptor.environmentId !== input.expectedEnvironmentId) {
-        return yield* new ConnectionBlockedError({
-          reason: "configuration",
-          detail: m(
-            msg(
-              "That host reaches {label}, a different machine. Add it as its own environment instead.",
-              { label: descriptor.label },
-            ),
-          ),
-        });
-      }
-      const session = yield* Effect.tryPromise({
-        try: () => bridge.fetchSshSessionState(bootstrap.httpBaseUrl, bearerToken),
-        catch: sshPreparationError,
-      });
-      // Stored grants never widen; re-pair tokens missing newer standard scopes.
-      const granted = session.permissions ?? session.scopes ?? [];
-      if (
-        session.authenticated &&
-        AuthStandardClientScopes.every((scope) => granted.includes(scope))
-      ) {
-        return { bootstrap, bearerToken };
-      }
-    }
-    const provisioned = yield* provisionDesktopSshEnvironment(
-      bridge,
-      input.target,
-      input.expectedEnvironmentId,
-    );
-    return { bootstrap: provisioned.bootstrap, bearerToken: provisioned.bearerToken };
-  },
-);
 
 const ANALYTICS_DEVICE_ID_KEY = "ocean:analytics-device-id";
 
@@ -487,63 +316,16 @@ const layerCapabilities = Layer.effectContext(
       deviceId: Effect.succeedNone,
     });
     const primaryAuth = ClientCapabilities.PrimaryEnvironmentAuth.of({
-      bearerToken: Effect.tryPromise({
-        try: readDesktopPrimaryBearerToken,
-        catch: (cause) =>
-          new ConnectionTransientError({
-            reason: "remote-unavailable",
-            detail: m(
-              msg("Could not load the desktop primary credential: {cause}", {
-                cause: String(cause),
-              }),
-            ),
-          }),
-      }).pipe(Effect.map(Option.fromNullishOr)),
+      bearerToken: Effect.succeedNone,
     });
     const ssh = ClientCapabilities.SshEnvironmentGateway.of({
-      provision: Effect.fn("web.connectionPlatform.ssh.provision")(
-        function* (target, expectedEnvironmentId) {
-          const bridge = window.desktopBridge;
-          if (bridge === undefined) {
-            return yield* new ConnectionBlockedError({
-              reason: "unsupported",
-              detail: isTauri()
-                ? m(msg("SSH environments are not available in this desktop build yet."))
-                : m(msg("SSH environments are only available in the desktop app.")),
-            });
-          }
-          return yield* provisionDesktopSshEnvironment(bridge, target, expectedEnvironmentId);
-        },
-      ),
-      prepare: Effect.fn("web.connectionPlatform.ssh.prepare")(function* (input) {
-        const bridge = window.desktopBridge;
-        if (bridge === undefined) {
-          return yield* new ConnectionBlockedError({
-            reason: "unsupported",
-            detail: isTauri()
-              ? m(msg("SSH environments are not available in this desktop build yet."))
-              : m(msg("SSH environments are only available in the desktop app.")),
-          });
-        }
-        return yield* prepareDesktopSshEnvironment(bridge, input);
+      provision: Effect.fn("web.connectionPlatform.ssh.provision")(function* () {
+        return yield* sshEnvironmentUnsupported();
       }),
-      disconnect: Effect.fn("web.connectionPlatform.ssh.disconnect")(function* (target) {
-        const bridge = window.desktopBridge;
-        if (bridge === undefined) {
-          return;
-        }
-        pendingSshSetups.delete(sshTargetKey(target));
-        yield* Effect.tryPromise({
-          try: () => bridge.disconnectSshEnvironment(target),
-          catch: (cause) =>
-            new ConnectionTransientError({
-              reason: "remote-unavailable",
-              detail: m(
-                msg("Could not disconnect the SSH environment: {cause}", { cause: String(cause) }),
-              ),
-            }),
-        });
+      prepare: Effect.fn("web.connectionPlatform.ssh.prepare")(function* () {
+        return yield* sshEnvironmentUnsupported();
       }),
+      disconnect: Effect.fn("web.connectionPlatform.ssh.disconnect")(() => Effect.void),
     });
 
     return Context.make(ClientCapabilities.CloudSession, cloudSession).pipe(
@@ -624,7 +406,7 @@ const loadSecondaryConnectionRegistration = Effect.fn(
   };
 });
 
-// The bridge has no topology event. Cache registrations until bearer credentials near expiry.
+// Nothing pushes topology changes, so cache registrations until bearer credentials near expiry.
 const PLATFORM_POLL_INTERVAL = "3 seconds";
 const SECONDARY_BEARER_REFRESH_SKEW_MS = 5_000;
 

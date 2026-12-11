@@ -1,5 +1,4 @@
 import { pipe } from "effect/Function";
-import type { DesktopBridge } from "@ocean/contracts";
 import { safeErrorLogAttributes } from "@ocean/client-runtime/errors";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
@@ -12,7 +11,6 @@ import {
   getThemePreferenceMode,
   getThemePreviewAppearance,
   parseThemeHalves,
-  resolveDesktopTheme,
   resolveThemeAppearance,
   resolveThemeHalf,
   subscribeToThemePreview,
@@ -35,8 +33,6 @@ type ThemeSnapshot = {
   appearanceMode: ThemePreferenceMode;
   themeHalves: ThemeHalves | null;
 };
-
-type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
 
 const STORAGE_KEY = "ocean:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
@@ -109,24 +105,9 @@ export class ThemeStorageError extends Schema.TaggedError<ThemeStorageError>()(
 
 const isThemeStorageError = Schema.is(ThemeStorageError);
 
-export class DesktopThemeSyncError extends Schema.TaggedError<DesktopThemeSyncError>()(
-  "DesktopThemeSyncError",
-  {
-    theme: ThemePreference,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Failed to sync the ${this.theme} theme to the desktop shell.`;
-  }
-}
-
-const isDesktopThemeSyncError = Schema.is(DesktopThemeSyncError);
-
 let listeners: Array<() => void> = [];
 let lastSnapshot: ThemeSnapshot | null = null;
 let snapshotStale = true;
-let lastDesktopTheme: "light" | "dark" | "system" | null = null;
 let lastAppliedTheme: Omit<ThemeSnapshot, "resolvedTheme"> | null = null;
 let themeStorageReadFailure: ThemeStorageError | null = null;
 
@@ -319,7 +300,6 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
     lastAppliedTheme.appearanceMode === appearanceMode &&
     themeHalvesSignature(lastAppliedTheme.themeHalves) === themeHalvesSignature(themeHalves)
   ) {
-    syncDesktopTheme(theme, followSystem, appearanceMode);
     return;
   }
 
@@ -337,7 +317,6 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
   syncBrowserChromeTheme();
-  syncDesktopTheme(theme, followSystem, appearanceMode);
   if (suppressTransitions) {
     // Force a reflow so the no-transitions class takes effect before removal
     void document.documentElement.offsetHeight;
@@ -345,50 +324,6 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
       document.documentElement.classList.remove("no-transitions");
     });
   }
-}
-
-async function syncDesktopThemePreference(
-  bridge: DesktopThemeBridge,
-  theme: Theme,
-  followSystem?: boolean,
-  appearanceMode?: ThemePreferenceMode,
-  halves: ThemeHalves | null = readStoredThemeHalves(),
-): Promise<void> {
-  try {
-    await bridge.setTheme(resolveDesktopTheme(theme, followSystem, appearanceMode, halves));
-  } catch (cause) {
-    throw new DesktopThemeSyncError({ theme, cause });
-  }
-}
-
-function syncDesktopTheme(
-  theme: Theme,
-  followSystem?: boolean,
-  appearanceMode?: ThemePreferenceMode,
-) {
-  if (typeof window === "undefined") return;
-  const bridge = window.desktopBridge;
-  const halves = readStoredThemeHalves();
-  const desktopTheme = resolveDesktopTheme(theme, followSystem, appearanceMode, halves);
-  if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === desktopTheme) {
-    return;
-  }
-
-  lastDesktopTheme = desktopTheme;
-  void syncDesktopThemePreference(bridge, theme, followSystem, appearanceMode, halves).catch(
-    (cause: unknown) => {
-      const error = isDesktopThemeSyncError(cause)
-        ? cause
-        : new DesktopThemeSyncError({ theme, cause });
-      console.error(error.message, {
-        theme: error.theme,
-        ...safeErrorLogAttributes(error),
-      });
-      if (lastDesktopTheme === desktopTheme) {
-        lastDesktopTheme = null;
-      }
-    },
-  );
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {

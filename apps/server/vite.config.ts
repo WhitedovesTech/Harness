@@ -22,7 +22,7 @@ export { shouldBundleCliDependency };
 
 const repoEnv = loadRepoEnv();
 const serverManifestPath = NodePath.join(import.meta.dirname, "package.json");
-// The desktop packager passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
+// The release build passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
 const buildVersion =
   process.env.APP_VERSION?.trim() ||
   resolveTaggedSourceVersion(NodePath.join(import.meta.dirname, "../.."), packageJson.version);

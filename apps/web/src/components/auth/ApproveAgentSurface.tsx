@@ -13,7 +13,6 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 
 import { m } from "../../i18n/messages";
 
-import { isElectron } from "../../env";
 import { runConnectMcpApproval } from "../../state/connectMcpApproval";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
@@ -95,8 +94,7 @@ export function ApproveAgentSurface() {
   const session = useAtomValue(managedRelaySessionAtom);
   const signInOpened = useRef(false);
 
-  const openSignIn = () =>
-    clerk.openSignIn(resolveClerkSignInProps(window.location.href, isElectron));
+  const openSignIn = () => clerk.openSignIn(resolveClerkSignInProps(window.location.href));
   const openSignInOnLoad = useEffectEvent(openSignIn);
 
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- opens Clerk sign-in once Clerk has loaded and nobody is signed in
@@ -128,7 +126,9 @@ export function ApproveAgentSurface() {
     return (
       <Message
         title={gt("Could not load sign-in")}
-        description={gt("Ocean Connect sign-in did not load. Check your connection, then try again.")}
+        description={gt(
+          "Ocean Connect sign-in did not load. Check your connection, then try again.",
+        )}
       >
         <div className="mt-6">
           <Button type="button" onClick={retryClerkLoad}>

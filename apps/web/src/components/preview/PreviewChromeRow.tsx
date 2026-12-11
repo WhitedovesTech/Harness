@@ -37,9 +37,8 @@ interface Props {
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
   onOpenInBrowser?: (() => void) | undefined;
-  onCapture?: ((record: boolean) => void) | undefined;
+  onCapture?: (() => void) | undefined;
   captureDisabled?: boolean | undefined;
-  recording?: boolean | undefined;
   onPictureInPicture?: (() => void) | undefined;
   pictureInPicture?: boolean | undefined;
   pictureInPictureDisabled?: boolean | undefined;
@@ -69,7 +68,6 @@ export function PreviewChromeRow({
   onOpenInBrowser,
   onCapture,
   captureDisabled,
-  recording,
   onPictureInPicture,
   pictureInPicture,
   pictureInPictureDisabled,
@@ -254,21 +252,17 @@ export function PreviewChromeRow({
           <SharedTooltipTrigger
             render={
               <Button
-                variant={recording ? "secondary" : "ghost"}
+                variant="ghost"
                 size="icon-xs"
-                onClick={(event) => onCapture(event.shiftKey)}
-                aria-label={recording ? gt("Stop recording") : gt("Capture screenshot")}
+                onClick={() => onCapture()}
+                aria-label={gt("Capture screenshot")}
                 type="button"
-                className="relative"
                 disabled={captureDisabled}
               />
             }
-            label={recording ? gt("Stop recording") : gt("Screenshot · Shift-click to record")}
+            label={gt("Screenshot")}
           >
-            <Camera className={cn(recording && "text-destructive")} />
-            {recording ? (
-              <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
-            ) : null}
+            <Camera />
           </SharedTooltipTrigger>
         ) : null}
         {onPictureInPicture ? (

@@ -7,7 +7,6 @@ import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion";
-import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import {
   draftRuntimeModeLimitsInstance,
@@ -53,7 +52,6 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@ocean/contracts";
 import type { EnvironmentConnectionPresentation } from "@ocean/client-runtime/connection";
 import { settlePromise, squashAtomCommandFailure } from "@ocean/client-runtime/state/runtime";
@@ -62,7 +60,7 @@ import { formatComposerModelMention } from "@ocean/client-runtime/composer-model
 import { isPasteAsTextShortcut } from "@ocean/client-runtime/text-paste";
 import { scopedThreadKey, scopeThreadRef } from "@ocean/client-runtime/environment";
 import { serializeComposerFileLink } from "@ocean/shared/composerTrigger";
-import { type FolderDropTarget, folderDropTarget, resolveDroppedFolderPath } from "./folderDrop";
+import { folderDropTarget } from "./folderDrop";
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@ocean/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@ocean/shared/usageLimits";
@@ -286,7 +284,7 @@ import { Kbd } from "../ui/kbd";
 import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { usePanelAnimationSettings } from "../../panelAnimations";
-import { readEnvironmentScope, readPreparedConnection } from "../../state/session";
+import { readEnvironmentScope } from "../../state/session";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { useComposerRestingTransition } from "./useComposerRestingTransition";
 import {
@@ -1169,13 +1167,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- subscribes to keydown, window blur and the desktop paste-as-text event to arm plain-text paste
+  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- subscribes to keydown and window blur to arm plain-text paste
   useEffect(() => {
     // A background composer listens on its own form, so it never hears the main composer's keys.
     const target: EventTarget | null = backgroundThread ? composerFormRef.current : window;
     if (target === null) return;
     const armPasteAsTextShortcut = () => {
-      // Electron's menu action can precede paste; browsers deliver keydown first.
       pasteAsTextShortcutUntilRef.current = Date.now() + 1_000;
     };
     const onKeyDown = (event: Event) => {
@@ -1191,27 +1188,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const onBlur = () => {
       pasteAsTextShortcutUntilRef.current = 0;
     };
-    const onDesktopPasteAsText = () => {
-      const activeElement = document.activeElement;
-      const blocksPasteToFocus =
-        activeElement instanceof Element &&
-        activeElement.closest(
-          'input, textarea, select, button, a[href], summary, [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"], [role="button"], [role="menuitem"], [role="option"]',
-        ) !== null;
-      // A background composer takes no paste-to-focus, so it arms only for its own focus.
-      if (
-        (activeElement instanceof Node && composerFormRef.current?.contains(activeElement)) ||
-        (!blocksPasteToFocus && !backgroundThread)
-      ) {
-        armPasteAsTextShortcut();
-      }
-    };
-    target.addEventListener(DESKTOP_PASTE_AS_TEXT_EVENT, onDesktopPasteAsText);
     target.addEventListener("keydown", onKeyDown, true);
     // An arm lasts a second, so a background composer can skip the window blur reset.
     if (!backgroundThread) window.addEventListener("blur", onBlur);
     return () => {
-      target.removeEventListener(DESKTOP_PASTE_AS_TEXT_EVENT, onDesktopPasteAsText);
       target.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("blur", onBlur);
     };
@@ -2995,41 +2975,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const insertComposerTextAtEndStable = useStableCallback(insertComposerTextAtEnd);
 
-  const insertComposerFolders = async (
-    folders: File[],
-    target: FolderDropTarget,
-    draftKey: string,
-  ) => {
-    const bridge = window.desktopBridge;
+  // Browsers expose no folder paths, so a dropped folder can't be inserted; only the error is shown.
+  const reportComposerFoldersWithoutPath = (folders: File[], draftKey: string) => {
     for (const folder of folders) {
-      const droppedPath = resolveDroppedFolderPath(folder, bridge?.getPathForFile);
-      const path =
-        droppedPath === null || typeof target === "string"
-          ? droppedPath
-          : ((await bridge
-              ?.toLocalBackendPath(target.wslBackendId, droppedPath)
-              .catch(() => null)) ?? null);
-      // ChatView is reused across threads, so a slow conversion must not land in the next draft.
+      // ChatView is reused across threads, so this must not toast into the next draft.
       if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey) return;
-      if (path === null) {
-        toastManager.add({
-          type: "error",
-          title: gt('Couldn\'t get the path of "{name}"', { name: folder.name }),
-          description: gt("Type the folder path with @ instead."),
-        });
-        continue;
-      }
-      const inserted = insertComposerTextAtEndStable(`${serializeComposerFileLink(path)} `, {
-        ensureLeadingBoundary: true,
+      toastManager.add({
+        type: "error",
+        title: gt('Couldn\'t get the path of "{name}"', { name: folder.name }),
+        description: gt("Type the folder path with @ instead."),
       });
-      if (!inserted) {
-        toastManager.add({
-          type: "error",
-          title: gt("Unable to add folder"),
-          description: gt("The composer is busy; try again once it is ready."),
-        });
-        break;
-      }
     }
     focusComposer();
   };
@@ -3039,16 +2994,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       localEnvironmentDisabled: isLocalEnvironmentDisabled(),
       environmentId,
       primaryEnvironmentId,
-      connection: readPreparedConnection(environmentId),
-      isDesktopRenderer: window.desktopBridge !== undefined,
-      primaryRunsInWsl:
-        window.desktopBridge
-          ?.getLocalEnvironmentBootstraps()
-          .some(
-            (bootstrap) =>
-              bootstrap.id === PRIMARY_LOCAL_ENVIRONMENT_ID &&
-              typeof bootstrap.runningDistro === "string",
-          ) === true,
     });
     if (target === "remote") {
       toastManager.add({
@@ -3057,12 +3002,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return;
     }
-    const draftKey = attachmentTargetKeyRef.current;
-    // Hold send until every conversion lands, or the folder misses the message.
-    pendingDraftWork.begin(draftKey);
-    void insertComposerFolders(folders, target, draftKey).finally(() =>
-      pendingDraftWork.end(draftKey),
-    );
+    reportComposerFoldersWithoutPath(folders, attachmentTargetKeyRef.current);
   };
   const addComposerFoldersStable = useStableCallback(addComposerFolders);
 

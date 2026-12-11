@@ -294,17 +294,13 @@ it("presents completion notifications and sound as soon as the shell completes",
   expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
 });
 
-it.each([
-  { client: "desktop app", when: "at startup", bridge: {}, beforeGesture: 1 },
-  { client: "browser", when: "on the first gesture", bridge: undefined, beforeGesture: 0 },
-])("readies notification sound in the $client $when", async ({ bridge, beforeGesture }) => {
+it("readies notification sound on the first gesture in the browser", async () => {
   await using app = setup();
-  using _bridge = stubGlobal("desktopBridge", bridge);
   state.mode = "sound";
   app.start();
-  expect(state.unlock).toHaveBeenCalledTimes(beforeGesture);
+  expect(state.unlock).toHaveBeenCalledTimes(0);
   document.dispatchEvent(new Event("pointerdown"));
-  expect(state.unlock).toHaveBeenCalledTimes(beforeGesture + 1);
+  expect(state.unlock).toHaveBeenCalledTimes(1);
 });
 
 it.each([false, true])(

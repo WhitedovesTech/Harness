@@ -225,10 +225,7 @@ export function useOpenChangeRequestLink(
           if (openPullRequest()) return;
           if (onCommitUnavailable) return onCommitUnavailable();
           // A popup opened after the lookup has lost the click's activation, so browsers block it.
-          if (
-            window.desktopBridge === undefined &&
-            (browserLinkTarget !== "app" || !canOpenLinksInApp(resolvedThreadRef))
-          ) {
+          if (browserLinkTarget !== "app" || !canOpenLinksInApp(resolvedThreadRef)) {
             const toastId = toastManager.add(
               stackedThreadToast({
                 type: "info",

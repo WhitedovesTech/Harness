@@ -3,12 +3,7 @@ import {
   type ConnectionRoute,
   type ConnectionTarget,
 } from "@ocean/client-runtime/connection";
-import {
-  REMOTE_CAPABLE_EDITOR_IDS,
-  type EditorId,
-  type EnvironmentId,
-  type RemoteOpenTarget,
-} from "@ocean/contracts";
+import type { EditorId, EnvironmentId, RemoteOpenTarget } from "@ocean/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -69,7 +64,6 @@ export function resolveRemoteOpenState(input: {
   /** The environment's saved routes, preferred route first. */
   readonly routes: ReadonlyArray<ConnectionRoute>;
   readonly remoteOpenTargets: ReadonlyArray<RemoteOpenTarget> | undefined;
-  readonly isDesktopRenderer: boolean;
   readonly hostEnvironmentId: string | null;
 }): RemoteOpenState {
   const { target } = input;
@@ -77,10 +71,6 @@ export function resolveRemoteOpenState(input: {
     return LOCAL_EXEC;
   }
   if (target._tag === "PrimaryConnectionTarget") {
-    // Desktop owns its primary even at a non-loopback WSL2 NAT address.
-    if (input.isDesktopRenderer) {
-      return LOCAL_EXEC;
-    }
     const hostname = parseHostname(target.httpBaseUrl);
     if (hostname !== null && isLoopbackHostname(hostname)) {
       return LOCAL_EXEC;
@@ -135,7 +125,6 @@ const remoteOpenResolutionAtom = Atom.family((environmentId: EnvironmentId) =>
         target: entry.target,
         routes: connectionRoutes(entry),
         remoteOpenTargets: presentation?.serverConfig?.remoteOpenTargets,
-        isDesktopRenderer: window.desktopBridge !== undefined,
         hostEnvironmentId: get(hostEnvironmentIdAtom),
       }),
       isResolved: true,
@@ -169,33 +158,15 @@ export function remoteFallbackEditors(identity: BrowserIdentity): ReadonlyArray<
   return os === "iOS" || os === "Android" ? [] : REMOTE_FALLBACK_EDITORS;
 }
 
-// Probed once per page: installed editors rarely change, and the probe spawns processes.
-const remoteCapableEditorsAtom = Atom.make((get): ReadonlyArray<EditorId> => {
-  const probe = window.desktopBridge?.probeRemoteEditors;
-  probe?.().then(
-    (ids) => {
-      const remoteCapable = ids.filter((id) => REMOTE_CAPABLE_EDITOR_IDS.includes(id));
-      if (remoteCapable.length > 0) get.setSelf(remoteCapable);
-    },
-    () => undefined,
-  );
-  return remoteFallbackEditors(navigator);
-}).pipe(Atom.keepAlive, Atom.withLabel("remote-capable-editors"));
+const remoteCapableEditorsAtom = Atom.make((): ReadonlyArray<EditorId> =>
+  remoteFallbackEditors(navigator),
+).pipe(Atom.keepAlive, Atom.withLabel("remote-capable-editors"));
 
 export function useRemoteCapableEditors(): ReadonlyArray<EditorId> {
   return useAtomValue(remoteCapableEditorsAtom);
 }
 
-/** Resolves false when the desktop refuses the URL, including unsupported editor schemes. */
 export async function openRemoteEditorUrl(url: string): Promise<boolean> {
-  const bridge = window.desktopBridge;
-  if (bridge !== undefined) {
-    try {
-      return await bridge.openExternal(url);
-    } catch {
-      return false;
-    }
-  }
   window.location.assign(url);
   return true;
 }

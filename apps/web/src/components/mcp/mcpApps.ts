@@ -23,7 +23,7 @@ export type McpAppHandoff =
       readonly link: string;
       /**
        * Opens the installed app first, given the message; `link` is the fallback. The desktop
-       * app opens only the link shapes `isAppLaunchUrl` in ElectronShell accepts.
+       * app opens only the link shapes its handler accepts.
        */
       readonly appLink?: (message: string) => string;
       readonly message: (mcpUrl: string) => string;

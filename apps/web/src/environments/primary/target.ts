@@ -1,4 +1,3 @@
-import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "@ocean/contracts";
 import * as Schema from "effect/Schema";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -45,22 +44,6 @@ export class PrimaryEnvironmentProtocolUnsupportedError extends Schema.TaggedErr
   }
 }
 
-export class DesktopEnvironmentBootstrapIncompleteError extends Schema.TaggedError<DesktopEnvironmentBootstrapIncompleteError>()(
-  "DesktopEnvironmentBootstrapIncompleteError",
-  {
-    hasHttpBaseUrl: Schema.Boolean,
-    hasWsBaseUrl: Schema.Boolean,
-  },
-) {
-  override get message(): string {
-    const missing = [
-      ...(this.hasHttpBaseUrl ? [] : ["httpBaseUrl"]),
-      ...(this.hasWsBaseUrl ? [] : ["wsBaseUrl"]),
-    ];
-    return `Desktop bootstrap is missing ${missing.join(" and ")} for the local environment.`;
-  }
-}
-
 export class PrimaryEnvironmentDisabledError extends Schema.TaggedError<PrimaryEnvironmentDisabledError>()(
   "PrimaryEnvironmentDisabledError",
   {},
@@ -79,11 +62,6 @@ export interface PrimaryEnvironmentTarget {
 }
 
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
-
-function getDesktopLocalEnvironmentBootstrap(): DesktopEnvironmentBootstrap | null {
-  const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? [];
-  return bootstraps.find((entry) => entry.id === PRIMARY_LOCAL_ENVIRONMENT_ID) ?? null;
-}
 
 function parseTargetUrl(input: {
   readonly rawValue: string;
@@ -238,38 +216,6 @@ function resolveWindowOriginPrimaryTarget(): PrimaryEnvironmentTarget {
   };
 }
 
-function resolveDesktopPrimaryTarget(): PrimaryEnvironmentTarget | null {
-  const desktopBootstrap = getDesktopLocalEnvironmentBootstrap();
-  if (!desktopBootstrap) {
-    return null;
-  }
-  if (!desktopBootstrap.httpBaseUrl && !desktopBootstrap.wsBaseUrl) {
-    return null;
-  }
-  if (!desktopBootstrap.httpBaseUrl || !desktopBootstrap.wsBaseUrl) {
-    throw new DesktopEnvironmentBootstrapIncompleteError({
-      hasHttpBaseUrl: Boolean(desktopBootstrap.httpBaseUrl),
-      hasWsBaseUrl: Boolean(desktopBootstrap.wsBaseUrl),
-    });
-  }
-
-  return {
-    source: "desktop-managed",
-    target: {
-      httpBaseUrl: normalizeBaseUrl(
-        desktopBootstrap.httpBaseUrl,
-        "desktop-managed",
-        "http-base-url",
-      ),
-      wsBaseUrl: normalizeBaseUrl(
-        desktopBootstrap.wsBaseUrl,
-        "desktop-managed",
-        "websocket-base-url",
-      ),
-    },
-  };
-}
-
 export function resolvePrimaryEnvironmentHttpUrl(
   pathname: string,
   searchParams?: Record<string, string>,
@@ -291,14 +237,10 @@ export function resolvePrimaryEnvironmentHttpUrl(
   return url.toString();
 }
 
-/** Null only for desktop with its local environment disabled; other hosts fall back to page origin. */
+/** Null only when the local environment is disabled; other hosts fall back to page origin. */
 export function readPrimaryEnvironmentTarget(): PrimaryEnvironmentTarget | null {
   if (isLocalEnvironmentDisabled()) {
     return null;
   }
-  return (
-    resolveDesktopPrimaryTarget() ??
-    resolveConfiguredPrimaryTarget() ??
-    resolveWindowOriginPrimaryTarget()
-  );
+  return resolveConfiguredPrimaryTarget() ?? resolveWindowOriginPrimaryTarget();
 }

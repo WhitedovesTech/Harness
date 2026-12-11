@@ -3,14 +3,12 @@ import { T, useGT } from "gt-react";
 import { FolderPlusIcon, FolderOpenIcon, MessageSquarePlusIcon } from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
-import { isElectron } from "../env";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { HomeGreeting } from "./HomeGreeting";
 import { Button } from "./ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
-import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
 export function NoProjectsHero() {
   const gt = useGT();
@@ -26,8 +24,6 @@ export function NoProjectsHero() {
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background bg-radial from-primary/8 via-transparent to-transparent">
-        {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
-        {isElectron ? <WorkspacePageHeader electron /> : null}
         <Empty size="hero" className="flex-1">
           <div className="w-full max-w-lg px-6 py-12">
             <EmptyHeader className="max-w-none">

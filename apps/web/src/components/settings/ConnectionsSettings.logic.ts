@@ -1,4 +1,3 @@
-import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react";
 
@@ -19,11 +18,7 @@ import {
   type AuthPairingLink,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
-  type DesktopBridge,
-  type DesktopServerExposureState,
-  type DesktopSshEnvironmentTarget,
   type DesktopUpdateState,
-  type DesktopWslState,
   type EnvironmentId,
   type ServerAuthPolicy,
   type ServerDirectEndpoint,
@@ -58,46 +53,9 @@ export function canRevokeOtherClients(
   return clientSessions === null || clientSessions.some((session) => !session.current);
 }
 
-type WslEnableBridge = Pick<DesktopBridge, "setWslBackendEnabled" | "setWslDistro" | "setWslOnly">;
-
 /** Never offer loopback URLs as QR targets; scanning devices would connect to themselves. */
 export function isQrShareableEndpoint(endpoint: AdvertisedEndpoint): boolean {
   return endpoint.status !== "unavailable" && endpoint.reachability !== "loopback";
-}
-
-/** Desktop skips Tailscale probing until network/Serve is enabled to avoid macOS prompts; absence then
- * means unchecked. */
-export function missingTailscaleEndpointDescription(
-  state: Pick<DesktopServerExposureState, "mode" | "tailscaleServeEnabled"> | null,
-  resolve: MessageResolver = m,
-): string {
-  return state && state.mode !== "network-accessible" && !state.tailscaleServeEnabled
-    ? resolve(msg("Turn on Network access to detect Tailscale."))
-    : resolve(msg("Start Tailscale to set up HTTPS access through MagicDNS."));
-}
-
-export function resolveTailscaleServeBaseUrl(
-  endpoint: Pick<AdvertisedEndpoint, "httpBaseUrl"> | null,
-  port: number,
-  isPortValid: boolean,
-): string | null {
-  if (!endpoint) return null;
-  if (!isPortValid) return endpoint.httpBaseUrl;
-  try {
-    const url = new URL(endpoint.httpBaseUrl);
-    url.port = String(port);
-    return url.toString().replace(/\/$/u, "");
-  } catch {
-    return endpoint.httpBaseUrl;
-  }
-}
-
-export function isWslSettingsRowVisible(input: {
-  readonly state: DesktopWslState | null;
-  readonly error: string | null;
-}): boolean {
-  const { state, error } = input;
-  return state ? state.available || state.enabled || state.wslOnly : error !== null;
 }
 
 /**
@@ -156,22 +114,6 @@ export function selectQrEndpointOption<T extends QrEndpointOption>(
   );
 }
 
-export async function applyWslEnableSelection(input: {
-  readonly bridge: WslEnableBridge;
-  readonly mode: "both" | "wsl-only";
-  readonly nextDistro: string | null;
-  readonly persistedDistro: string | null;
-}): Promise<DesktopWslState> {
-  const { bridge, mode, nextDistro, persistedDistro } = input;
-
-  // Stage preferences before enabling; only the final call should relaunch WSL with the complete selection.
-  await bridge.setWslOnly(mode === "wsl-only");
-  if (persistedDistro !== nextDistro) {
-    await bridge.setWslDistro(nextDistro);
-  }
-  return await bridge.setWslBackendEnabled(true);
-}
-
 const accessTimestampFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
@@ -183,67 +125,6 @@ export function formatAccessTimestamp(value: string): string {
     return value;
   }
   return accessTimestampFormatter.format(parsed);
-}
-
-export function parseManualDesktopSshTarget(
-  input: {
-    readonly host: string;
-    readonly username: string;
-    readonly port: string;
-  },
-  resolve: MessageResolver = m,
-): DesktopSshEnvironmentTarget {
-  const rawHost = input.host.trim();
-  if (rawHost.length === 0) {
-    throw new Error(resolve(msg("SSH host or alias is required.")));
-  }
-
-  let hostname = rawHost;
-  let username = input.username.trim() || null;
-  let port: number | null = null;
-
-  const atIndex = hostname.lastIndexOf("@");
-  if (atIndex > 0) {
-    const inlineUsername = hostname.slice(0, atIndex).trim();
-    hostname = hostname.slice(atIndex + 1).trim();
-    if (!username && inlineUsername.length > 0) {
-      username = inlineUsername;
-    }
-  }
-
-  const bracketedHostMatch = /^\[([^\]]+)\](?::(\d+))?$/u.exec(hostname);
-  if (bracketedHostMatch) {
-    hostname = bracketedHostMatch[1]!.trim();
-    if (bracketedHostMatch[2]) {
-      port = Number.parseInt(bracketedHostMatch[2], 10);
-    }
-  } else {
-    const colonSegments = hostname.split(":");
-    if (colonSegments.length === 2 && /^\d+$/u.test(colonSegments[1] ?? "")) {
-      hostname = colonSegments[0]!.trim();
-      port = Number.parseInt(colonSegments[1]!, 10);
-    }
-  }
-
-  const rawPort = input.port.trim();
-  if (rawPort.length > 0) {
-    port = /^\d+$/u.test(rawPort) ? Number.parseInt(rawPort, 10) : Number.NaN;
-  }
-
-  if (hostname.length === 0) {
-    throw new Error(resolve(msg("SSH host or alias is required.")));
-  }
-
-  if (port !== null && (!Number.isInteger(port) || port <= 0 || port > 65_535)) {
-    throw new Error(resolve(msg("SSH port must be between 1 and 65535.")));
-  }
-
-  return {
-    alias: hostname,
-    hostname,
-    username,
-    port,
-  };
 }
 
 export function parsePairingUrlFields(
@@ -299,21 +180,6 @@ export function parseRemotePairingFields(
     throw new Error(resolve(msg("Enter a pairing code.")));
   }
   return { host, pairingCode };
-}
-
-export function formatDesktopSshConnectionError(
-  error: unknown,
-  resolve: MessageResolver = m,
-): string {
-  const fallback = resolve(msg("Failed to connect SSH host."));
-  const rawMessage =
-    error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : fallback;
-  const withoutIpcPrefix = rawMessage.replace(
-    /^Error invoking remote method 'desktop:ensure-ssh-environment':\s*/u,
-    "",
-  );
-  const withoutTaggedErrorPrefix = withoutIpcPrefix.replace(/^Ssh[A-Za-z]+Error:\s*/u, "");
-  return withoutTaggedErrorPrefix.trim() || fallback;
 }
 
 export function sortDesktopPairingLinks(links: ReadonlyArray<ServerPairingLinkRecord>) {
@@ -410,7 +276,7 @@ export function isServerNetworkAccessible(input: {
   return input.authPolicy === "loopback-browser" && (input.directEndpoints?.length ?? 0) > 0;
 }
 
-export function isTailscaleHttpsEndpoint(endpoint: AdvertisedEndpoint): boolean {
+function isTailscaleHttpsEndpoint(endpoint: AdvertisedEndpoint): boolean {
   return endpoint.id.startsWith("tailscale-magicdns:");
 }
 

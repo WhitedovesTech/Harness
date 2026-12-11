@@ -20,7 +20,7 @@ import {
   type SpeechTranscriptionOptions,
 } from "@ocean/contracts";
 
-import { act, render, stubGlobal } from "../../test/render";
+import { act, render } from "../../test/render";
 import { AppRouteModal } from "../components/AppRouteModal";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { VoiceInputSetup } from "../components/chat/VoiceInputSetup";
@@ -187,7 +187,7 @@ vi.mock("@ocean/client-runtime/voice-input", async (importOriginal) => ({
     }),
 }));
 vi.mock("./appleSpeech", () => ({
-  useAppleSpeechLocales: () => (mocks.appleSpeech ? ["en-US"] : []),
+  listAppleSpeechLocales: () => (mocks.appleSpeech ? ["en-US"] : []),
 }));
 vi.mock("./browserVoiceInput", () => ({
   createAppleSpeechVoiceInputPlatform: (
@@ -603,32 +603,16 @@ function catalogModel(
 }
 
 it.each([
-  ["the browser prefers German", ["de-DE"], undefined, "auto", "accelerated"],
-  ["the remote environment uses CPU", ["de-DE"], undefined, "auto", "cpu"],
-  ["the desktop exposes no locale methods", ["de-DE"], {}, "auto", "accelerated"],
-  [
-    "an older preload exposes only the OS locale",
-    ["en-US"],
-    { getSystemLocale: () => "de-DE" },
-    "auto",
-    "accelerated",
-  ],
-  [
-    "the desktop OS prefers German",
-    ["en-US"],
-    { getPreferredSystemLanguages: () => ["de-DE"] },
-    "auto",
-    "accelerated",
-  ],
-  ["German is the chosen Voice language", ["en-US"], undefined, "de", "accelerated"],
+  ["the browser prefers German", ["de-DE"], "auto", "accelerated"],
+  ["the remote environment uses CPU", ["de-DE"], "auto", "cpu"],
+  ["German is the chosen Voice language", ["en-US"], "de", "accelerated"],
 ])(
   "offers and downloads a German-capable model when %s",
-  async (_, languages, bridge, speechLanguage, tier) => {
+  async (_, languages, speechLanguage, tier) => {
     setup({ destination: "env-a" });
     mocks.settings = { speechLanguage };
     mocks.statusTier = tier as "cpu" | "accelerated";
     using _languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
-    using _bridge = stubGlobal("desktopBridge", bridge);
     const englishDefault = "handy-computer/parakeet-unified-en-0.6b-gguf";
     const german = "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf";
     mocks.modelState = "missing-model";

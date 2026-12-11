@@ -165,7 +165,7 @@ function resolveDevProxyTarget(
     return `http://localhost:${port}/`;
   }
 
-  // dev:desktop connects directly to the backend; derive its target from the explicit WebSocket URL.
+  // Without a backend port, derive the target from an explicit WebSocket URL.
   if (!wsUrl) {
     return undefined;
   }
@@ -370,7 +370,7 @@ export default defineConfig(({ command }) => {
             ),
           }
         : {}),
-      // Electron needs an explicit HMR host; elsewhere derive it from page origin for Tailscale/LAN.
+      // An explicit HOST pins the HMR host; elsewhere derive it from page origin for Tailscale/LAN.
       ...(explicitHost
         ? {
             hmr: {

@@ -42,9 +42,9 @@ describe("Self invocation", () => {
 });
 
 describe("Node runtime selection", () => {
-  it.effect("keeps the current Node or Electron runtime without requiring Node on PATH", () =>
+  it.effect("keeps the current runtime without requiring Node on PATH", () =>
     Effect.gen(function* () {
-      for (const executable of ["/runtime/node", "/Applications/Ocean.app/Electron"]) {
+      for (const executable of ["/runtime/node", "/Applications/Ocean.app/runtime"]) {
         expect(
           yield* resolveNodeExecutable("Local device support", { PATH: "" }).pipe(
             Effect.provideService(HostProcess.ExecutablePath, executable),

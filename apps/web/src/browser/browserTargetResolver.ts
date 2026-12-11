@@ -8,8 +8,6 @@ import { isLocalLoopbackHost, isPrivateNetworkHost } from "@ocean/shared/hostCla
 
 import type { ConnectionTarget } from "@ocean/client-runtime/connection";
 
-import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
-import { isElectron } from "~/env";
 import { readPreparedConnection } from "~/state/session";
 
 export { normalizeHostname, isLocalLoopbackHost } from "@ocean/shared/hostClassification";
@@ -58,26 +56,13 @@ const resolveEnvironmentPortTarget = (
   };
 };
 
-// Loopback servers on the desktop's own primary and WSL backends answer on this machine's localhost.
-const reachesEnvironmentLoopback = (target: ConnectionTarget): boolean =>
-  isElectron &&
-  (target._tag === "PrimaryConnectionTarget" || isDesktopLocalConnectionTarget(target));
+export const tunnelsEnvironmentLoopback = (_target: ConnectionTarget | undefined): boolean => false;
 
-/** Desktop carries every other environment's loopback traffic through the preview tunnel. */
-export const tunnelsEnvironmentLoopback = (target: ConnectionTarget | undefined): boolean =>
-  isElectron && !(target !== undefined && reachesEnvironmentLoopback(target));
-
-const resolveLoopbackUrl = (
-  environmentId: EnvironmentId,
-  rawUrl: string,
-  tunnelled: boolean,
-): string => {
+const resolveLoopbackUrl = (environmentId: EnvironmentId, rawUrl: string): string => {
   try {
     const normalizedUrl = normalizePreviewUrl(rawUrl);
     const parsed = new URL(normalizedUrl);
-    if (tunnelled || !isLoopbackHost(parsed.hostname)) return normalizedUrl;
-    const target = readPreparedConnection(environmentId)?.target;
-    if (target && reachesEnvironmentLoopback(target)) return normalizedUrl;
+    if (!isLoopbackHost(parsed.hostname)) return normalizedUrl;
     return resolveEnvironmentPortTarget(
       environmentId,
       {
@@ -95,10 +80,10 @@ const resolveLoopbackUrl = (
   }
 };
 
-/** The URL an in-app tab loads. A desktop webview keeps localhost; its partition reaches the environment. */
+/** The URL an in-app tab loads. */
 export const resolveDiscoveredServerUrl = (environmentId: EnvironmentId, rawUrl: string): string =>
-  resolveLoopbackUrl(environmentId, rawUrl, isElectron);
+  resolveLoopbackUrl(environmentId, rawUrl);
 
 /** The URL for the system browser, which has no tunnel and needs an address it can reach itself. */
 export const resolveExternalServerUrl = (environmentId: EnvironmentId, rawUrl: string): string =>
-  resolveLoopbackUrl(environmentId, rawUrl, false);
+  resolveLoopbackUrl(environmentId, rawUrl);

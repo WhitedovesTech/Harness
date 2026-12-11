@@ -95,7 +95,6 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@ocean/client-runtime/state/runtime";
-import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -3137,7 +3136,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      <SidebarChromeHeader />
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"

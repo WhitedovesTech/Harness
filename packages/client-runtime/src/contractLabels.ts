@@ -168,7 +168,9 @@ function managedCapabilityDeniedMessage(
         }),
       );
     case "connect":
-      return resolve(msg("{organization}'s policy does not allow Ocean Connect.", { organization }));
+      return resolve(
+        msg("{organization}'s policy does not allow Ocean Connect.", { organization }),
+      );
     case "webhookTasks":
       return resolve(
         msg("{organization}'s policy does not allow webhook tasks.", { organization }),
@@ -248,7 +250,7 @@ const BROWSER_IMPORT_FAILURE_MESSAGES: Record<BrowserImportFailureReason, string
   readFailed: msg("The browser's cookie database could not be read."),
 };
 
-/** @public `BROWSER_IMPORT_FAILURE_COPY[reason]`, translated. */
+/** @public Translated copy for each import failure reason. */
 export function browserImportFailureMessage(
   reason: BrowserImportFailureReason,
   resolve: MFunctionType = mFallback,

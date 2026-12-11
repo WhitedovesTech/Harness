@@ -20,7 +20,6 @@ const state = vi.hoisted(() => ({
   workspaceAvailable: true,
   navigate: vi.fn(),
   openPreview: vi.fn(),
-  setShortcuts: vi.fn(async () => undefined),
   toast: vi.fn(),
 }));
 
@@ -102,7 +101,6 @@ const snapshot = {
   canGoForward: false,
   updatedAt: "2026-09-22T12:00:00.000Z",
 } as const;
-let menuAction: ((action: string) => void) | undefined;
 
 function setup() {
   vi.clearAllMocks();
@@ -124,18 +122,6 @@ function setup() {
 async function renderShortcut() {
   await using stack = new AsyncDisposableStack();
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
-  window.desktopBridge = {
-    preview: { setForwardedShortcuts: state.setShortcuts },
-    onMenuAction: (listener: (action: string) => void) => {
-      menuAction = listener;
-      return () => {
-        menuAction = undefined;
-      };
-    },
-  } as unknown as NonNullable<typeof window.desktopBridge>;
-  stack.defer(() => {
-    delete window.desktopBridge;
-  });
   const screen = stack.use(await render(<ReopenClosedViewShortcut />));
   const environment = stack.move();
   return {
@@ -183,7 +169,7 @@ describe("root reopen shortcut", () => {
 
       await act(() => {
         press();
-        menuAction?.("view.reopenClosed");
+        press();
       });
       await act(() => {
         history.push("/newer");
@@ -296,7 +282,7 @@ describe("root reopen shortcut", () => {
     );
     expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([older]);
     await act(() => {
-      menuAction?.("view.reopenClosed");
+      press();
     });
     expect(state.openPreview).toHaveBeenCalledOnce();
     expect(
@@ -345,7 +331,7 @@ describe("root reopen shortcut", () => {
       ]);
       expect(state.navigate).not.toHaveBeenCalled();
       await act(() => {
-        menuAction?.("view.reopenClosed");
+        press();
       });
       expect(
         selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).activeSurfaceId,
@@ -461,22 +447,5 @@ describe("root reopen shortcut", () => {
       selectedHost: "github.com",
       selectedEnvironmentId: "remote",
     });
-  });
-
-  it("forwards address-bar focus, zoom, and panel new and close from a focused desktop page", async () => {
-    setup();
-    await using _shortcut = await renderShortcut();
-    expect(state.setShortcuts).toHaveBeenLastCalledWith(
-      expect.arrayContaining(
-        [
-          "preview.focusUrl",
-          "preview.zoomIn",
-          "preview.zoomOut",
-          "preview.resetZoom",
-          "rightPanel.new",
-          "rightPanel.close",
-        ].map((command) => expect.objectContaining({ command })),
-      ),
-    );
   });
 });

@@ -8,13 +8,9 @@ import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "@ocean/client-run
 import { EnvironmentId } from "@ocean/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  createAllEnvironmentProjectSnapshotsReadyAtom,
-  expectsPrimaryEnvironment,
-  environmentShell,
-} from "./shell";
+import { createAllEnvironmentProjectSnapshotsReadyAtom, environmentShell } from "./shell";
 import { environmentCatalog } from "../connection/catalog";
 import { environmentUnreachableAtom } from "./presentation";
 import { defaultProjectFallbackReadyAtom } from "./projects";
@@ -156,27 +152,9 @@ it("calls an environment unreachable only once primary discovery can prove it ab
       registry.dispose();
     }
   };
-  vi.stubGlobal("window", { desktopBridge: { getLocalEnvironmentEnabled: () => true } });
-  try {
-    expect(unreachable(catalogState([REMOTE]), LOCAL)).toBe(false);
-    expect(unreachable(catalogState([LOCAL, REMOTE]), UNKNOWN)).toBe(true);
-    expect(unreachable(catalogState([LOCAL, REMOTE]), REMOTE)).toBe(false);
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-it("expects a primary environment only on desktops with the local environment enabled", () => {
-  const desktop = (enabled: boolean) => {
-    vi.stubGlobal("window", { desktopBridge: { getLocalEnvironmentEnabled: () => enabled } });
-    try {
-      return expectsPrimaryEnvironment();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  };
-  expect(desktop(true)).toBe(true);
-  expect(desktop(false)).toBe(false);
+  expect(unreachable(catalogState([REMOTE]), LOCAL)).toBe(false);
+  expect(unreachable(catalogState([LOCAL, REMOTE]), UNKNOWN)).toBe(true);
+  expect(unreachable(catalogState([LOCAL, REMOTE]), REMOTE)).toBe(false);
 });
 
 it.each([undefined, "", "Server update required"])(

@@ -20,10 +20,6 @@ import {
 const PROCESS_LABELS: Record<SystemProcessLabelId, string> = {
   server: msg("Ocean server"),
   monitor: msg("Resource monitor"),
-  appWindow: msg("App window"),
-  windowContent: msg("Window content"),
-  gpu: msg("GPU process"),
-  utility: msg("Utility process"),
   claude: msg("Claude Code"),
   codex: msg("Codex"),
   opencode: msg("OpenCode"),
@@ -106,7 +102,6 @@ function ProcessRow({
           style={{ paddingLeft: `${Math.min(row.depth, 4) * 12}px` }}
         >
           {label}
-          {row.detail ? <span className="text-muted-foreground"> · {row.detail}</span> : null}
           {row.threadId ? (
             <span className="text-muted-foreground">
               {" · "}
