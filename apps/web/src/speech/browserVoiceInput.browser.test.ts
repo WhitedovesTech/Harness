@@ -417,7 +417,8 @@ it("streams Gemini live transcription with connecting and listening transitions 
 
   await vi.waitFor(() => expect(sockets).toHaveLength(1));
   expect(states).toEqual(["connecting"]);
-  await vi.waitFor(() => expect(sockets[0]!.sent).toHaveLength(1));
+  // The opening chunk may already follow the start command before "ready".
+  await vi.waitFor(() => expect(sockets[0]!.sent.length).toBeGreaterThanOrEqual(1));
   expect(JSON.parse(sockets[0]!.sent[0] as string)).toEqual({
     type: "start",
     provider: "gemini",
@@ -447,6 +448,62 @@ it("streams Gemini live transcription with connecting and listening transitions 
   );
   sockets[0]!.dispatchMessage({ type: "finished", text: "Hello world." });
   await expect(finishing).resolves.toBe("Hello world.");
+});
+
+it("requests the Gemini stream ticket while the key check is pending, opening no socket until it passes", async () => {
+  const sockets: string[] = [];
+  using _socket = stubGlobal(
+    "WebSocket",
+    class extends EventTarget {
+      constructor(url: string) {
+        super();
+        sockets.push(url);
+      }
+      close() {}
+    },
+  );
+  const keysGate = Promise.withResolvers<void>();
+  const requested: string[] = [];
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    requested.push(request.url);
+    if (request.url.endsWith("/api/voice/cloud/keys")) {
+      await keysGate.promise;
+      return Response.json({ openai: false, xai: false, gemini: true, geminiBuiltIn: true });
+    }
+    if (request.url.includes("/api/auth/websocket-ticket/")) {
+      return Response.json({ ticket: "gemini-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
+    }
+    throw new Error(`Unexpected request: ${request.url}`);
+  });
+
+  const abort = new AbortController();
+  using _abort = { [Symbol.dispose]: () => abort.abort() };
+  const platform = createBrowserVoiceInputPlatform({
+    prepared,
+    cloudProvider: "gemini",
+    supportsCloudStreaming: true,
+    hasAudioConsent: () => true,
+    getStreamingEnabled: () => false,
+    getTranscriptionOptions: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+    getMicrophoneId: () => "",
+    onLevel() {},
+    onDurationLimit() {},
+    onText() {},
+    onError() {},
+  });
+  const transcription = await platform.transcriber.prepare({ signal: abort.signal });
+
+  // The ticket request is issued without waiting for the key check to resolve...
+  await vi.waitFor(() =>
+    expect(requested.some((url) => url.includes("/api/auth/websocket-ticket/"))).toBe(true),
+  );
+  // ...but no socket (and therefore no upstream session) opens before the key check passes.
+  expect(sockets).toEqual([]);
+
+  keysGate.resolve();
+  await vi.waitFor(() => expect(transcription.streaming).toBeDefined());
+  expect(sockets).toEqual(["wss://transcription.example.test/ws/voice?wsTicket=gemini-ticket"]);
 });
 
 it("falls back to batch cloud transcription for non-Gemini providers or older servers", async () => {

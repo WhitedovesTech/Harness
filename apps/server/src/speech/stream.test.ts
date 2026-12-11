@@ -7,6 +7,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
@@ -32,7 +33,11 @@ function client(
   },
 ) {
   const socket = new WebSocket(url);
-  socket.addEventListener("open", () => socket.send(JSON.stringify(startCommand)));
+  const opened = Promise.withResolvers<void>();
+  socket.addEventListener("open", () => {
+    socket.send(JSON.stringify(startCommand));
+    opened.resolve();
+  });
   const events: SpeechStreamEvent[] = [];
   let waiter: ReturnType<typeof Promise.withResolvers<SpeechStreamEvent>> | undefined;
   socket.addEventListener("message", ({ data }) => {
@@ -46,6 +51,7 @@ function client(
   socket.addEventListener("close", () => waiter?.reject(new Error("Speech socket closed.")));
   return {
     socket,
+    opened: opened.promise,
     next: () => {
       const event = events.shift();
       if (event) return Promise.resolve(event);
@@ -375,6 +381,58 @@ it.live("forwards CloudSpeechError messages over /ws/voice if Gemini fails mid-s
       },
       (provider, options) =>
         cloud.startStream(provider, options).pipe(Effect.provide(fakeGeminiLayer)),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live("holds audio sent before ready behind a pending cloud start, then feeds it in order", () =>
+  Effect.gen(function* () {
+    const gate = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const fed: number[] = [];
+    const stream: CloudSpeech.CloudSpeechStream = {
+      feed: (bytes) =>
+        Effect.sync(() => {
+          fed.push(
+            new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat32(0, true),
+          );
+        }),
+      finish: Effect.succeed("hello world"),
+      updates: Stream.empty,
+    };
+
+    yield* withServer(
+      () => Effect.die("local speech should not run"),
+      async (url) => {
+        const connection = client(url, {
+          type: "start",
+          provider: "gemini",
+          options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        });
+        try {
+          // Sent immediately after start, without waiting for "ready".
+          await connection.opened;
+          connection.socket.send(new Float32Array([0.25]));
+          connection.socket.send(new Float32Array([0.5]));
+          await started.promise;
+          expect(fed).toEqual([]);
+          gate.resolve();
+          expect(await connection.next()).toEqual({ type: "ready" });
+          expect(await connection.next()).toMatchObject({ type: "update", revision: 1 });
+          expect(await connection.next()).toMatchObject({ type: "update", revision: 2 });
+          expect(fed).toEqual([0.25, 0.5]);
+          connection.socket.send(JSON.stringify({ type: "finish" }));
+          expect(await connection.next()).toEqual({ type: "finished", text: "hello world" });
+        } finally {
+          connection.socket.close();
+        }
+      },
+      () =>
+        Effect.promise(async () => {
+          started.resolve();
+          await gate.promise;
+          return stream;
+        }),
     );
   }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
 );
