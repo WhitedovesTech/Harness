@@ -54,7 +54,8 @@ function startControlMock() {
     string,
     { email: string; password: string; code: string; challengeId: string }
   >();
-  let geminiLiveKey: string | null = "control-gemini-live-key";
+  let geminiConfigured = true;
+  let liveTokens = 0;
   const nextToken = () => NodeCrypto.randomBytes(32).toString("base64url");
 
   const server = NodeHttp.createServer(async (req, res) => {
@@ -166,7 +167,15 @@ function startControlMock() {
       return send(200, { version: user.vaultVersion, record: user.vaultRecord });
     }
     if (req.method === "GET" && url.pathname === "/v1/config") {
-      return send(200, { geminiLiveKey });
+      return send(200, { geminiLiveAvailable: geminiConfigured });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/live-token") {
+      if (!geminiConfigured) return send(503, { error: "unavailable" });
+      liveTokens += 1;
+      return send(200, {
+        token: `auth_tokens/account-${liveTokens}`,
+        expiresAt: "2030-01-01T00:00:00.000Z",
+      });
     }
     return send(404, { error: "not_found" });
   });
@@ -185,7 +194,7 @@ function startControlMock() {
         users,
         activeSessionCount: () => sessions.size,
         setGeminiKey: (next) => {
-          geminiLiveKey = next;
+          geminiConfigured = next !== null;
         },
         close: () =>
           new Promise<void>((done) => {

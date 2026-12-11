@@ -9,12 +9,13 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import { ControlApi, ControlAuthKdf } from "@ocean/contracts/control";
 import * as Schema from "effect/Schema";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { loadConfig } from "./config.ts";
 import { createControlServer } from "./http.ts";
 
 const decodeSession = Schema.decodeUnknownSync(ControlApi.login.output);
 const decodeChallenge = Schema.decodeUnknownSync(ControlApi.signup.output);
+const decodeLiveToken = Schema.decodeUnknownSync(ControlApi.liveToken.output);
 
 const adminEmail = "admin@example.test";
 const adminPassword = "a separate admin password";
@@ -299,7 +300,7 @@ test("Gemini key is encrypted at rest, API CORS is explicit, and cookie writes r
   const user = await verify(app, await signup(app, admin, "config@example.test"));
   expect((await app.api("GET", "/config")).status).toBe(401);
   expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
-    geminiLiveKey: null,
+    geminiLiveAvailable: false,
   });
   const key = "example-gemini-key";
   expect(
@@ -308,7 +309,7 @@ test("Gemini key is encrypted at rest, API CORS is explicit, and cookie writes r
   expect((await admin.form("settings", { action: "save", key, csrf: "invalid" })).status).toBe(403);
   expect((await admin.form("settings", { action: "save", key })).status).toBe(303);
   expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
-    geminiLiveKey: key,
+    geminiLiveAvailable: true,
   });
   using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"), {
     readOnly: true,
@@ -320,7 +321,7 @@ test("Gemini key is encrypted at rest, API CORS is explicit, and cookie writes r
   expect(await (await admin.read("settings")).text()).not.toContain(key);
   expect((await admin.form("settings", { action: "clear" })).status).toBe(303);
   expect(await (await app.api("GET", "/config", undefined, user.token)).json()).toEqual({
-    geminiLiveKey: null,
+    geminiLiveAvailable: false,
   });
   const preflight = (site: string) =>
     app.request("/v1/config", {
@@ -336,6 +337,70 @@ test("Gemini key is encrypted at rest, API CORS is explicit, and cookie writes r
   expect(allowed.status).toBe(204);
   expect(allowed.headers.get("access-control-allow-origin")).toBe("https://ocean.example.test");
   expect(allowed.headers.get("access-control-allow-credentials")).toBeNull();
+});
+
+test("Gemini Live tokens are minted per request, rate limited, and never expose the operator key", async () => {
+  await using app = await start();
+  const admin = await app.adminLogin();
+  const user = await verify(app, await signup(app, admin, "live@example.test"));
+  const failing = await verify(app, await signup(app, admin, "live-failure@example.test"));
+  const key = "example-operator-gemini-key";
+  expect((await app.api("POST", "/live-token")).status).toBe(401);
+  expect((await app.api("POST", "/live-token", undefined, failing.token)).status).toBe(503);
+  expect((await admin.form("settings", { action: "save", key })).status).toBe(303);
+
+  const originalFetch = globalThis.fetch;
+  const googleCalls: Array<{ url: string; apiKey: string | null; body: unknown }> = [];
+  let googleStatus = 200;
+  const google = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (!url.startsWith("https://generativelanguage.googleapis.com/")) {
+      // @effect-diagnostics-next-line globalFetch:off -- Only the local listener reaches this; Google is intercepted above.
+      return originalFetch(input, init);
+    }
+    googleCalls.push({
+      url,
+      apiKey: new Headers(init?.headers).get("x-goog-api-key"),
+      body: JSON.parse(String(init?.body)),
+    });
+    if (googleStatus !== 200) return new Response("upstream detail", { status: googleStatus });
+    return Response.json({ name: "auth_tokens/minted-" + googleCalls.length });
+  });
+  try {
+    const first = await app.api("POST", "/live-token", undefined, user.token);
+    expect(first.status).toBe(200);
+    const issued = decodeLiveToken(await first.json());
+    expect(Object.keys(issued).sort()).toEqual(["expiresAt", "token"]);
+    expect(issued.token).toBe("auth_tokens/minted-1");
+    expect(issued.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(googleCalls).toEqual([
+      {
+        url: "https://generativelanguage.googleapis.com/v1alpha/auth_tokens",
+        apiKey: key,
+        body: expect.objectContaining({
+          uses: 1,
+          bidiGenerateContentSetup: { model: "models/gemini-transcribe-live-1" },
+        }),
+      },
+    ]);
+
+    for (let index = 1; index < 10; index++) {
+      expect((await app.api("POST", "/live-token", undefined, user.token)).status).toBe(200);
+    }
+    const limited = await app.api("POST", "/live-token", undefined, user.token);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: "rate_limited" });
+
+    googleStatus = 500;
+    const upstreamFailure = await app.api("POST", "/live-token", undefined, failing.token);
+    expect(upstreamFailure.status).toBe(503);
+    const failureBody = await upstreamFailure.text();
+    expect(JSON.parse(failureBody)).toEqual({ error: "unavailable" });
+    expect(failureBody).not.toContain(key);
+    expect(JSON.stringify(issued)).not.toContain(key);
+  } finally {
+    google.mockRestore();
+  }
 });
 
 test("Tauri manifests and installer downloads require a user session and a published target", async () => {

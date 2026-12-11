@@ -139,7 +139,7 @@ const make = Effect.gen(function* () {
   );
   let session: Output<"login"> | undefined;
   let key: Buffer | undefined;
-  let geminiKey: string | null = null;
+  let geminiConfigured = false;
 
   const saved = yield* sessionStorage.load(address, clock.currentTimeMillisUnsafe());
   if (Option.isSome(saved)) {
@@ -157,7 +157,7 @@ const make = Effect.gen(function* () {
         session = undefined;
         key?.fill(0);
         key = undefined;
-        geminiKey = null;
+        geminiConfigured = false;
       }),
     ),
     Effect.uninterruptible,
@@ -213,7 +213,7 @@ const make = Effect.gen(function* () {
       platform: tauriVersion || config.mode === "desktop" ? "desktop" : "web",
       appVersion,
     });
-    geminiKey = (yield* authenticated("getConfig", undefined)).geminiLiveKey;
+    geminiConfigured = (yield* authenticated("getConfig", undefined)).geminiLiveAvailable;
   });
 
   const start = Effect.fn("Account.start")(function* (next: Output<"login">, password: string) {
@@ -275,7 +275,7 @@ const make = Effect.gen(function* () {
         address,
         appVersion,
         canManage,
-        geminiLiveAvailable: Boolean(activeSession() && geminiKey),
+        geminiLiveAvailable: Boolean(activeSession() && geminiConfigured),
         sessionPersistenceAvailable: sessionStorage.isAvailable(),
         deviceId,
       };
@@ -424,7 +424,9 @@ const make = Effect.gen(function* () {
   return {
     perform: (input: AccountAction, canManage: boolean) =>
       perform(input, canManage).pipe(lock.withPermits(1)),
-    geminiKey: Effect.sync(() => (activeSession() ? geminiKey : null)),
+    geminiLiveAvailable: Effect.sync(() => Boolean(activeSession() && geminiConfigured)),
+    // NTREA: operator keys never leave Control; clients get single-use tokens.
+    geminiLiveToken: authenticated("liveToken", undefined),
     updateAccess: Effect.sync(() => {
       const current = activeSession();
       return current ? { address, token: current.token } : null;
