@@ -13,6 +13,7 @@ import {
 } from "@ocean/contracts/account";
 import type { ControlVaultRecord } from "@ocean/contracts/control";
 import * as HostProcess from "@ocean/shared/HostProcess";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -472,3 +473,42 @@ it("treats a launch secret of another length as a mismatch instead of throwing",
   expect(AccountHttp.isDesktopShell(secret, "")).toBe(false);
   expect(AccountHttp.isDesktopShell(secret, undefined)).toBe(false);
 });
+
+it.live("records device heartbeats only for a session that may manage the account", () =>
+  Effect.gen(function* () {
+    const control = yield* Effect.promise(() => startControlMock());
+    yield* Effect.addFinalizer(() => Effect.promise(() => control.close()));
+    const context = yield* Layer.build(makeTestLayer(control.url));
+    const account = Context.get(context, Account.Account);
+    const password = "correct-horse-battery-staple";
+    const email = "bea@example.test";
+
+    const signup = yield* account.perform({ _tag: "signup", email, password }, true);
+    expect(signup._tag).toBe("challenge");
+    if (signup._tag !== "challenge") return;
+    yield* account.perform(
+      { _tag: "verify", email, challengeId: signup.challengeId, code: "123456", password },
+      true,
+    );
+
+    const present = () =>
+      control.users.get(email)?.devices.filter((device) => device.deviceId === "phone-1") ?? [];
+    const heartbeat = {
+      deviceId: "phone-1",
+      os: "17.0",
+      platform: "ios" as const,
+      appVersion: "1.0.0",
+    };
+
+    const refused = yield* account
+      .perform({ _tag: "heartbeat", device: heartbeat }, false)
+      .pipe(Effect.flip);
+    expect(refused).toMatchObject({ _tag: "AccountError", code: "forbidden" });
+    expect(present()).toEqual([]);
+
+    expect(yield* account.perform({ _tag: "heartbeat", device: heartbeat }, true)).toEqual({
+      _tag: "done",
+    });
+    expect(present()).toHaveLength(1);
+  }).pipe(Effect.provide(Layer.mergeAll(NodePlatformCrypto.layer, NodeServices.layer))),
+);
