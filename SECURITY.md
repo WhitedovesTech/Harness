@@ -36,7 +36,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 | Webhook sender                                                                                      | A task's webhook URL, plus its signing secret when the task requires one | Start that one task's run with content of its choosing. Nothing in the request is trusted beyond the signature check.                                                                      |
 | Ocean Connect relay                                                                                 | Environment link                                                         | Trusted broker for mint requests. It never sees environment session tokens. With `requireConnectDeviceApproval` on, a new device key also needs approval from someone with `access:write`. |
 | Managed policy                                                                                      | Admin-deployed file, read at startup                                     | Ceilings and locks the server enforces for every client.                                                                                                                                   |
-| Preview pages, HTML renders, file previews, agent output                                            | Rendered by clients                                                      | Untrusted content. It must never run script in the app's origin or reach Electron IPC or Node.                                                                                             |
+| Preview pages, HTML renders, file previews, agent output                                            | Rendered by clients                                                      | Untrusted content. It must never run script in the app's origin or reach Tauri IPC or Node.                                                                                                |
 
 ## A real finding crosses one of these
 
@@ -62,7 +62,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
    environment; endpoint discovery, previews, or webhooks used to reach
    arbitrary hosts (SSRF).
 8. **Client-side code execution.** Untrusted content running script in the web
-   origin, the desktop renderer, or with access to preload or IPC.
+   origin, the desktop webview, or with access to Tauri IPC commands.
 9. **Filesystem writes escaping workspace path rules.** Reads are separate:
    `filesystem:read` intentionally covers the whole OS account.
 
@@ -137,7 +137,6 @@ The desktop host stores the Control token and unlocked Vault key in its OS crede
 - Files and assets: [`workspace/WorkspaceFileSystem.ts`](apps/server/src/workspace/WorkspaceFileSystem.ts), [`assets/AssetAccess.ts`](apps/server/src/assets/AssetAccess.ts)
 - Managed policy: [`apps/server/src/policy`](apps/server/src/policy)
 - Ocean Connect: [`cloud/CloudLink.ts`](apps/server/src/cloud/CloudLink.ts), [`EnvironmentConnector.ts`](infra/relay/src/environments/EnvironmentConnector.ts)
-- Desktop preview isolation: [`preview/WebviewPreferences.ts`](apps/desktop/src/preview/WebviewPreferences.ts)
 
 ## How to audit and triage
 

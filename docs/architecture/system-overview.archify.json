@@ -28,7 +28,7 @@
     {
       "id": "desktop",
       "label": "Desktop app",
-      "sublabel": "Electron · apps/desktop\ncan also host a server",
+      "sublabel": "Tauri · apps/tauri\ncan also host a server",
       "tone": "client",
       "col": 0,
       "row": 2

@@ -38,7 +38,7 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 
 ## Running dev servers
 
-- `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
+- `vp run dev` (server + web), `vp run dev:tauri` (Tauri desktop shell), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/ocean-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.t3/userdata` (outranking `OCEAN_HOME`) and seed on first start from a read-only snapshot of `~/.t3/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `OCEAN_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.t3/dev`. Never point a dev server at `~/.t3/userdata`. Read actual ports from `[dev-runner]` output (`OCEAN_PORT_OFFSET` / `OCEAN_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
@@ -67,41 +67,9 @@ Restart `vp run dev --share` and open its printed pairing URL once per browser p
 - `apps/web` uses real Chromium (`*.browser.test.{ts,tsx}`) for DOM/React tests (no jsdom) and Node for `*.test.ts`.
 - Typechecking uses `effect-tsgo tsrs --noEmit` (`@effect/tsgo`), not `typescript` (except `apps/marketing` for Astro). On Windows, open the workspace through WSL for VS Code's `.vscode/tsdk/tsgo`.
 
-## Desktop artifacts
+## Desktop app
 
-Unsigned local builds write to `release/`:
-
-```sh
-vp run dist:desktop:dmg
-vp run dist:desktop:linux
-vp run dist:desktop:win
-# Linux ARM64: vp run dist:desktop:artifact --platform linux --target AppImage --arch arm64
-```
-
-Run `vp run dist:desktop:artifact --help` for `--arch`, `--signed`, and `--keep-stage`.
-
-### Linux AppImage prerequisites
-
-Build on Linux (the browser-secret helper links against `libsecret`). Install Rust stable (`rustup`), C/C++ build tools, `libsecret` dev headers, `pkg-config`, ImageMagick, and Electron runtime libs (`gtk3`, `nss`, `alsa`, `gbm`):
-
-```sh
-# Ubuntu 24.04 / Debian 13 (on 22.04/Debian 12 use libgtk-3-0 and libasound2)
-sudo apt-get install build-essential libsecret-1-dev pkg-config imagemagick libgtk-3-0t64 libnss3 libasound2t64 libgbm1
-
-# Fedora
-sudo dnf install gcc gcc-c++ make libsecret-devel pkgconf-pkg-config ImageMagick gtk3 nss alsa-lib mesa-libgbm
-
-# Arch
-sudo pacman -S base-devel libsecret pkgconf imagemagick gtk3 nss alsa-lib mesa
-```
-
-### macOS DMG prerequisites
-
-Install Xcode Command Line Tools (`xcode-select --install`) and Rust. For cross-arch/universal builds:
-
-```sh
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-```
+`vp run build:tauri` builds the Tauri shell in `apps/tauri`, which bundles the server and Node runtime and produces an NSIS installer (see `bundle` in [tauri.conf.json](../../apps/tauri/src-tauri/tauri.conf.json)). Release steps are in the [release runbook](./03_release.md#tauri-windows-standalone-release).
 
 ### Windows installer prerequisites
 
@@ -110,5 +78,3 @@ Install Rust, Python 3, and Visual Studio Build Tools (**Desktop development wit
 ```powershell
 rustup target add x86_64-pc-windows-msvc   # or aarch64-pc-windows-msvc
 ```
-
-WSL support also requires passing the Linux CLI archive via `--wsl-runtime`; see [release runbook](./03_release.md#windows-payload-topology-and-update-validation). For signing and macOS passkeys, see [release](./03_release.md) and [Connect setup](./02_connect-setup.md#desktop-passkeys).

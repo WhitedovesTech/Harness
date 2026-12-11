@@ -5,7 +5,7 @@
 ## What works
 
 - `vp run dev` (open the printed pairing URL through the forwarded web port; in browser Codespaces, pass the forwarded origin via `OCEAN_DEV_ALLOWED_ORIGINS` if rejected).
-- Linux CI checks: focused `vp test run <files>`, `vp lint <files>`, package typechecks, `vp run build:desktop`, and the resource-monitor Cargo build and tests.
+- Linux CI checks: focused `vp test run <files>`, `vp lint <files>`, package typechecks, and the resource-monitor Cargo build and tests.
 
 ## State and caching
 
@@ -13,7 +13,7 @@
 
 ## Out of scope
 
-- Windowed Electron development and mobile native builds (Xcode / Android SDK) are host-only; headless desktop bundles and static checks run in the container.
+- Windowed desktop development (`vp run dev:tauri`) and mobile native builds (Xcode / Android SDK) are host-only; static checks run in the container.
 - `vp run dev --share` requires Tailscale, which is not provisioned here.
 
 ## Prebuilds

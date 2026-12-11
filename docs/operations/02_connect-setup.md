@@ -30,16 +30,12 @@ Create a public OAuth application in Clerk (authorization code + PKCE):
 
 Create a Clerk JWT template named `t3-relay` with `{ "aud": "t3-code-relay" }`. Set `OCEAN_CLERK_JWT_TEMPLATE=t3-relay` on clients and `CLERK_JWT_AUDIENCE=t3-code-relay` on the relay.
 
-### Desktop OAuth redirects
-
-Enable Clerk's Native API, add `ocean-dev://app/` and `ocean://app/` to the SSO redirect allowlist, and add `ocean-dev://app` and `ocean://app` to `allowed_origins` via `PATCH https://api.clerk.com/v1/instance` (preserving existing entries).
-
 ### Android native sign-in redirects
 
 In Clerk **Native applications > Allowlist for mobile SSO redirect**, allow each variant's callback:
 
-| Variant     | Callback                                      |
-| ----------- | --------------------------------------------- |
+| Variant     | Callback                                 |
+| ----------- | ---------------------------------------- |
 | Development | `clerk://com.ocean.app.dev.callback`     |
 | Preview     | `clerk://com.ocean.app.preview.callback` |
 | Production  | `clerk://com.ocean.app.callback`         |
@@ -60,18 +56,3 @@ The relay sends Android push notifications directly via FCM HTTP v1 (no Expo Pus
 2. Pass `OCEAN_ANDROID_GOOGLE_SERVICES_FILE=/abs/path/google-services.json` when prebuilding/building locally or as an EAS file variable (available to fingerprint generation as well).
 3. Enable the FCM API and store the Firebase service-account JSON only in the relay's `FCM_SERVICE_ACCOUNT` secret (never in EAS app env or the repo). Set `APNS_ENABLED=false` for an Android-only relay stage.
 4. For local smoke/watch verification without deploying a relay, use `vp run push:android:smoke` and `vp run push:android:watch` from `infra/relay`.
-
-## Desktop passkeys
-
-For a signed macOS build (`com.ocean.app`):
-
-1. Create an explicit macOS App ID with **Associated Domains** and a matching distribution provisioning profile.
-2. In Clerk Native API settings, add an iOS app with the same Apple Team ID and bundle ID, and verify `https://<frontend-api>/.well-known/apple-app-site-association` includes `<TEAM_ID>.com.ocean.app`.
-3. Configure signing per [Apple signing and notarization](./03_release.md#apple-signing-and-notarization-macos). Local signed builds use `OCEAN_APPLE_TEAM_ID`, `OCEAN_MACOS_PROVISIONING_PROFILE`, and optionally `OCEAN_CLERK_PASSKEY_RP_DOMAINS`. Bump the build version after changing Associated Domains so macOS refreshes cached Shared Web Credentials.
-
-Unsigned `dev:desktop` cannot exercise passkeys. For renderer HMR with passkeys, launch an installed signed build against `vp run dev:web`:
-
-```sh
-VITE_DEV_SERVER_URL=http://127.0.0.1:5733 OCEAN_PORT=13773 \
-  "/Applications/Ocean (Alpha).app/Contents/MacOS/Ocean (Alpha)"
-```

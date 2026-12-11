@@ -66,9 +66,10 @@ from local clocks or PR caches.
 
 ## Desktop process isolation
 
-Native modules never load on the Electron main process startup path. Native capabilities that can
-crash or stall (such as accessibility or window-capture helpers) run in isolated child processes or
-workers with deadlines, never as top-level imports in main.
+The Tauri shell ([`apps/tauri/src-tauri`](../../apps/tauri/src-tauri)) runs the Node server as a child
+process, so server-side native modules never load into the shell. Native capabilities that can crash
+or stall run in isolated child processes or workers with deadlines, not inline in the shell's startup
+path.
 
 See the [glossary](./00_glossary.md) for shared terms and the
 [development runbook](../operations/00_development.md) for setup and checks.
