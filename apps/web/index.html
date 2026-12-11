@@ -228,10 +228,10 @@
             "ocean-ember": "ember",
             "ocean-iris": "iris",
           };
-          const isLegacyT3ChatDark = storedTheme === "ocean-dark";
+          const isLegacyOceanDark = storedTheme === "ocean-dark";
           const themeId =
             storedTheme === null ? "" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
-          const legacyMode = isLegacyT3ChatDark ? "dark" : null;
+          const legacyMode = isLegacyOceanDark ? "dark" : null;
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
           const themeModes =
