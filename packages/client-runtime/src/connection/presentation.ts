@@ -28,7 +28,7 @@ export interface EnvironmentConnectionPresentation {
    * says where to approve it and shows the code, and is not a failure.
    */
   readonly awaitingApproval?: true;
-  /** The host is signed out, so it refuses this device until someone signs in there. */
+  /** An older host is signed out, so it refuses this device until someone signs in there. */
   readonly accountRequired?: true;
 }
 

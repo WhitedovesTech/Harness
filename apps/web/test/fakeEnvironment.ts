@@ -649,7 +649,7 @@ export function installFakeEnvironment(
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
     }
-    // The app shell sits behind the account gate; every scenario runs signed in.
+    // Every scenario runs with the optional account signed in.
     if (url.pathname === "/api/account") {
       return json({
         _tag: "status",

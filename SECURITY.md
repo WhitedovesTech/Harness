@@ -126,7 +126,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 
 ## Where enforcement lives
 
-The [host account gate](apps/server/src/account/http.ts) requires a signed-in Control session for workspace traffic. Callers authenticate with an environment credential that determines their local permissions. The [account service](apps/server/src/account/Account.ts) uses the user's passphrase on the host to unwrap the Vault key and sends encrypted records to Control.
+Workspace traffic is authorized by the caller's environment credential, which determines their local permissions; an Ocean Control sign-in is optional and only gates cloud features (synced Vault, device presence, update access). The [account service](apps/server/src/account/Account.ts) uses the user's passphrase on the host to unwrap the Vault key and sends encrypted records to Control.
 
 The desktop host stores the Control token and unlocked Vault key in its OS credential store. Hosts without working credential storage keep those secrets in memory and ask for sign-in again after restart.
 

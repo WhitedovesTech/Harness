@@ -222,7 +222,7 @@ const makeTestLayer = (controlUrl: string) => {
 };
 
 it.live(
-  "enforces sign-in gate, syncs E2E vault across password change, and re-locks on logout",
+  "serves the workspace signed out, syncs E2E vault across password change, and re-locks the vault on logout",
   () =>
     Effect.gen(function* () {
       const control = yield* Effect.promise(() => startControlMock());
@@ -261,7 +261,7 @@ it.live(
             return HttpServerResponse.text("completed");
           }),
         ),
-      ).pipe(Layer.provide(AccountHttp.layerGate));
+      );
 
       const accountLayer = makeTestLayer(control.url);
       yield* Layer.build(
@@ -290,11 +290,13 @@ it.live(
       const nextPassword = "updated-passphrase-for-vault";
 
       yield* Effect.promise(async () => {
-        // Before sign-in: bootstrap routes pass, all workspace/RPC/WS/MCP routes are refused with 403.
+        // Before sign-in: the workspace is served (its boundary is the environment
+        // session, exercised elsewhere), sign-in is never required, and cloud-only
+        // account operations still refuse a signed-out caller.
         expect((await fetchLocal("/api/auth/session")).status).toBe(200);
         const requiredBefore = await fetchLocal(ACCOUNT_SIGN_IN_PATH);
         expect(requiredBefore.status).toBe(200);
-        expect(await requiredBefore.json()).toEqual({ required: true });
+        expect(await requiredBefore.json()).toEqual({ required: false });
         for (const [method, path] of [
           ["GET", "/api/projects"],
           ["GET", "/ws"],
@@ -302,9 +304,16 @@ it.live(
           ["POST", "/mcp"],
         ] as const) {
           const res = await fetchLocal(path, { method });
-          expect(res.status).toBe(403);
-          expect(await res.json()).toEqual({ code: "account_required" });
+          expect(res.status).toBe(200);
         }
+        expect(await callAccount({ _tag: "vaultList" })).toEqual({
+          _tag: "AccountError",
+          code: "unauthorized",
+        });
+        expect(await callAccount({ _tag: "devices" })).toEqual({
+          _tag: "AccountError",
+          code: "unauthorized",
+        });
         expect(
           (
             await fetchLocal(DESKTOP_UPDATE_ACCESS_PATH, {
@@ -322,7 +331,7 @@ it.live(
           ).status,
         ).toBe(404);
 
-        // Sign up + verify unlocks the gate and populates Gemini key + device heartbeat.
+        // Sign up + verify signs in and populates Gemini key + device heartbeat.
         const signup = await callAccount({
           _tag: "signup",
           email: "Alice@Example.Test",
@@ -392,20 +401,24 @@ it.live(
         ).toEqual({ _tag: "done" });
       });
 
-      // Start an in-flight gated request, then log out: the lease terminates it with 403.
+      // Start an in-flight workspace request, then log out: sign-out no longer
+      // terminates it, and the workspace keeps being served afterwards.
       const inflight = fetchLocal("/api/long-poll");
       yield* Deferred.await(streamEntered);
 
       yield* Effect.promise(async () => {
         expect(await callAccount({ _tag: "logout" })).toEqual({ _tag: "done" });
-        const terminated = await inflight;
-        expect(terminated.status).toBe(403);
-        expect(await terminated.json()).toEqual({ code: "account_required" });
         expect(control.activeSessionCount()).toBe(0);
 
-        // Gate refuses again after logout; wrong password cannot unlock; new password unlocks Vault.
-        expect((await fetchLocal("/api/projects")).status).toBe(403);
-        expect(await (await fetchLocal(ACCOUNT_SIGN_IN_PATH)).json()).toEqual({ required: true });
+        // Signed out again: workspace still served, sign-in still not required,
+        // the Vault refuses this caller, a wrong password cannot unlock it, and
+        // the new password can.
+        expect((await fetchLocal("/api/projects")).status).toBe(200);
+        expect(await (await fetchLocal(ACCOUNT_SIGN_IN_PATH)).json()).toEqual({ required: false });
+        expect(await callAccount({ _tag: "vaultList" })).toEqual({
+          _tag: "AccountError",
+          code: "unauthorized",
+        });
         expect(
           await callAccount({
             _tag: "login",
@@ -427,7 +440,11 @@ it.live(
         });
       });
 
+      // The request that was in flight across sign-out completes normally.
       yield* Deferred.succeed(streamGate, undefined);
+      const completed = yield* Effect.promise(() => inflight);
+      expect(completed.status).toBe(200);
+      expect(yield* Effect.promise(() => completed.text())).toBe("completed");
     }).pipe(
       Effect.scoped,
       Effect.provide(

@@ -8,7 +8,6 @@ import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -141,7 +140,6 @@ const make = Effect.gen(function* () {
   let session: Output<"login"> | undefined;
   let key: Buffer | undefined;
   let geminiKey: string | null = null;
-  let signOut = yield* Deferred.make<void>();
 
   const saved = yield* sessionStorage.load(address, clock.currentTimeMillisUnsafe());
   if (Option.isSome(saved)) {
@@ -155,13 +153,11 @@ const make = Effect.gen(function* () {
       : undefined;
   const clear = sessionStorage.clear.pipe(
     Effect.ensuring(
-      Effect.gen(function* () {
+      Effect.sync(() => {
         session = undefined;
         key?.fill(0);
         key = undefined;
         geminiKey = null;
-        yield* Deferred.succeed(signOut, undefined);
-        signOut = yield* Deferred.make<void>();
       }),
     ),
     Effect.uninterruptible,
@@ -416,6 +412,8 @@ const make = Effect.gen(function* () {
     return { _tag: "done" };
   });
 
+  // Forked, never awaited: an unreachable Control must not delay this host starting.
+  // The heartbeat only runs for a host that actually signed in (see `heartbeat`).
   yield* heartbeat().pipe(
     Effect.ignore,
     lock.withPermits(1),
@@ -426,17 +424,6 @@ const make = Effect.gen(function* () {
   return {
     perform: (input: AccountAction, canManage: boolean) =>
       perform(input, canManage).pipe(lock.withPermits(1)),
-    signedIn: Effect.sync(() => activeSession() !== undefined),
-    lease: Effect.sync(() => {
-      const current = activeSession();
-      if (!current) return null;
-      return Deferred.await(signOut).pipe(
-        Effect.timeoutOrElse({
-          duration: Date.parse(current.expiresAt) - clock.currentTimeMillisUnsafe(),
-          orElse: () => Effect.void,
-        }),
-      );
-    }),
     geminiKey: Effect.sync(() => (activeSession() ? geminiKey : null)),
     updateAccess: Effect.sync(() => {
       const current = activeSession();

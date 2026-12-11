@@ -17,6 +17,10 @@ import * as ServerHttp from "../http.ts";
 import * as Account from "./Account.ts";
 import * as AccountHttp from "./http.ts";
 
+// No Control session exists in this fixture and nothing listens at the default
+// Control address, so the account service starts signed out with Control
+// unreachable. Workspace routes must still be served: environment pairing, not
+// Control sign-in, is their authorization boundary.
 const accountLayer = Account.layer.pipe(
   Layer.provideMerge(
     ServerSecretStore.layer.pipe(
@@ -58,7 +62,7 @@ const raw = (
 
 const text = (body: string) => HttpServerResponse.text(body);
 
-it.live("signed-out hosts refuse every workspace route, however the path is written", () =>
+it.live("signed-out hosts serve every workspace route, however the path is written", () =>
   Effect.gen(function* () {
     const routes = Layer.mergeAll(
       HttpRouter.add("GET", "/api/auth/session", text("session")),
@@ -74,69 +78,60 @@ it.live("signed-out hosts refuse every workspace route, however the path is writ
       HttpRouter.add("GET", "/.well-known/oauth-protected-resource/mcp", text("well-known")),
       HttpRouter.add("GET", "/ocean-private-route", text("private")),
       HttpRouter.add("GET", "*", text("static")),
-    ).pipe(
-      // Same order as server.ts: the browser CORS layer answers preflights ahead of the gate.
-      Layer.provide(AccountHttp.layerGate),
-      Layer.provide(ServerHttp.layerBrowserApiCors),
-    );
+    ).pipe(Layer.provide(ServerHttp.layerBrowserApiCors));
     yield* Layer.build(
-      HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
-        Layer.provideMerge(accountLayer),
-      ),
+      HttpRouter.serve(Layer.mergeAll(routes, AccountHttp.layerSignInState), {
+        disableLogger: true,
+        disableListenLog: true,
+      }).pipe(Layer.provideMerge(accountLayer)),
     );
     const server = yield* HttpServer.HttpServer;
     const { port } = server.address as NetAddress.InetAddress;
 
-    const gatedTargets: Array<[string, string]> = [
-      ["GET", "/api/projects"],
-      ["GET", "/api/projects?x=1"],
-      ["GET", "/API/projects"],
-      ["GET", "/%61pi/projects"],
-      ["GET", "/api%2Fprojects"],
-      ["GET", "//api/projects"],
-      ["GET", "/./api/projects"],
-      ["GET", "/api/./projects"],
-      ["GET", "/api//projects"],
-      ["GET", "/static/../api/projects"],
-      ["GET", "/api/projects/"],
-      ["GET", "/api/guest/abc"],
-      ["POST", "/api/projects/mutate"],
-      ["DELETE", "/api/device-hub/anything"],
-      ["OPTIONS", "/api/device-hub/anything"],
-      ["PATCH", "/api/device-hub/anything"],
-      ["GET", "/ws"],
-      ["GET", "/ws/"],
-      ["GET", "/%77s"],
-      ["GET", "/ws/voice"],
-      ["GET", "//ws"],
-      ["POST", "/mcp"],
-      ["GET", "/mcp/anything"],
-      ["GET", "/%6dcp"],
-      ["GET", "//mcp"],
-      ["POST", "/oauth/mcp/token"],
+    // Exact bodies for the routes the router itself matches on these targets;
+    // the non-canonical spellings only need to be served (200, never the old
+    // 403 account gate), since how the router folds them is its own business.
+    const workspaceTargets: Array<[string, string, string | null]> = [
+      ["GET", "/api/projects", "projects"],
+      ["GET", "/api/projects?x=1", "projects"],
+      ["GET", "/API/projects", "projects"],
+      ["GET", "/%61pi/projects", null],
+      ["GET", "/api%2Fprojects", null],
+      ["GET", "//api/projects", null],
+      ["GET", "/./api/projects", null],
+      ["GET", "/api/./projects", null],
+      ["GET", "/api//projects", null],
+      ["GET", "/static/../api/projects", null],
+      ["GET", "/api/projects/", null],
+      ["GET", "/api/guest/abc", "guest"],
+      ["POST", "/api/projects/mutate", "mutate"],
+      ["DELETE", "/api/device-hub/anything", "hub"],
+      ["PATCH", "/api/device-hub/anything", "hub"],
+      ["GET", "/ws", "ws"],
+      ["GET", "/ws/", null],
+      ["GET", "/%77s", null],
+      ["GET", "/ws/voice", "voice"],
+      ["GET", "//ws", null],
+      ["POST", "/mcp", "mcp"],
+      ["GET", "/mcp/anything", "mcp-sub"],
+      ["GET", "/%6dcp", null],
+      ["GET", "//mcp", null],
+      ["POST", "/oauth/mcp/token", "oauth-token"],
     ];
-    const routeBodies = new Set([
-      "projects",
-      "mutate",
-      "guest",
-      "hub",
-      "ws",
-      "voice",
-      "mcp",
-      "mcp-sub",
-      "oauth-token",
-      "private",
-    ]);
-    const leaked: string[] = [];
-    for (const [method, target] of gatedTargets) {
+    for (const [method, target, body] of workspaceTargets) {
       const response = yield* Effect.promise(() => raw(port, method, target));
-      if (routeBodies.has(response.body)) {
-        leaked.push(`${method} ${target} -> ${response.status} ${response.body}`);
-      }
+      expect(response.status, `${method} ${target}`).toBe(200);
+      if (body !== null) expect(response.body, `${method} ${target}`).toBe(body);
     }
-    expect(leaked).toEqual([]);
 
-    // Browser preflights are answered by the CORS layer, so a signed-out host can still be reached.
+    // A host with no Control session never requires sign-in.
+    const signInState = yield* Effect.promise(() =>
+      raw(port, "GET", "/.well-known/t3/account-sign-in"),
+    );
+    expect(signInState.status).toBe(200);
+    expect(JSON.parse(signInState.body)).toEqual({ required: false });
+
+    // Browser preflights are answered by the CORS layer.
     const preflight = yield* Effect.promise(() =>
       raw(port, "OPTIONS", "/api/auth/session", {
         origin: "https://app.example.test",
@@ -146,7 +141,7 @@ it.live("signed-out hosts refuse every workspace route, however the path is writ
     expect(preflight.status).toBe(204);
     expect(preflight.headers["access-control-allow-origin"]).toBeDefined();
 
-    // The sign-in page and bootstrap routes still load while signed out.
+    // Bootstrap and static routes load as before.
     for (const target of ["/", "/assets/app.js", "/api/auth/session"]) {
       const response = yield* Effect.promise(() => raw(port, "GET", target));
       expect(response.status, target).toBe(200);

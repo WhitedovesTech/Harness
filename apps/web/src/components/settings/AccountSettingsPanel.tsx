@@ -4,7 +4,11 @@ import { useGT } from "gt-react";
 import { PlusIcon, RefreshCwIcon } from "lucide-react";
 
 import { AccountPasswordDialog, AccountSecretDialog } from "../../account/AccountDialogs";
-import { ServerAddressForm, useAccountError } from "../../account/AccountGate";
+import {
+  OptionalAccountSignIn,
+  ServerAddressForm,
+  useAccountError,
+} from "../../account/AccountGate";
 import {
   accountAction,
   signOut,
@@ -110,12 +114,25 @@ function AccountSettings() {
   // and changes identity, so it retries whatever has not loaded without a timer of its own.
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- loads the account's devices and Vault from the host when the page opens
   useEffect(() => {
-    if (status === null) return;
+    if (status === null || !status.profile) return;
     if (devicesMissing) loadDevices();
     if (vaultMissing) loadVault();
   }, [status, devicesMissing, vaultMissing, loadDevices, loadVault]);
 
-  if (!status?.profile) return null;
+  if (!status?.profile) {
+    return (
+      <SettingsSection id="sign-in" title={gt("Ocean account")}>
+        <SettingsRow
+          title={gt("Sign in")}
+          description={gt("Sign in optionally for synced Vault secrets, devices and updates.")}
+        >
+          <div className="pt-2">
+            <OptionalAccountSignIn />
+          </div>
+        </SettingsRow>
+      </SettingsSection>
+    );
+  }
 
   async function removeSecret(name: string) {
     setBusy(true);

@@ -10,7 +10,8 @@ const isAccountSignInState = Schema.is(AccountSignInState);
 
 /**
  * Asked only after a host refuses this device's socket: an ungated boolean that
- * tells a signed-out host apart from one that never answered.
+ * tells a host requiring sign-in (older hosts, while signed out) apart from one
+ * that never answered. Current hosts never require sign-in and answer `false`.
  */
 export const fetchAccountSignInRequired = Effect.fn("fetchAccountSignInRequired")(function* (
   httpBaseUrl: string,

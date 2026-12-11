@@ -209,7 +209,9 @@ function RootRouteNotFoundView() {
 function RootRouteView() {
   const { authGateState } = Route.useRouteContext();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const accountRequired =
+  // AccountGate only watches the host's optional Control sign-in (and refreshes the
+  // status Account settings reads); it never blocks the app shell.
+  const watchesAccountStatus =
     authGateState.status === "authenticated" &&
     !["/pair", "/connect", "/connect-agent", "/approve-agent"].includes(pathname);
   // Above every branch: app services raise toasts for the whole page, so the surface they write to
@@ -221,7 +223,7 @@ function RootRouteView() {
             thread, panel or message pay for tooltips nobody hovers. */}
         <SharedTooltipProvider>
           <TauriCaption />
-          {accountRequired ? (
+          {watchesAccountStatus ? (
             <AccountGate>
               <RootRouteBranch />
             </AccountGate>

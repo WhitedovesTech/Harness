@@ -9,7 +9,7 @@ import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { AccountGate } from "../account/AccountGate";
+import { AccountGate, OptionalAccountSignIn } from "../account/AccountGate";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -229,11 +229,18 @@ export function ThreadRouteView({
       redirect = <Navigate to="/" replace />;
     }
   } else if (environmentAccountRequired) {
-    // The host answers, but it is signed out. Signing in here is the way back in;
-    // the gate retries this environment as soon as its account reports a profile.
+    // An older host answers, but refuses this device while it is signed out.
+    // Signing in here is the way back in on that host; the gate retries this
+    // environment as soon as its account reports a profile, and Open
+    // Environments remains the way to keep working elsewhere.
     view = (
       <AccountGate environmentId={target.threadRef.environmentId}>
-        <UnreachableEnvironmentState />
+        <div className="flex flex-1 flex-col">
+          <UnreachableEnvironmentState />
+          <div className="mx-auto w-full max-w-md px-6 pb-10">
+            <OptionalAccountSignIn environmentId={target.threadRef.environmentId} />
+          </div>
+        </div>
       </AccountGate>
     );
   } else if (renderState === "unreachable") {

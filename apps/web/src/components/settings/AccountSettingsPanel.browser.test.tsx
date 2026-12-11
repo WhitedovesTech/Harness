@@ -140,6 +140,35 @@ function resetAccount(entries: Entry[]) {
 }
 
 describe("AccountSettingsPanel", () => {
+  it("offers optional sign-in and loads no cloud data when signed out", async () => {
+    resetAccount([]);
+    state.status = {
+      _tag: "status",
+      profile: null,
+      address: "https://control.example.test",
+      appVersion: "0.1.12",
+      canManage: true,
+      geminiLiveAvailable: false,
+      sessionPersistenceAvailable: true,
+      deviceId: THIS_DEVICE,
+    };
+    state.profile = null;
+    await using _screen = await render(<AccountSettingsPanel />, { router: false });
+
+    await expect
+      .element(
+        page.getByText(
+          "Signing in is optional. Your Ocean account enables synced Vault secrets, device presence and updates; this workspace works without one.",
+        ),
+      )
+      .toBeVisible();
+    await expect.element(page.getByLabelText("Email")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(state.accountAction).not.toHaveBeenCalledWith({ _tag: "devices" });
+    expect(state.accountAction).not.toHaveBeenCalledWith({ _tag: "vaultList" });
+    expect(document.body.textContent).not.toContain("Log out");
+  });
+
   it("loads devices and the vault when the page opens and marks this device", async () => {
     resetAccount([]);
     await using _screen = await render(<AccountSettingsPanel />, { router: false });

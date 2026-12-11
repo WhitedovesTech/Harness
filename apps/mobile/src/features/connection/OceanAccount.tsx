@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { loadOrCreateAgentAwarenessDeviceId } from "../../persistence/imperative";
+import { selectAccountGateEnvironment } from "./OceanAccount.logic";
 import { authEnvironment } from "../../state/auth";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useWorkspaceEnvironments } from "../../state/workspace";
@@ -45,10 +46,11 @@ function useAccountError() {
 
 export function OceanAccountGate() {
   const environments = useWorkspaceEnvironments().filter((environment) => environment.isEnabled);
-  // A host that refused this device because it is signed out gets its sign-in sheet
-  // even when the device already knows other hosts.
-  const accountRequired = environments.find((environment) => environment.connectionAccountRequired);
-  const environment = accountRequired ?? (environments.length === 1 ? environments[0] : undefined);
+  const [dismissed, setDismissed] = useState<ReadonlySet<EnvironmentId>>(() => new Set());
+  // Only an older host that refused this device because it is signed out gets a
+  // sign-in sheet. Current hosts serve paired devices without a Control account,
+  // so sign-in stays available from Account settings instead of blocking here.
+  const environment = selectAccountGateEnvironment(environments, dismissed);
   return (
     <>
       {environments
@@ -61,6 +63,13 @@ export function OceanAccountGate() {
           key={environment.environmentId}
           environmentId={environment.environmentId}
           gate
+          onDismiss={() =>
+            setDismissed((current) =>
+              current.has(environment.environmentId)
+                ? current
+                : new Set(current).add(environment.environmentId),
+            )
+          }
         />
       )}
     </>
@@ -98,9 +107,12 @@ function AccountHeartbeat({ environmentId }: { environmentId: EnvironmentId }) {
 export function OceanAccount({
   environmentId,
   gate = false,
+  onDismiss,
 }: {
   environmentId: EnvironmentId;
   gate?: boolean;
+  /** Dismisses the gate sheet; the account stays reachable from Account settings. */
+  onDismiss?: () => void;
 }) {
   const gt = useGT();
   const describeError = useAccountError();
@@ -309,6 +321,21 @@ export function OceanAccount({
           <T>Ask the host administrator to sign in to Ocean.</T>
         </Text>
       )}
+      {!status.profile && (
+        <Text className="text-sm text-muted-foreground">
+          <T>
+            Signing in is optional. This workspace works without an Ocean account; sign in any time
+            from Account settings.
+          </T>
+        </Text>
+      )}
+      {gate && !status.profile && onDismiss && (
+        <AccountButton
+          label={gt("Continue without signing in")}
+          disabled={busy}
+          onPress={onDismiss}
+        />
+      )}
       {error && (
         <Text accessibilityRole="alert" className="text-destructive">
           {error}
@@ -317,7 +344,7 @@ export function OceanAccount({
     </View>
   );
   return gate ? (
-    <Modal visible animationType="fade" onRequestClose={() => {}}>
+    <Modal visible animationType="fade" onRequestClose={() => onDismiss?.()}>
       <SafeAreaView className="flex-1 bg-sheet">
         <ScrollView
           contentContainerClassName="flex-grow justify-center p-6"

@@ -251,8 +251,9 @@ export const make = Effect.gen(function* () {
         yield* reportProgress({ stage: "opening", prepared });
         const session = yield* sessions.connect(prepared);
         yield* reportProgress({ stage: "synchronizing", prepared });
-        // The host refuses the socket while signed out, and a socket error carries no
-        // response body, so ask its ungated sign-in state before blaming the network.
+        // An older host refuses the socket while signed out, and a socket error carries
+        // no response body, so ask its ungated sign-in state before blaming the network.
+        // Current hosts never require sign-in, so they answer `false` here.
         yield* session.ready.pipe(
           Effect.catchTags({
             ConnectionTransientError: (failure) =>

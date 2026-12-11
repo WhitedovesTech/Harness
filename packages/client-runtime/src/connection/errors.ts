@@ -47,7 +47,7 @@ export function isHostCredentialRefusal(error: ConnectionAttemptError): boolean 
   );
 }
 
-/** The host answered, but its account gate refuses every device until someone signs in there. */
+/** The host answered, but an older host's account gate refuses every device until someone signs in there. */
 export function accountRequiredError(host: string): ConnectionBlockedError {
   return new ConnectionBlockedError({
     reason: "permission",

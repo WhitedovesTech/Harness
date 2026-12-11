@@ -5,7 +5,6 @@ import * as Schema from "effect/Schema";
 import type { EnvironmentId } from "@ocean/contracts";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { APP_DISPLAY_NAME } from "../branding";
 import { canCheckForTauriUpdates, checkForTauriUpdates } from "../localApi";
 import { useAtomCommand } from "../state/use-atom-command";
 import { environmentCatalog } from "../connection/catalog";
@@ -14,6 +13,7 @@ import {
   getAccountHost,
   refreshAccount,
   selectAccountHost,
+  useAccountStatus,
   useAccountStatusFor,
 } from "./accountSession";
 
@@ -46,6 +46,12 @@ export function useAccountError() {
   };
 }
 
+/**
+ * Keeps this host's account status fresh for the host-less account screens and
+ * reacts to sign-ins made here or on another paired client. Sign-in is optional,
+ * so this never blocks the app: children render signed in or out, and even when
+ * the account service cannot be reached at all.
+ */
 export function AccountGate({
   children,
   environmentId,
@@ -55,17 +61,12 @@ export function AccountGate({
 }) {
   const status = useAccountStatusFor(environmentId);
   const retryEnvironment = useAtomCommand(environmentCatalog.retryNow, { reportFailure: false });
-  const [failed, setFailed] = useState(false);
   const wasSignedOut = useRef(false);
   // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- points the host-less account screens at this host, and observes it from another paired client
   useEffect(() => {
     const previous = getAccountHost();
     selectAccountHost(environmentId);
-    const refresh = () =>
-      void refreshAccount(environmentId).then(
-        () => setFailed(false),
-        () => setFailed(true),
-      );
+    const refresh = () => void refreshAccount(environmentId).catch(() => undefined);
     refresh();
     window.addEventListener("focus", refresh);
     const timer = window.setInterval(refresh, 15_000);
@@ -93,36 +94,46 @@ export function AccountGate({
   useEffect(() => {
     if (signedIn && canCheckForTauriUpdates()) void checkForTauriUpdates(false);
   }, [signedIn]);
-  if (status?.profile) return children;
+  return children;
+}
+
+/**
+ * The optional sign-in form for a host: shown in Account settings (and where an
+ * older host refused this device for being signed out), never as a gate. Renders
+ * nothing once signed in.
+ */
+export function OptionalAccountSignIn({
+  environmentId,
+}: {
+  environmentId?: EnvironmentId | undefined;
+}) {
+  const gt = useGT();
+  const hostStatus = useAccountStatus();
+  const environmentStatus = useAccountStatusFor(environmentId);
+  const status = environmentId === undefined ? hostStatus : environmentStatus;
+  if (status?.profile) return null;
   return (
-    <main className="grid min-h-dvh place-items-center bg-background px-5 py-10">
-      <section className="w-full max-w-md space-y-6 rounded-xl border bg-card p-7 shadow-sm">
-        <header className="space-y-1">
-          <p className="text-sm font-medium text-muted-foreground">{APP_DISPLAY_NAME}</p>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            <T>Ocean account</T>
-          </h1>
-        </header>
-        {status === null ? (
-          <p role="status" className="text-muted-foreground">
-            {failed ? (
-              <T>Could not reach the account service. Retrying…</T>
-            ) : (
-              <T>Checking your account…</T>
-            )}
-          </p>
-        ) : status.canManage ? (
-          <>
-            <AccountPersistenceNotice available={status.sessionPersistenceAvailable} />
-            <SignInForm address={status.address} environmentId={environmentId} />
-          </>
-        ) : (
-          <p>
-            <T>Ask the host administrator to sign in to Ocean.</T>
-          </p>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {gt(
+          "Signing in is optional. Your Ocean account enables synced Vault secrets, device presence and updates; this workspace works without one.",
         )}
-      </section>
-    </main>
+      </p>
+      {status === null ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {gt("Checking your account…")}
+        </p>
+      ) : status.canManage ? (
+        <>
+          <AccountPersistenceNotice available={status.sessionPersistenceAvailable} />
+          <SignInForm address={status.address} environmentId={environmentId} />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {gt("Ask the host administrator to sign in to Ocean to enable account features.")}
+        </p>
+      )}
+    </div>
   );
 }
 
