@@ -9,19 +9,11 @@ const TEST_EXCLUDE = [
   "**/.ocean/**",
   "**/node_modules/**",
   "**/dist/**",
-  "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
 ];
 
-// Directories whose tests belong to a package's own test config. desktop also
-// owns the kde-snap-shot tests through its `include`.
-const TEST_CONFIG_PACKAGES = [
-  "apps/desktop",
-  "apps/mobile",
-  "apps/server",
-  "apps/web",
-  "packages/client-runtime",
-];
+// Directories whose tests belong to a package's own test config.
+const TEST_CONFIG_PACKAGES = ["apps/mobile", "apps/server", "apps/web", "packages/client-runtime"];
 
 // `vp test run <file>` from the repo root hands each file to its package's
 // config. Packages that borrow this config (`--config ../../vite.config.ts`) run
@@ -185,7 +177,6 @@ export default defineConfig({
       ".macroscope/ignore.md",
       ".alchemy",
       "dist",
-      "dist-electron",
       "node_modules",
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
@@ -218,7 +209,6 @@ export default defineConfig({
       ".repos/**",
       "infra/task-cache/vendor/**",
       "dist",
-      "dist-electron",
       "node_modules",
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
@@ -334,7 +324,7 @@ export default defineConfig({
         rules: { "ocean/prefer-effect-fn": "off" },
       },
       {
-        files: ["apps/web/src/**", "apps/mobile/src/**", "apps/desktop/src/**"],
+        files: ["apps/web/src/**", "apps/mobile/src/**"],
         // Users still pick their own project icon from the full Lucide set.
         excludeFiles: ["apps/web/src/projectIconOptions.ts"],
         rules: { "ocean/no-sparkles-icon": "error" },
@@ -352,7 +342,7 @@ export default defineConfig({
         rules: { "ocean/no-dom-test-environment": "error" },
       },
       {
-        files: ["packages/client-runtime/src/state/**", "apps/{web,mobile,desktop}/src/**"],
+        files: ["packages/client-runtime/src/state/**", "apps/{web,mobile}/src/**"],
         rules: { "ocean/no-rpc-permission-bypass": ["error", { allowRawClientAccess: false }] },
       },
       {
