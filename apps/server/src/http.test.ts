@@ -1101,4 +1101,53 @@ describe("spawnExternalUrl", () => {
       expect(exit._tag).toBe("Failure");
     }),
   );
+
+  it.effect("opens Windows URLs with explorer.exe", () =>
+    Effect.gen(function* () {
+      const child = new NodeEvents.EventEmitter() as NodeEvents.EventEmitter & {
+        unref: ReturnType<typeof vi.fn>;
+      };
+      child.unref = vi.fn();
+      const spawn = vi.fn(() => {
+        queueMicrotask(() => child.emit("spawn"));
+        return child as unknown as SpawnedChild;
+      });
+
+      yield* ServerHttp.spawnExternalUrl(
+        "win32",
+        "https://example.com/auth",
+        spawn as unknown as SpawnExternal,
+      );
+
+      expect(spawn).toHaveBeenCalledWith("explorer.exe", ["https://example.com/auth"], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      expect(child.unref).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("refuses anything that is not an http(s) URL without spawning", () =>
+    Effect.gen(function* () {
+      const spawn = vi.fn();
+
+      for (const url of [
+        "file:///C:/Windows/System32/calc.exe",
+        "javascript:alert(document.cookie)",
+        "ocean://pair?code=abc",
+        "not a url",
+        "",
+      ]) {
+        const exit = yield* ServerHttp.spawnExternalUrl(
+          "win32",
+          url,
+          spawn as unknown as SpawnExternal,
+        ).pipe(Effect.exit);
+        expect(exit._tag).toBe("Failure");
+      }
+
+      expect(spawn).not.toHaveBeenCalled();
+    }),
+  );
 });

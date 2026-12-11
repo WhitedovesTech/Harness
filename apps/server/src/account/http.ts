@@ -19,12 +19,15 @@ import { Account } from "./Account.ts";
 const updateSecret = process.env.OCEAN_TAURI_UPDATE_SECRET;
 delete process.env.OCEAN_TAURI_UPDATE_SECRET;
 
-const isDesktopShell = (presented: string | undefined) =>
-  updateSecret !== undefined &&
-  updateSecret !== "" &&
+const digest = (value: string) => NodeCrypto.createHash("sha256").update(value).digest();
+
+// Hashing first keeps this constant-time without timingSafeEqual's length precondition throwing.
+export const isDesktopShell = (presented: string | undefined, secret = updateSecret) =>
+  secret !== undefined &&
+  secret !== "" &&
   presented !== undefined &&
   /^[a-f0-9]{64}$/.test(presented) &&
-  NodeCrypto.timingSafeEqual(Buffer.from(updateSecret), Buffer.from(presented));
+  NodeCrypto.timingSafeEqual(digest(secret), digest(presented));
 
 export const layer = HttpApiBuilder.group(EnvironmentHttpApi, "account", (handlers) =>
   Effect.gen(function* () {

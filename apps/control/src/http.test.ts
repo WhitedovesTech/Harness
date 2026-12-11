@@ -459,9 +459,17 @@ test("Tauri manifests and installer downloads require a user session and a publi
   const file = await app.api("GET", "/downloads/" + id, undefined, token);
   expect(file.headers.get("content-type")).toBe("application/octet-stream");
   expect(await file.text()).toBe(binary);
+  const storedFile = NodePath.join(app.directory, "releases", id);
+  const stored = () =>
+    NodeFSP.access(storedFile).then(
+      () => true,
+      () => false,
+    );
+  expect(await stored()).toBe(true);
   expect((await admin.form("releases/withdraw", { id })).status).toBe(303);
   expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
   expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
+  expect(await stored()).toBe(false);
 });
 
 test("a client that stalls its request body is cut off", async () => {

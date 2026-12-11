@@ -115,10 +115,20 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
   });
 
   const withdraw = Effect.fn("Releases.withdraw")(function* (id: string) {
-    yield* attempt(() => {
+    const withdrawn = yield* attempt(() => {
+      const release = db.get<{ id: string }>("SELECT id FROM releases WHERE id = ?", id);
+      if (!release) throw new ControlError({ code: "not_found" });
       const result = db.run("UPDATE releases SET latest = 0, published_at = NULL WHERE id = ?", id);
       if (!result.changes) throw new ControlError({ code: "not_found" });
+      return release;
     });
+    const file = path.resolve(directory, withdrawn.id);
+    if (!file.startsWith(path.resolve(directory) + path.sep)) {
+      return yield* new ControlError({ code: "internal_error" });
+    }
+    yield* fs
+      .remove(file, { force: true })
+      .pipe(Effect.mapError(() => new ControlError({ code: "internal_error" })));
   });
 
   const list = Effect.fn("Releases.list")(function* (page: number) {

@@ -279,11 +279,11 @@ const make = Effect.gen(function* () {
         sessionPersistenceAvailable: sessionStorage.isAvailable(),
         deviceId,
       };
+    if (!canManage) return yield* new AccountError({ code: "forbidden" });
     if (input._tag === "heartbeat") {
       yield* authenticated("heartbeat", input.device);
       return { _tag: "done" };
     }
-    if (!canManage) return yield* new AccountError({ code: "forbidden" });
     switch (input._tag) {
       case "setAddress": {
         const origin = yield* Effect.try({

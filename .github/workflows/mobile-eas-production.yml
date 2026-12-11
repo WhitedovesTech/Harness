@@ -204,6 +204,7 @@ jobs:
         working-directory: apps/mobile
         env:
           MOBILE_BUILD_PROFILE: ${{ inputs.profile || 'production' }}
+          PLATFORM: ${{ inputs.platform }}
         run: |
           if [ "$MOBILE_BUILD_PROFILE" = "testflight" ]; then
             OCEAN_MOBILE_VERSION="$(node -p 'require("./eas.json").build.testflight.env.OCEAN_MOBILE_VERSION')"
@@ -214,7 +215,7 @@ jobs:
             echo "## Manual $MOBILE_BUILD_PROFILE build"
             echo
             echo "- App version: \`$version\`"
-            echo "- Platform: \`${{ inputs.platform }}\`"
+            echo "- Platform: \`$PLATFORM\`"
             echo
             echo "> Apple closes an iOS release train after App Store approval. Before building iOS, confirm \`$version\` is newer than the approved App Store version."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -287,6 +288,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_PRODUCTION_TOKEN }}
           MOBILE_BUILD_PROFILE: ${{ inputs.profile || 'production' }}
           OTA_MESSAGE: ${{ inputs.message || format('Production OTA ({0})', github.sha) }}
+          PLATFORM: ${{ inputs.platform }}
         run: |
           if [ "$MOBILE_BUILD_PROFILE" = "testflight" ]; then
             OCEAN_MOBILE_VERSION="$(node -p 'require("./eas.json").build.testflight.env.OCEAN_MOBILE_VERSION')"
@@ -295,7 +297,7 @@ jobs:
           eas update \
             --channel production \
             --environment production \
-            --platform ${{ inputs.platform }} \
+            --platform "$PLATFORM" \
             --message "$OTA_MESSAGE" \
             --emit-metadata \
             --non-interactive

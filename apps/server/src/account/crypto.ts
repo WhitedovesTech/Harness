@@ -55,7 +55,12 @@ export function seal(key: Buffer, data: Buffer) {
 
 export function open(key: Buffer, iv: string, ciphertext: string) {
   const encrypted = Buffer.from(ciphertext, "base64url");
-  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+  const nonce = Buffer.from(iv, "base64url");
+  // An IV must be exactly one nonce and an AES-GCM payload carries at least its auth tag.
+  if (nonce.length !== nonceBytes || encrypted.length < tagBytes + 1) {
+    throw new Error("Malformed sealed value");
+  }
+  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, nonce);
   decipher.setAuthTag(encrypted.subarray(-tagBytes));
   return Buffer.concat([decipher.update(encrypted.subarray(0, -tagBytes)), decipher.final()]);
 }
