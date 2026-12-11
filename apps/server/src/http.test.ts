@@ -348,7 +348,10 @@ describe("untraced requests", () => {
 
 const layerFileResponse = Layer.mergeAll(NodeHttpPlatform.layer, NodeServices.layer);
 
-const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (staticDir: string) {
+const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (
+  staticDir: string,
+  overrides: Partial<ServerConfig.ServerConfig["Service"]> = {},
+) {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const layerApp = Layer.merge(
@@ -358,7 +361,7 @@ const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (sta
   // HttpRouter.serve prefers outer services; inject the test FileSystem between it and NodeHttpServer.layerTest.
   const services = yield* Layer.build(
     HttpRouter.serve(layerApp, { disableListenLog: true }).pipe(
-      Layer.provideMerge(ServerConfig.layer({ ...config, staticDir })),
+      Layer.provideMerge(ServerConfig.layer({ ...config, ...overrides, staticDir })),
       Layer.provideMerge(Layer.succeed(FileSystem.FileSystem, fileSystem)),
       Layer.provideMerge(NodeHttpServer.layerTest),
     ),
@@ -514,6 +517,39 @@ it.layer(
       });
       expect(response.headers["etag"]).not.toBe(initial.headers["etag"]);
       expect(yield* response.text).toBe(replacement);
+    }),
+  );
+
+  it.effect("sets the managed-client CSP on the root and SPA fallback", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-managed-csp-" });
+      yield* fs.writeFileString(path.join(staticDir, "index.html"), "<html></html>");
+      const config = yield* ServerConfig.ServerConfig;
+      const request = yield* makeStaticRequest(staticDir, { tauriManagedClient: true });
+      const expectedPort = config.port;
+      for (const resource of ["/", "/unknown/spa/route"]) {
+        const response = yield* request(resource);
+        const csp = response.headers["content-security-policy"];
+        expect(csp).toContain(`ws://127.0.0.1:${expectedPort}`);
+        expect(csp).toContain("default-src 'none'");
+        expect(response.headers["x-frame-options"]).toBeUndefined();
+      }
+    }),
+  );
+
+  it.effect("keeps the ordinary SPA frame headers without the managed-client marker", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-ordinary-csp-" });
+      yield* fs.writeFileString(path.join(staticDir, "index.html"), "<html></html>");
+      const request = yield* makeStaticRequest(staticDir, { tauriManagedClient: false });
+      const response = yield* request("/");
+      expect(response.headers["content-security-policy"]).toBe("frame-ancestors 'none'");
+      expect(response.headers["content-security-policy"]).not.toContain("ws://127.0.0.1:");
+      expect(response.headers["x-frame-options"]).toBe("DENY");
     }),
   );
 

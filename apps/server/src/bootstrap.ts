@@ -19,6 +19,13 @@ export const captureTauriReadinessSecret = (env: NodeJS.ProcessEnv = process.env
 };
 export const tauriReadinessSecret = captureTauriReadinessSecret();
 
+export const captureTauriManagedClient = (env: NodeJS.ProcessEnv = process.env) => {
+  const managed = env.OCEAN_TAURI_MANAGED_CLIENT === "1";
+  delete env.OCEAN_TAURI_MANAGED_CLIENT;
+  return managed;
+};
+export const tauriManagedClient = captureTauriManagedClient();
+
 export class BootstrapFdStatError extends Schema.TaggedError<BootstrapFdStatError>()(
   "BootstrapFdStatError",
   {

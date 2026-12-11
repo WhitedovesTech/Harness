@@ -382,6 +382,7 @@ impl ManagedServer {
             .env("OCEAN_TAURI_UPDATE_SECRET", &update_secret)
             .env("OCEAN_TAURI_READINESS_SECRET", &readiness_secret)
             .env("OCEAN_TAURI_VERSION", env!("CARGO_PKG_VERSION"))
+            .env("OCEAN_TAURI_MANAGED_CLIENT", "1")
             .env("OCEAN_NO_BROWSER", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
