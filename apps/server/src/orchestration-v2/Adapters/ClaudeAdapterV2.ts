@@ -2905,6 +2905,8 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__ocean__ocean_worktree_list",
   "mcp__ocean__ocean_project_list",
   "mcp__ocean__ocean_project_read",
+  "mcp__ocean__ocean_notebook_read",
+  "mcp__ocean__ocean_temp_list",
   "mcp__ocean__ocean_thread_search",
   "mcp__ocean__ocean_preview_list",
   "mcp__ocean__ocean_environment_read",
@@ -2914,6 +2916,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__ocean__html_render",
   "mcp__ocean__send_to_user",
   "mcp__ocean__ocean_submit_output",
+  "mcp__ocean__vault_list",
 ];
 
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.

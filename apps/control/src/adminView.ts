@@ -187,7 +187,7 @@ export function devices(
 ) {
   return (
     table(
-      ["Account", "Device", "Platform", "OS", "App version", "Last seen (UTC)"],
+      ["Account", "Device", "Platform", "OS", "App version", "Last seen (UTC)", "Last IP"],
       data.devices.map(
         (device) => `<tr><td><strong>${escape(device.email)}</strong>${
           device.disabled
@@ -198,7 +198,8 @@ export function devices(
         }</td><td><strong>${escape(device.deviceId)}</strong>${
           device.stale ? '<br><span class="badge">Not seen for 90+ days</span>' : ""
         }</td><td>${escape(device.platform)}</td><td>${escape(device.os)}</td>
-      <td>${escape(device.appVersion)}</td><td>${date(device.lastSeen)}</td></tr>`,
+      <td>${escape(device.appVersion)}</td><td>${date(device.lastSeen)}</td>
+      <td>${escape(device.lastIp ?? "Unknown")}</td></tr>`,
       ),
       "No devices have reported yet. A device appears here after a signed-in client sends a heartbeat.",
     ) + pages(page, data.hasNext)

@@ -105,7 +105,11 @@ function openDatabase(filename: string) {
     transaction(() => {
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
       if (version === 0) db.exec(migration);
-      else if (version !== 1) throw new Error("Unsupported Ocean Control database version.");
+      if (version === 0 || version === 1) {
+        db.exec("ALTER TABLE devices ADD COLUMN last_ip TEXT; PRAGMA user_version = 2;");
+      } else if (version !== 2) {
+        throw new Error("Unsupported Ocean Control database version.");
+      }
     });
   } catch (error) {
     db.close();

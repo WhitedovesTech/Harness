@@ -16,6 +16,10 @@ vi.mock("../../account/accountSession", () => ({
   useAccountProfile: () => account.profile,
   signOut: account.signOut,
 }));
+vi.mock("../../state/environments", async (importOriginal) => ({
+  ...((await importOriginal()) as typeof import("../../state/environments")),
+  usePrimaryEnvironment: () => ({ label: "Studio PC" }),
+}));
 
 function renderMenu() {
   return render(
@@ -64,11 +68,14 @@ it("Log out calls signOut", async () => {
   expect(account.signOut).toHaveBeenCalledTimes(1);
 });
 
-it("falls back to Account while signed out", async () => {
+it("shows the device name and offers sign-in while signed out", async () => {
   account.profile = null;
-  await using _screen = await renderMenu();
+  await using screen = await renderMenu();
   const trigger = page.getByRole("button", { name: "Account menu" });
   await expect.element(trigger).toBeVisible();
-  expect(trigger.element().textContent).toBe("AAccount");
+  expect(trigger.element().textContent).toBe("SStudio PC");
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole("menuitem", { name: "Sign in" }));
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/settings/account"));
   account.profile = { email: "ada@example.com", displayName: "Ada Lovelace" };
 });

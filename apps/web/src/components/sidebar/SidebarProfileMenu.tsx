@@ -1,8 +1,9 @@
-import { ChartColumnIcon, LogOutIcon, SettingsIcon } from "lucide-react";
+import { ChartColumnIcon, LogInIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { signOut, useAccountProfile } from "../../account/accountSession";
+import { usePrimaryEnvironment } from "../../state/environments";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SidebarMenuButton, useSidebar } from "../ui/sidebar";
 
@@ -10,13 +11,25 @@ export function SidebarProfileMenu({ rail = false }: { rail?: boolean }) {
   const gt = useGT();
   const navigate = useNavigate();
   const profile = useAccountProfile();
+  const deviceName = usePrimaryEnvironment()?.label;
   const { isMobile, setOpenMobile } = useSidebar();
-  const name = profile?.displayName ?? profile?.email ?? gt("Account");
+  const name = profile?.displayName?.trim() || profile?.email || deviceName || gt("Account");
   const initial = name.trim().charAt(0).toUpperCase() || "?";
-  const open = (to: "/settings" | "/usage") => {
+  const open = (to: "/settings" | "/settings/account" | "/usage") => {
     if (isMobile) setOpenMobile(false);
     void navigate({ to });
   };
+  const accountAction = profile ? (
+    <MenuItem onClick={() => void signOut()}>
+      <LogOutIcon />
+      {gt("Log out")}
+    </MenuItem>
+  ) : (
+    <MenuItem onClick={() => open("/settings/account")}>
+      <LogInIcon />
+      {gt("Sign in")}
+    </MenuItem>
+  );
 
   if (rail) {
     return (
@@ -47,10 +60,7 @@ export function SidebarProfileMenu({ rail = false }: { rail?: boolean }) {
             {gt("Usage")}
           </MenuItem>
           <MenuSeparator />
-          <MenuItem onClick={() => void signOut()}>
-            <LogOutIcon />
-            {gt("Log out")}
-          </MenuItem>
+          {accountAction}
         </MenuPopup>
       </Menu>
     );
@@ -84,10 +94,7 @@ export function SidebarProfileMenu({ rail = false }: { rail?: boolean }) {
           {gt("Usage")}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem onClick={() => void signOut()}>
-          <LogOutIcon />
-          {gt("Log out")}
-        </MenuItem>
+        {accountAction}
       </MenuPopup>
     </Menu>
   );

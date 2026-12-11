@@ -20,6 +20,8 @@ Without SMTP, verification and password-reset codes are printed to the process l
 
 In **Releases**, upload a Tauri v2 signed updater artifact and its matching `.sig` file. Select **Set latest** to publish that version for its target. A historical published release can be selected again, while clients with equal or newer versions receive no update. **Withdraw** removes the release from the update API and blocks new downloads.
 
+**Devices** shows each signed-in device’s last heartbeat, including the app version, platform, and IP address observed by Control. Devices that have never reported an address show **Unknown**.
+
 | Environment variable            | Value                                                                                                                                                       |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CONTROL_MASTER_KEY`            | Required, 32 random bytes in unpadded base64url. Protect this alongside the database backups.                                                               |

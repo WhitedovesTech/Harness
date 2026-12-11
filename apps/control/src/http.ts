@@ -293,7 +293,7 @@ export async function createControlServer(
       api(ControlApi.changePassword, (input, token, ip) => auth.changePassword(token, input, ip)),
       api(ControlApi.forgotPassword, (input, _, ip) => auth.forgotPassword(input, ip)),
       api(ControlApi.resetPassword, (input, _, ip) => auth.resetPassword(input, ip)),
-      api(ControlApi.heartbeat, (input, token) => auth.heartbeat(token, input)),
+      api(ControlApi.heartbeat, (input, token, ip) => auth.heartbeat(token, input, ip)),
       api(ControlApi.devices, (_, token) => auth.devices(token)),
       api(ControlApi.getVault, (_, token) => auth.getVault(token)),
       api(ControlApi.putVault, (input, token) => auth.putVault(token, input)),

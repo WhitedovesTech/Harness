@@ -9263,20 +9263,23 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   describe("a model change after a Claude Code update", () => {
-    /** An install as the Claude installer lays it out: one file per version and a link. */
+    // Windows needs no symlink privilege for a directory junction, and realpath still changes.
     const makeInstall = Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
+      const platform = yield* HostProcess.Platform;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-program-" });
-      const link = NodePath.join(root, "claude");
+      const current = NodePath.join(root, "current");
+      const binary = platform === "win32" ? "claude.exe" : "claude";
       const install = (version: string) => {
-        const file = NodePath.join(root, version);
-        NodeFS.writeFileSync(file, "#!/bin/sh\n", { mode: 0o755 });
-        NodeFS.rmSync(link, { force: true });
-        NodeFS.symlinkSync(file, link);
+        const directory = NodePath.join(root, version);
+        NodeFS.mkdirSync(directory);
+        NodeFS.writeFileSync(NodePath.join(directory, binary), "#!/bin/sh\n", { mode: 0o755 });
+        NodeFS.rmSync(current, { force: true });
+        NodeFS.symlinkSync(directory, current, platform === "win32" ? "junction" : "dir");
       };
       install("1.0.0");
       return {
-        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath: link },
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, binaryPath: NodePath.join(current, binary) },
         update: () => install("1.0.1"),
       };
     });

@@ -481,22 +481,27 @@ test("admin devices page shows recorded heartbeats bounded, escaped, and without
   // Device fields are client-supplied, so the admin page must render them as text, not markup.
   expect(
     (
-      await app.api(
-        "POST",
-        "/devices/heartbeat",
-        {
+      await app.request("/v1/devices/heartbeat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer " + verified.token,
+          "x-forwarded-for": "203.0.113.42",
+        },
+        body: JSON.stringify({
           deviceId: "audit-host",
           os: "Windows <b>11</b>",
           platform: "desktop",
           appVersion: "3.1.0",
-        },
-        verified.token,
-      )
+        }),
+      })
     ).status,
   ).toBe(204);
   {
     using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
-    db.prepare("INSERT INTO devices VALUES(?,?,?,?,?,?)").run(
+    db.prepare(
+      "INSERT INTO devices(user_id,device_id,os,platform,app_version,last_seen) VALUES(?,?,?,?,?,?)",
+    ).run(
       verified.user.id,
       "stale-host",
       "Linux",
@@ -513,7 +518,10 @@ test("admin devices page shows recorded heartbeats bounded, escaped, and without
   expect(devicesPage).toContain("Windows &lt;b&gt;11&lt;/b&gt;");
   expect(devicesPage).not.toContain("<b>11</b>");
   expect(devicesPage).toContain("3.1.0");
+  expect(devicesPage).toContain("<td>127.0.0.1</td>");
+  expect(devicesPage).not.toContain("203.0.113.42");
   expect(devicesPage).toContain("stale-host");
+  expect(devicesPage).toContain("<td>Unknown</td>");
   expect(devicesPage).toContain("Not seen for 90+ days");
   expect(devicesPage).not.toContain(verified.token);
   expect(devicesPage).not.toContain("Coming soon.");
@@ -537,7 +545,9 @@ test("admin devices page paginates at 50 rows with a stable order", async () => 
   const seen = 1_700_000_000_000;
   {
     using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
-    const insert = db.prepare("INSERT INTO devices VALUES(?,?,?,?,?,?)");
+    const insert = db.prepare(
+      "INSERT INTO devices(user_id,device_id,os,platform,app_version,last_seen) VALUES(?,?,?,?,?,?)",
+    );
     db.exec("BEGIN");
     try {
       for (const index of Array.from({ length: 55 }, (_, n) => n)) {

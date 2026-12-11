@@ -449,7 +449,11 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     );
   });
 
-  const heartbeat = Effect.fn("Auth.heartbeat")(function* (token: string, input: Device) {
+  const heartbeat = Effect.fn("Auth.heartbeat")(function* (
+    token: string,
+    input: Device,
+    ip: string,
+  ) {
     yield* attempt(() =>
       db.transaction(() => {
         const { id } = user(token);
@@ -464,14 +468,17 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
           throw new ControlError({ code: "conflict" });
         }
         db.run(
-          "INSERT INTO devices VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,device_id) DO UPDATE SET " +
-            "os = excluded.os, platform = excluded.platform, app_version = excluded.app_version, last_seen = excluded.last_seen",
+          "INSERT INTO devices(user_id,device_id,os,platform,app_version,last_seen,last_ip) " +
+            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,device_id) DO UPDATE SET " +
+            "os = excluded.os, platform = excluded.platform, app_version = excluded.app_version, " +
+            "last_seen = excluded.last_seen, last_ip = excluded.last_ip",
           id,
           input.deviceId,
           input.os,
           input.platform,
           input.appVersion,
           now,
+          ip === "unknown" ? null : ip,
         );
       }),
     );
@@ -544,9 +551,10 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
         platform: string;
         app_version: string;
         last_seen: number;
+        last_ip: string | null;
       }>(
         "SELECT u.email, u.disabled, u.verified_at, d.device_id, d.os, d.platform, " +
-          "d.app_version, d.last_seen FROM devices d JOIN users u ON u.id = d.user_id " +
+          "d.app_version, d.last_seen, d.last_ip FROM devices d JOIN users u ON u.id = d.user_id " +
           "ORDER BY d.last_seen DESC, u.email ASC, d.device_id ASC LIMIT 51 OFFSET ?",
         page * 50,
       );
@@ -561,6 +569,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
           platform: device.platform,
           appVersion: device.app_version,
           lastSeen: device.last_seen,
+          lastIp: device.last_ip,
           // Heartbeat prunes devices unseen for 90 days, but only when that user next
           // heartbeats, so older rows can remain listed here.
           stale: device.last_seen < now - 90 * day,
