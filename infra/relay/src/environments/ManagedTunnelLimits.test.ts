@@ -349,9 +349,7 @@ describe("ManagedTunnelLimits", () => {
   );
 
   it.effect("allows a reservation while the account is under the default cap", () =>
-    Effect.gen(function* () {
-      yield* reserve({ activeTunnels: 2 });
-    }),
+    reserve({ activeTunnels: 2 }),
   );
 
   it.effect("enforces the default cap", () =>
@@ -376,8 +374,6 @@ describe("ManagedTunnelLimits", () => {
   );
 
   it.effect("lets an environment holding a slot relink at the cap", () =>
-    Effect.gen(function* () {
-      yield* reserve({ activeTunnels: 10, ownSlot: true });
-    }),
+    reserve({ activeTunnels: 10, ownSlot: true }),
   );
 });

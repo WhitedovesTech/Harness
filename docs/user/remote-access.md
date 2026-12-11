@@ -14,9 +14,9 @@ Ocean Connect links your host to your other devices without router port-forwardi
 
 By default, any device signed into your Ocean Connect account can connect. Turn on **Require approval for new devices** in **Settings → Sharing & access** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device or via `t3 auth connect-device approve <code>`. Revoke devices anytime in **Settings → Sharing & access** or `t3 auth connect-device revoke <code>`.
 
-### More machines with T3 Chat
+### More machines
 
-Free Ocean Connect accounts can link up to **3 host machines** (phones and browsers don't count). Link a paid T3 Chat account from your account menu → **T3 Chat → Link T3 Chat** to raise the limit to **10** (Pro) or **100** (Premier).
+Free Ocean Connect accounts can link up to **3 host machines** (phones and browsers don't count). Deregister an unused host to free a slot.
 
 ## Pair over a LAN or private network
 
