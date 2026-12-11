@@ -90,26 +90,28 @@ async fn update_access(state: &AppState) -> Option<UpdateAccess> {
         .ok()
 }
 
-fn update_request(access: &UpdateAccess, version: &str) -> Option<(url::Url, String)> {
-    let loopback = matches!(
-        access.address.host_str(),
-        Some("127.0.0.1" | "localhost" | "[::1]")
-    );
-    if access.address.scheme() != "https" && !(access.address.scheme() == "http" && loopback) {
-        return None;
+fn update_transport_allowed(address: &url::Url, debug: bool) -> bool {
+    let loopback = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    address.scheme() == "https" || (debug && address.scheme() == "http" && loopback)
+}
+
+fn update_request(access: &UpdateAccess, version: &str) -> Result<(url::Url, String), String> {
+    // NTREA: Control update checks use HTTPS in release; debug may use local loopback servers.
+    if !update_transport_allowed(&access.address, cfg!(debug_assertions)) {
+        return Err("Control updates require HTTPS outside debug builds".into());
     }
     let target = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "windows-x86_64",
         ("macos", "aarch64") => "darwin-aarch64",
         ("macos", "x86_64") => "darwin-x86_64",
         ("linux", "x86_64") => "linux-x86_64",
-        _ => return None,
+        _ => return Err("Updates are not available for this platform yet".into()),
     };
     let endpoint = access
         .address
         .join(&format!("/v1/updates/{target}/{version}"))
-        .ok()?;
-    Some((endpoint, format!("Bearer {}", access.token)))
+        .map_err(|error| error.to_string())?;
+    Ok((endpoint, format!("Bearer {}", access.token)))
 }
 
 #[cfg(test)]
@@ -117,12 +119,21 @@ mod control_update_tests {
     use super::*;
 
     #[test]
+    fn update_transport_policy() {
+        let http_loopback = url::Url::parse("http://localhost:3000").unwrap();
+        let http_remote = url::Url::parse("http://control.example.test").unwrap();
+        assert!(!update_transport_allowed(&http_loopback, false));
+        assert!(update_transport_allowed(&http_loopback, true));
+        assert!(!update_transport_allowed(&http_remote, true));
+    }
+
+    #[test]
     fn control_update_request_has_the_session_header() {
         let access = UpdateAccess {
             address: "https://control.example.test".parse().unwrap(),
             token: "test-session".into(),
         };
-        if let Some((endpoint, bearer)) = update_request(&access, "1.2.3") {
+        if let Ok((endpoint, bearer)) = update_request(&access, "1.2.3") {
             assert_eq!(endpoint.origin(), access.address.origin());
             assert!(endpoint.path().starts_with("/v1/updates/"));
             assert!(endpoint.path().ends_with("/1.2.3"));
@@ -153,10 +164,14 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
             }
             return;
         };
-        let Some((endpoint, bearer)) =
-            update_request(&access, &app.package_info().version.to_string())
-        else {
-            return;
+        let (endpoint, bearer) = match update_request(&access, &app.package_info().version.to_string()) {
+            Ok(request) => request,
+            Err(error) => {
+                if interactive {
+                    show_message_dialog_async(app, "Ocean Update".into(), error, MessageDialogKind::Error);
+                }
+                return;
+            }
         };
         let updater = match app
             .updater_builder()
