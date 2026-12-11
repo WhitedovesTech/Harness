@@ -5,6 +5,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
@@ -273,6 +274,7 @@ it.live("streams live Gemini partial transcripts and finalizes over /ws/voice", 
         ),
       ),
     );
+    yield* cloud.setKey("gemini", Redacted.make("test-gemini-key"));
     const fakeGeminiLayer = Layer.succeed(
       CloudSpeech.GeminiLiveWebSocketFactory,
       () =>
@@ -353,6 +355,7 @@ it.live("forwards CloudSpeechError messages over /ws/voice if Gemini fails mid-s
         ),
       ),
     );
+    yield* cloud.setKey("gemini", Redacted.make("test-gemini-key"));
     const fakeGeminiLayer = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, () => {
       activeSocket = new FakeGeminiSocket((ws, payload) => {
         if ("setup" in payload) ws.emitJson({ setupComplete: {} });
