@@ -18,7 +18,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 
 const T3_CONNECT_NAME = "Ocean Connect";
 
-export function formatDesktopSshTarget(target: DesktopSshEnvironmentTarget): string {
+function formatDesktopSshTarget(target: DesktopSshEnvironmentTarget): string {
   const authority = target.username ? `${target.username}@${target.hostname}` : target.hostname;
   return target.port ? `${authority}:${target.port}` : authority;
 }

@@ -9,7 +9,7 @@ interface Props {
   url: string;
   code: number;
   description: string;
-  onReload: () => void;
+  onReload?: () => void;
   move?: { readonly label: string; readonly onMove: () => void };
 }
 
@@ -123,9 +123,11 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
               {move.label}
             </Button>
           ) : null}
-          <Button type="button" size="sm" onClick={onReload}>
-            <T>Reload</T>
-          </Button>
+          {onReload ? (
+            <Button type="button" size="sm" onClick={onReload}>
+              <T>Reload</T>
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

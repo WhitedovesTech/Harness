@@ -8,7 +8,6 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "~/connection/catalog";
-import { isElectron } from "~/env";
 import { isPreviewSupportedInRuntime } from "~/previewStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
@@ -70,17 +69,11 @@ export function usePreviewAvailable(environmentId: EnvironmentId | null): boolea
 }
 
 export function rendersServerTabNatively(
-  environmentId: EnvironmentId,
-  primaryEnvironmentId: EnvironmentId | null,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
+  _environmentId: EnvironmentId,
+  _primaryEnvironmentId: EnvironmentId | null,
+  _snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
 ): boolean {
-  return (
-    isElectron &&
-    snapshot?.runtime === "server" &&
-    !snapshot.headless &&
-    primaryEnvironmentId !== null &&
-    environmentId === primaryEnvironmentId
-  );
+  return false;
 }
 
 export function useRendersServerTabNatively(

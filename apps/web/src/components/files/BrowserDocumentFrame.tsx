@@ -37,7 +37,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
 
@@ -116,10 +115,8 @@ function PdfDocumentRevision(props: {
 }) {
   const [src] = useState(props.src);
   const openLink = useOpenLink(props.threadRef);
-  // The Electron shell does not enable PDF plugins. WebKit embeds on iOS
-  // expose only the first page, even when pdfViewerEnabled reports support.
+  // WebKit embeds on iOS expose only the first page, even when pdfViewerEnabled reports support.
   const native =
-    !isElectron &&
     navigator.pdfViewerEnabled &&
     !/iPad|iPhone|iPod/.test(navigator.userAgent) &&
     !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

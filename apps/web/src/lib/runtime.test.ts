@@ -11,60 +11,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const answers = (...values: Array<boolean | null>) => {
-  let call = 0;
-  return () => values[Math.min(call++, values.length - 1)] ?? null;
-};
-
 describe("web runtime relay telemetry policy", () => {
   it.each([
     {
-      surface: "desktop opt-out",
-      desktopBridge: { getRelayTelemetryEnabled: () => false },
-      exports: false,
-    },
-    {
-      surface: "desktop enabled",
-      desktopBridge: { getRelayTelemetryEnabled: () => true },
-      exports: true,
-    },
-    {
-      // The desktop host reads the login shell after the renderer has started.
-      surface: "desktop enabled once the login shell is read",
-      desktopBridge: { getRelayTelemetryEnabled: answers(null, true) },
-      exports: true,
-    },
-    {
-      surface: "desktop opt-out found in the login shell",
-      desktopBridge: { getRelayTelemetryEnabled: answers(null, false, true) },
-      exports: false,
-    },
-    {
       surface: "browser before its server has answered",
-      desktopBridge: undefined,
       exports: false,
     },
     {
       surface: "browser whose server opted out",
-      desktopBridge: undefined,
       server: false,
       exports: false,
     },
     {
       surface: "browser whose server allows it",
-      desktopBridge: undefined,
       server: true,
       exports: true,
     },
     {
       // The hosted app is served by no T3 server, so nothing can answer for it.
       surface: "hosted app",
-      desktopBridge: undefined,
       location: new URL("https://app.example.test/"),
       exports: true,
     },
   ])("applies $surface before the first relay span", async (surface) => {
-    const { desktopBridge, exports } = surface;
+    const { exports } = surface;
     vi.resetModules();
     vi.stubEnv("OCEAN_TELEMETRY_ENABLED", "false");
     vi.stubEnv("OCEAN_OTEL_SDK_DISABLED", "true");
@@ -74,7 +44,6 @@ describe("web runtime relay telemetry policy", () => {
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_TOKEN", "test-token");
     vi.stubEnv("VITE_HOSTED_APP_URL", "https://app.example.test");
     vi.stubGlobal("window", {
-      desktopBridge,
       location: "location" in surface ? surface.location : undefined,
     });
     const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));

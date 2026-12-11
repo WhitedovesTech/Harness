@@ -2,12 +2,6 @@ import { RunId } from "@ocean/contracts";
 import type { TimestampFormat } from "@ocean/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-// The 12-hour clock follows the host locale (en-IN prints "5:30 pm"), and the timestamp module
-// reads it at import, so pin it to en-US before the import below runs.
-vi.hoisted(() => {
-  vi.stubGlobal("window", { desktopBridge: { getSystemLocale: () => "en-US" } });
-});
-
 import { usageLimitRecoveryBannerItem } from "./UsageLimitRecoveryBanner";
 
 const stoppedAt = new Date(2026, 9, 20, 12, 0);
@@ -29,7 +23,11 @@ function bannerItem(resetAt: Date, timestampFormat: TimestampFormat = "24-hour")
 
 describe("usageLimitRecoveryBannerItem", () => {
   it.each([
-    ["12-hour", "Resets 5:30 PM"],
+    // The 12-hour clock follows the host locale, so build the expected time with the same Intl call.
+    [
+      "12-hour",
+      `Resets ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(2026, 9, 20, 17, 30))}`,
+    ],
     ["24-hour", "Resets 17:30"],
   ] as const)("formats a same-day reset with the %s setting", (timestampFormat, expected) => {
     using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());

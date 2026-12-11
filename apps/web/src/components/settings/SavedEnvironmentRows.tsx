@@ -568,8 +568,8 @@ function ConfiguredCloudLinkRow({
   readonly canManageRelay: boolean;
   readonly connectDeviceApproval: ConnectDeviceApprovalControl | null;
 }) {
-  const setting = useSearchableSetting();
   const gt = useGT();
+  const setting = useSearchableSetting();
   const updateEnvironmentSettings = useUpdateEnvironmentSettings(environmentId);
   const {
     isSignedIn,
@@ -721,7 +721,7 @@ function ConfiguredCloudLinkRow({
     <>
       {showSwitch ? (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt("Ocean Connect")}
           description={
             connectDenial !== undefined && !managedTunnelActive
               ? connectDenial
@@ -770,14 +770,14 @@ function ConfiguredCloudLinkRow({
         </SettingsRow>
       ) : linkRevoked ? (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt("Ocean Connect")}
           description={gt(
             "This environment was removed from Ocean Connect. Run `t3 connect link` on the host to link it again.",
           )}
         />
       ) : (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt("Ocean Connect")}
           description={gt("Run `t3 connect link` on the host, then restart Ocean there.")}
         />
       )}

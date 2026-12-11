@@ -1,4 +1,5 @@
 import { m } from "../i18n/messages";
+import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { thrownErrorMessage } from "@ocean/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -11,11 +12,10 @@ import { linkOptions, useNavigate, useParams, useRouter } from "@tanstack/react-
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
-import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
-import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
+import { resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
@@ -57,21 +57,6 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const PREVIEW_FORWARDED_COMMANDS = [
-  "workspace.focusNext",
-  "workspace.focusPrevious",
-  "sidebar.toggle",
-  "rightPanel.toggle",
-  "rightPanel.toggleMaximized",
-  "rightPanel.new",
-  "rightPanel.close",
-  "preview.focusUrl",
-  "preview.zoomIn",
-  "preview.zoomOut",
-  "preview.resetZoom",
-  "preview.find",
-] as const;
-
 const isGlobalPullRequests = (ref: ScopedThreadRef) =>
   scopedThreadKey(ref) === scopedThreadKey(PULL_REQUESTS_PANEL_REF);
 const isGlobalIssues = (ref: ScopedThreadRef) =>
@@ -100,7 +85,6 @@ export function ReopenClosedViewShortcut() {
     (state) => selectActiveRightPanel(state.byThreadKey, threadRef) === "preview",
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
   const openPreview = useAtomCommand(previewEnvironment.open);
   const pending = useRef(Promise.resolve());
   type ReopenNavigation = { location: typeof router.history.location };
@@ -244,51 +228,10 @@ export function ReopenClosedViewShortcut() {
       if (!event.repeat) enqueueReopen();
     };
     window.addEventListener("keydown", onKeyDown, true);
-    const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
-      if (action === "view.reopenClosed" && !isCommandPaletteOpen()) enqueueReopen();
-    });
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      unsubscribe?.();
     };
   }, [keybindings, previewOpen, terminalOpen]);
-
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- registers forwarded shortcut chords with the desktop preview bridge and clears them on cleanup
-  useEffect(() => {
-    const preview = window.desktopBridge?.preview;
-    if (!preview) return;
-    const options = {
-      context: {
-        previewFocus: true,
-        previewOpen: true,
-        rightPanelOpen: true,
-        terminalFocus: false,
-        terminalOpen,
-        editableFocus: false,
-        modelPickerOpen: false,
-        isDesktop: true,
-        isWeb: false,
-      },
-    };
-    // Guest browser processes miss app keydown listeners; desktop forwards the chords as menu actions.
-    const commands = [
-      ...(hasHistory ? (["view.reopenClosed"] as const) : []),
-      ...PREVIEW_FORWARDED_COMMANDS,
-    ];
-    void preview
-      .setForwardedShortcuts(
-        commands.flatMap((command) =>
-          effectiveShortcutsForCommand(keybindings, command, options).map((shortcut) => ({
-            command,
-            shortcut,
-          })),
-        ),
-      )
-      .catch(() => undefined);
-    return () => {
-      void preview.setForwardedShortcuts([]).catch(() => undefined);
-    };
-  }, [hasHistory, keybindings, terminalOpen]);
 
   return null;
 }

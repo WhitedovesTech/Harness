@@ -1,9 +1,5 @@
 import type { ConnectionTarget } from "@ocean/client-runtime/connection";
-import {
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
-  type DesktopBridge,
-  type DesktopEnvironmentBootstrap,
-} from "@ocean/contracts";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "@ocean/contracts";
 
 const DESKTOP_LOCAL_CONNECTION_ID_PREFIX = "local:";
 
@@ -43,7 +39,9 @@ export interface DesktopSecondaryBootstrapsReader {
 
 /** Empty reads clear the snapshot; failed reads retain platform registrations. */
 export function createDesktopSecondaryBootstrapsReader(
-  resolveBridge: () => Pick<DesktopBridge, "getLocalEnvironmentBootstraps"> | undefined,
+  resolveBridge: () =>
+    | { readonly getLocalEnvironmentBootstraps: () => ReadonlyArray<DesktopEnvironmentBootstrap> }
+    | undefined,
 ): DesktopSecondaryBootstrapsReader {
   let snapshot: ReadonlyArray<DesktopEnvironmentBootstrap> = [];
 
@@ -89,9 +87,7 @@ export function createDesktopSecondaryBootstrapsReader(
   };
 }
 
-const desktopSecondaryBootstrapsReader = createDesktopSecondaryBootstrapsReader(
-  () => window.desktopBridge,
-);
+const desktopSecondaryBootstrapsReader = createDesktopSecondaryBootstrapsReader(() => undefined);
 
 export function readDesktopSecondaryBootstrapsResult(): DesktopSecondaryBootstrapsRead {
   return desktopSecondaryBootstrapsReader.readResult();

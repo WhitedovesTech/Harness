@@ -1,4 +1,4 @@
-import type { ClientSettingsPatch, DesktopSnapShotState, SnapShotSound } from "@ocean/contracts";
+import type { DesktopSnapShotState, SnapShotSound } from "@ocean/contracts";
 import { msg } from "gt-react";
 
 import { isTauri } from "../../env";
@@ -95,28 +95,6 @@ export function snapShotSetupComplete(
 
 export type SnapShotSoundSelection = SnapShotSound | "off";
 
-export function snapShotFeedbackUnavailableMessage(
-  state: DesktopSnapShotState | null,
-  resolve: MessageResolver = m,
-): string | undefined {
-  if (state?.mode !== "portal" || state.linuxFeedbackAvailable) return undefined;
-  if (state.linuxBackend === "hyprland")
-    return state.hyprlandHelper?.status === "ready"
-      ? resolve(msg("Capture effects aren't available on this desktop."))
-      : resolve(msg("Install or update the capture helper to enable effects."));
-  if (state.linuxBackend === "niri")
-    return resolve(msg("Capture effects aren't available on Niri."));
-  if (state.linuxBackend === "kde")
-    return state.kdeHelper?.status === "ready"
-      ? resolve(msg("Capture effects aren't available on this desktop."))
-      : resolve(msg("Install or update the capture helper to enable effects."));
-  return state.linuxBackend === "gnome-extension"
-    ? resolve(msg("Update the GNOME extension, then sign out and back in to enable effects."))
-    : captureSetupBackend(state) === "gnome"
-      ? resolve(msg("Finish extension setup to enable effects."))
-      : resolve(msg("Capture effects aren't available on this desktop."));
-}
-
 export function snapShotDescription(
   state: DesktopSnapShotState | null,
   resolve: MessageResolver = m,
@@ -126,33 +104,14 @@ export function snapShotDescription(
     : resolve(msg("Capture a window and attach it to your current draft."));
 }
 
-export function snapShotAccessibilityUnavailableMessage(
-  state: DesktopSnapShotState | null,
-  resolve: MessageResolver = m,
-): string | undefined {
-  if (state?.mode !== "portal") return undefined;
-  if (state.linuxBackend === "picker" || state.linuxBackend === "screenshot-portal")
-    return resolve(msg("This desktop only provides a screenshot."));
-  return undefined;
-}
-
 export function snapShotUnavailableMessage(
   hasBridge: boolean,
   resolve: MessageResolver = m,
 ): string | undefined {
   if (hasBridge) return undefined;
-  if (typeof window !== "undefined" && window.desktopBridge) {
-    return resolve(msg("Update the desktop app to use snapshots."));
-  }
   return isTauri()
     ? resolve(msg("Window snapshots are not available in this desktop build."))
     : resolve(msg("Only available in the desktop app."));
-}
-
-export function snapShotSoundPatch(sound: SnapShotSoundSelection): ClientSettingsPatch {
-  return sound === "off"
-    ? { snapShotPlaySound: false }
-    : { snapShotPlaySound: true, snapShotSound: sound };
 }
 
 export function createRecordingRequestTracker() {

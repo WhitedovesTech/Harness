@@ -5,7 +5,6 @@ import { T, useGT } from "gt-react";
 import { FileCode2Icon } from "lucide-react";
 import { lazy, Suspense, useState, type MouseEvent } from "react";
 
-import { isElectron } from "~/env";
 import { type FileContextMenuAction, useFileContextMenu } from "../../fileContextMenu";
 import { cn } from "../../lib/utils";
 import { readLocalApi } from "../../localApi";
@@ -148,11 +147,7 @@ export function WorkflowsPage() {
             paneOpen ? "hidden md:flex" : "flex",
           )}
         >
-          <WorkspacePageHeader
-            electron={isElectron}
-            reserveNativeControls={!paneOpen}
-            className="border-b"
-          >
+          <WorkspacePageHeader reserveNativeControls={!paneOpen} className="border-b">
             <WorkspaceBreadcrumb ariaLabel={gt("Workflows breadcrumb")} className="flex-1">
               <WorkspaceBreadcrumbItem current={!editing}>
                 {editing ? (

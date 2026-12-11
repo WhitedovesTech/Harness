@@ -17,11 +17,11 @@ function viewportSnapshot(viewport: VisualViewport) {
   };
 }
 
-export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isDesktop: boolean) {
+export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined) {
   const listeners = new Set<() => void>();
   let viewportOpen = false;
-  const viewport = isDesktop ? undefined : win?.visualViewport;
-  const keyboard = isDesktop ? undefined : win?.navigator.virtualKeyboard;
+  const viewport = win?.visualViewport;
+  const keyboard = win?.navigator.virtualKeyboard;
   let previous = viewport ? viewportSnapshot(viewport) : undefined;
 
   const getSnapshot = () => {
@@ -59,7 +59,7 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
   };
 
   const subscribe = (listener: () => void) => {
-    if (isDesktop || !win) return () => {};
+    if (!win) return () => {};
     if (listeners.size === 0) {
       if (viewport) {
         previous = viewportSnapshot(viewport);

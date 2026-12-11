@@ -62,9 +62,8 @@ const noop = () => undefined;
 
 const isLoopbackUrl = (url: string | null) => url !== null && isLoopbackHost(new URL(url).hostname);
 
-// A loopback server can receive the provider's callback itself, unless the
-// desktop shell offers to catch it on the client.
-const prefersClientCallback = (local: boolean) => !local || window.desktopBridge !== undefined;
+// A loopback server can receive the provider's callback itself.
+const prefersClientCallback = (local: boolean) => !local;
 
 /**
  * How a sign-in started now reaches the provider. Read at use time, because a
@@ -81,12 +80,12 @@ function readSignInRouting(environmentId: EnvironmentId) {
     appAtomRegistry.get(environmentPresentations.presentationAtom(primaryEnvironmentId))?.connection
       .phase === "connected" &&
     isLoopbackUrl(readPreparedConnection(primaryEnvironmentId)?.httpBaseUrl ?? null) &&
-    (window.desktopBridge !== undefined || isLoopbackHost(window.location.hostname))
+    isLoopbackHost(window.location.hostname)
       ? primaryEnvironmentId
       : null;
   return {
     clientCallback,
-    remoteWeb: clientCallback && !window.desktopBridge,
+    remoteWeb: clientCallback,
     primaryAuthEnvironmentId,
   };
 }
@@ -326,7 +325,7 @@ function ManagedCodexSetup({
   const reconnectProfile = useAtomCommand(serverEnvironment.chatGptReconnectProfile, options);
   const importProfile = useAtomCommand(serverEnvironment.chatGptImportProfile, options);
   const clientCallback = !handoff && prefersClientCallback(local);
-  const remoteWeb = clientCallback && !window.desktopBridge;
+  const remoteWeb = clientCallback;
   const returnUrl = new URL(window.location.href);
   if (returnUrl.pathname === "/welcome") returnUrl.hash = `agents:${environmentId}`;
   if (returnUrl.pathname === "/settings/providers")
@@ -478,29 +477,9 @@ function ManagedCodexSetup({
     return run(() => cancelAuth({ environmentId, input: { instanceId, flowId: auth!.flowId! } }));
   };
 
-  const receivingCallback = useRef<string | null>(null);
-  const openPage = async (
-    authorizationUrl: string,
-    flowId: string | null,
-    viaClientCallback: boolean,
-  ) => {
+  const openPage = async (authorizationUrl: string) => {
     try {
-      const receive = window.desktopBridge?.receiveProviderAuthCallback;
-      if (receive && viaClientCallback && flowId) {
-        if (receivingCallback.current === authorizationUrl) {
-          await ensureLocalApi().shell.openExternal(authorizationUrl);
-          return;
-        }
-        receivingCallback.current = authorizationUrl;
-        const callbackUrl = await receive(authorizationUrl);
-        if (receivingCallback.current !== authorizationUrl) return;
-        receivingCallback.current = null;
-        await run(() =>
-          completeAuth({ environmentId, input: { instanceId, flowId, callbackUrl } }),
-        );
-      } else {
-        await ensureLocalApi().shell.openExternal(authorizationUrl);
-      }
+      await ensureLocalApi().shell.openExternal(authorizationUrl);
     } catch {
       setError(gt("Could not finish sign-in on this computer. Try again."));
     }
@@ -538,7 +517,7 @@ function ManagedCodexSetup({
             settle: settleHandoffAuthorizationPage,
             signal,
           }).then((page) => {
-            if (page && !signal.aborted) void openPage(page, null, false);
+            if (page && !signal.aborted) void openPage(page);
           });
         },
       );
@@ -571,7 +550,7 @@ function ManagedCodexSetup({
                 signal,
               })
         ).then((page) => {
-          if (page && !signal.aborted) void openPage(page, startedFlowId, clientCallback);
+          if (page && !signal.aborted) void openPage(page);
         });
       },
     );
@@ -618,15 +597,6 @@ function ManagedCodexSetup({
     // oxlint-disable-next-line react/set-state-in-effect -- Starting setup dispatches a server command, which marks itself pending before it awaits.
     if (autoStartHandled) startAutomatically();
   }, [autoStartHandled]);
-
-  // oxlint-disable-next-line ocean/no-unreasoned-state-sync -- cancels the desktop bridge provider auth callback when the URL changes or the card unmounts
-  useEffect(() => {
-    if (!clientCallback || !url || !window.desktopBridge) return;
-    return () => {
-      if (receivingCallback.current === url) receivingCallback.current = null;
-      void window.desktopBridge?.cancelProviderAuthCallback(url).catch(() => undefined);
-    };
-  }, [clientCallback, url]);
 
   const runtimeDescription =
     installation?.phase === "downloading"
@@ -710,7 +680,7 @@ function ManagedCodexSetup({
       onClick={() => {
         if (handoffQuery.data?.phase === "finished")
           void transferProfile(handoffQuery.data.profile);
-        else if (url) void openPage(url, auth?.flowId ?? null, clientCallback);
+        else if (url) void openPage(url);
       }}
     >
       {finishingSignIn

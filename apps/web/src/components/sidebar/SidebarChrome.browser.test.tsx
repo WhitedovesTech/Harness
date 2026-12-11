@@ -10,10 +10,6 @@ vi.mock("../../account/accountSession", () => ({
   signOut: vi.fn(async () => {}),
 }));
 
-vi.mock(import("./SidebarUpdatePill"), () => ({
-  SidebarUpdateArchitectureWarning: () => null,
-}));
-
 vi.mock(import("./SidebarThreadUndoNotice"), () => ({
   SidebarThreadUndoNotice: () => null,
 }));

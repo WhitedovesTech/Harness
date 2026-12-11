@@ -14,7 +14,7 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
-/* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
+/* Window Controls Overlay: active when the window exposes native titlebar control geometry. */
 @custom-variant wco (&:is(.wco, .wco *));
 /* Tauri frameless window: our own 36px title bar replaces the native frame. */
 @custom-variant tauri-frame (&:is([data-tauri-frame] *));
@@ -1832,10 +1832,6 @@ body {
   overscroll-behavior-y: none;
   padding-top: max(env(safe-area-inset-top), 0px);
   padding-right: var(--desktop-window-right-resize-inset);
-}
-
-.electron-windows {
-  --desktop-window-right-resize-inset: 6px;
 }
 
 /* App-chrome grain. Baked into each surface's own background (behind

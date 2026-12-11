@@ -36,28 +36,17 @@ If `t3` reports a server is already running, connect with `t3 pair` or pass a se
 
 ### Intel Macs
 
-There is no standalone `t3` binary for Intel Macs—use the desktop app, or build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
+There is no standalone `t3` binary for Intel Macs. Build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/ocean-app/ocean
-cd ocean && vp i && vp run build:desktop
+cd ocean && vp i && vp run --filter @ocean/web build && vp run --filter ocean build:bundle
 node apps/server/dist/bin.mjs
 ```
 
 ## Desktop app
 
-Download from [GitHub Releases](https://github.com/ocean-app/ocean/releases) or install via a package manager:
-
-| Platform                | Command                                                        |
-| ----------------------- | -------------------------------------------------------------- |
-| macOS                   | `brew install --cask t3-code`                                  |
-| Windows                 | `winget install T3Tools.Ocean` or `scoop install extras/ocean` |
-| Debian / Ubuntu         | `sudo apt install ./Ocean-*.deb`                               |
-| Arch Linux              | `yay -S ocean-bin` (or `yay -S ocean-nightly-bin`)             |
-| Nix (flakes, Nix 2.30+) | `nix profile add github:NixOS/nixpkgs/nixos-unstable#ocean`    |
-
-- **Linux AppImage**: `chmod +x ./Ocean-*.AppImage && ./Ocean-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt; update AUR packages via your AUR helper (`yay -Syu`).
-- **NixOS / Home Manager**: Add `pkgs.ocean` to `environment.systemPackages` or `home.packages` (`ocean-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
+The desktop app is a Tauri shell that bundles the server. The release workflow does not currently publish desktop installers, so there is no download or package-manager install for it yet.
 
 ### The `t3` command
 

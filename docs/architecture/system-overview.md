@@ -13,7 +13,7 @@ Connect relay/tunnel, and the provider runtimes only the server reaches.
 - Shared client runtime: [packages/client-runtime/src/connection/registry.ts](../../packages/client-runtime/src/connection/registry.ts)
 - Wire boundary: [packages/contracts/src/index.ts](../../packages/contracts/src/index.ts)
 - Ocean Connect link: [apps/server/src/cloud/CloudLink.ts](../../apps/server/src/cloud/CloudLink.ts)
-- Desktop shell (also hosts a server): [apps/desktop/src/main.ts](../../apps/desktop/src/main.ts)
+- Desktop shell (also hosts a server): [apps/tauri/src-tauri/src/lib.rs](../../apps/tauri/src-tauri/src/lib.rs)
 - Mobile shell: [apps/mobile/src/App.tsx](../../apps/mobile/src/App.tsx)
 - Control admin app: [apps/control/src/main.ts](../../apps/control/src/main.ts)
 - Prose: [01_architecture.md](../internals/01_architecture.md), [06_t3-connect.md](../internals/06_t3-connect.md), [00_glossary.md](../internals/00_glossary.md)

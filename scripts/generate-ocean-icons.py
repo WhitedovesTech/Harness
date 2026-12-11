@@ -358,10 +358,6 @@ def main() -> None:
     save_png(prod_img.resize((192, 192), Image.Resampling.LANCZOS), ROOT / "apps/web/public/icon-192x192.png")
     save_png(prod_img.resize((512, 512), Image.Resampling.LANCZOS), ROOT / "apps/web/public/icon-512x512.png")
 
-    # Desktop resources
-    save_ico(prod_img, ROOT / "apps/desktop/resources/icon.ico")
-    save_png(prod_img, ROOT / "apps/desktop/resources/icon.png")
-
     # Tauri v2 desktop icons (RGBA)
     tauri_icons = ROOT / "apps/tauri/src-tauri/icons"
     save_png(prod_img.resize((32, 32), Image.Resampling.LANCZOS).convert("RGBA"), tauri_icons / "32x32.png")

@@ -530,8 +530,7 @@ describe("MessagesTimeline work rows", () => {
       (anchor) => anchor.textContent === "Example Domain",
     );
     expect(link).toBeDefined();
-    // A _blank click the app leaves to the browser goes to Electron's popup handler, which
-    // sends it to the system browser.
+    // The app opens a _blank click itself and cancels the native navigation.
     let followedNatively = true;
     await act(async () => {
       followedNatively = link!.dispatchEvent(

@@ -3,7 +3,6 @@ import { T, useGT, useMessages } from "gt-react";
 import { Plug2Icon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { RefreshIcon } from "../ui/refresh-icon";
@@ -179,7 +178,6 @@ export function PullRequestsColumn({
       )}
     >
       <WorkspacePageHeader
-        electron={isElectron}
         reserveNativeControls={!rightPanelOpen}
         className="relative bg-background"
       >

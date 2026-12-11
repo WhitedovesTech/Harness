@@ -7,7 +7,6 @@ import {
   buildConnectCliClerkAuthorizeUrl,
   connectCliSignInRedirectUrl,
 } from "../../cloud/connectCliAuth";
-import { isElectron } from "../../env";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
@@ -36,10 +35,7 @@ export function ConnectCliAuthorizeSurface() {
       return;
     }
     clerk.openSignIn(
-      resolveClerkSignInProps(
-        connectCliSignInRedirectUrl(request, window.location.href),
-        isElectron,
-      ),
+      resolveClerkSignInProps(connectCliSignInRedirectUrl(request, window.location.href)),
     );
   };
   const openSignInOnLoad = useEffectEvent(openSignIn);

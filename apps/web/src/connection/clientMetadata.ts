@@ -2,26 +2,12 @@ import type {
   AuthClientMetadataDeviceType,
   AuthClientPresentationMetadata,
   ClientOs,
-  DesktopBridge,
 } from "@ocean/contracts";
 
 export interface BrowserIdentity {
   readonly userAgent: string;
   readonly platform: string;
   readonly maxTouchPoints: number;
-}
-
-function clientOsFromElectronPlatform(platform: string | undefined): ClientOs {
-  switch (platform) {
-    case "darwin":
-      return "macOS";
-    case "win32":
-      return "Windows";
-    case "linux":
-      return "Linux";
-    default:
-      return platform ? "other" : "unknown";
-  }
 }
 
 function isIpadosDesktopUserAgent(identity: BrowserIdentity): boolean {
@@ -73,19 +59,7 @@ export function clientPresentationMetadata(input: {
   readonly appVersion: string;
   readonly hosted: boolean;
   readonly identity: BrowserIdentity;
-  readonly desktopBridge: Pick<DesktopBridge, "getClientPlatform"> | undefined;
 }): AuthClientPresentationMetadata {
-  if (input.desktopBridge !== undefined) {
-    return {
-      // oxlint-disable-next-line ocean/no-untranslated-copy -- client label stored on the server
-      label: "Ocean Desktop",
-      deviceType: "desktop",
-      os: clientOsFromElectronPlatform(input.desktopBridge.getClientPlatform()),
-      surface: "desktop",
-      ...(input.appVersion === "0.0.0" ? {} : { appVersion: input.appVersion }),
-    };
-  }
-
   return {
     // oxlint-disable-next-line ocean/no-untranslated-copy -- client label stored on the server
     label: "Ocean Web",

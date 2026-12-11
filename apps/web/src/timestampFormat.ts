@@ -37,12 +37,7 @@ function resolveTimestampLocale(systemLocale: string | null | undefined): string
   }
 }
 
-function readHostSystemLocale(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.desktopBridge?.getSystemLocale() ?? null;
-}
-
-const timestampLocale = resolveTimestampLocale(readHostSystemLocale());
+const timestampLocale = resolveTimestampLocale(null);
 
 const WEEKDAY_INDEXES = [0, 1, 2, 3, 4, 5, 6] as const;
 type WeekdayIndex = (typeof WEEKDAY_INDEXES)[number];

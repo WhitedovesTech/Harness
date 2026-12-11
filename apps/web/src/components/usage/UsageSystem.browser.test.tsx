@@ -30,15 +30,6 @@ const snapshot = vi.hoisted(
           depth: 1,
           attribution: { threadId: "thread-1" },
         },
-        {
-          identity: { pid: 12, startTimeMs: 1 },
-          category: "electron-main",
-          name: "electron",
-          command: "electron",
-          cpuPercent: 5,
-          residentBytes: 200 * 1024 * 1024,
-          depth: 0,
-        },
       ],
       health: { native: { status: "healthy" } },
     }) as unknown as ResourceTelemetrySnapshot,
@@ -73,7 +64,6 @@ it("renders whole-machine meters and the sorted process table from the mocked st
   const processCells = page.getByRole("cell").filter({ hasText: "Codex" });
   await expect.element(processCells.first()).toBeVisible();
   await expect.element(page.getByText("Ocean server")).toBeVisible();
-  await expect.element(page.getByText("App window")).toBeVisible();
   await expect.element(page.getByText("400 MB")).toBeVisible();
   await expect.element(page.getByText("25%")).toBeVisible();
 

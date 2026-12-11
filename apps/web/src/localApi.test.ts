@@ -53,7 +53,6 @@ beforeEach(() => {
       value: globalThis,
     });
   }
-  Reflect.deleteProperty(testWindow(), "desktopBridge");
   Reflect.deleteProperty(testWindow(), "__OCEAN_TAURI__");
   Reflect.deleteProperty(testWindow(), "__TAURI_INTERNALS__");
   Object.defineProperty(testWindow(), "localStorage", {

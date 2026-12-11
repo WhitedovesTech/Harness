@@ -42,8 +42,8 @@ vp run dev
 ## OTLP configuration and kill switches
 
 - **Endpoints:** `OCEAN_OTLP_{TRACES,METRICS,LOGS}_URL` outrank standard `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT` and `OTEL_EXPORTER_OTLP_ENDPOINT`. `OCEAN_OTLP_HEADERS` / `OCEAN_OTLP_PROTOCOL` (`http/json` default) apply only to `OCEAN_OTLP_*` endpoints; `OTEL_EXPORTER_OTLP_*` endpoints read `OTEL_EXPORTER_OTLP_*` headers/protocol (`http/protobuf` default). See [user telemetry](../user/telemetry.md#export-diagnostics-to-your-own-receiver) for Settings precedence.
-- **Service names are fixed:** `ocean-server` (backend), `ocean-desktop` (Electron main, traces/logs only), and `ocean-web` (UI). `OTEL_SERVICE_NAME` is ignored—distinguish installs with `OTEL_RESOURCE_ATTRIBUTES` (e.g. `deployment.environment.name=staging`).
-- **Kill switches:** `OCEAN_OTEL_SDK_DISABLED` (outranks `OTEL_SDK_DISABLED`, accepts standard boolean spellings; `OTEL_SDK_DISABLED` only accepts `true`) disables all OTLP export in server and desktop while keeping local traces and stdout intact. `OTEL_{TRACES,METRICS,LOGS}_EXPORTER=none` disables a single signal unless overridden by `OCEAN_OTLP_*_URL`.
+- **Service names are fixed:** `ocean-server` (backend) and `ocean-web` (UI). `OTEL_SERVICE_NAME` is ignored—distinguish installs with `OTEL_RESOURCE_ATTRIBUTES` (e.g. `deployment.environment.name=staging`).
+- **Kill switches:** `OCEAN_OTEL_SDK_DISABLED` (outranks `OTEL_SDK_DISABLED`, accepts standard boolean spellings; `OTEL_SDK_DISABLED` only accepts `true`) disables all OTLP export in server and web while keeping local traces and stdout intact. `OTEL_{TRACES,METRICS,LOGS}_EXPORTER=none` disables a single signal unless overridden by `OCEAN_OTLP_*_URL`.
 - **Trace tuning:** `OCEAN_TRACE_FILE`, `OCEAN_TRACE_MAX_BYTES`, `OCEAN_TRACE_MAX_FILES`, `OCEAN_TRACE_MIN_LEVEL`, `OCEAN_TRACE_TIMING_ENABLED`.
 - **Instrumentation rules:** Trace operation boundaries via `Effect.fn("Service.operation")` (see [Effect services](../internals/02_effect-services.md)). Put high-cardinality IDs/paths on span attributes, never on metric labels.
 

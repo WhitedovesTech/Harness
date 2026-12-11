@@ -47,24 +47,15 @@ function readDataUrlBlob(src: string): Blob {
 async function fetchMediaBlob(src: string): Promise<Blob> {
   const response = await fetch(src).catch(() => null);
   if (response?.ok) return response.blob();
-  // An <img> can show media that fetch() may not read (CORS, CSP, cookies); desktop reads it natively.
-  const desktop = typeof window === "undefined" ? undefined : window.desktopBridge;
-  const native =
-    desktop && /^https?:/i.test(src) ? await desktop.readMedia(src).catch(() => null) : null;
-  if (native && native.status >= 200 && native.status < 300) {
-    return new Blob([new Uint8Array(native.data)], { type: native.mimeType });
-  }
-  const status = native?.status ?? response?.status;
+  const status = response?.status;
   if (status !== undefined)
     throw new Error(m(msg("The file could not be fetched (HTTP {status}).", { status })));
   throw new Error(
-    desktop
-      ? m(msg("The file could not be fetched. Check the connection and try again."))
-      : m(
-          msg(
-            "The file could not be fetched. The host may block browser access (CORS), or the connection may be unavailable.",
-          ),
-        ),
+    m(
+      msg(
+        "The file could not be fetched. The host may block browser access (CORS), or the connection may be unavailable.",
+      ),
+    ),
   );
 }
 

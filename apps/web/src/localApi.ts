@@ -60,7 +60,6 @@ export function createLocalApi(): LocalApi {
   return {
     dialogs: {
       pickFolder: async (options) => {
-        if (window.desktopBridge) return window.desktopBridge.pickFolder(options);
         const tauriWindow = window as TauriWindow;
         if (tauriWindow.__OCEAN_TAURI__) {
           const invoke = tauriWindow.__TAURI_INTERNALS__?.invoke;
@@ -82,14 +81,6 @@ export function createLocalApi(): LocalApi {
     },
     shell: {
       openExternal: async (url) => {
-        if (window.desktopBridge) {
-          const opened = await window.desktopBridge.openExternal(url);
-          if (!opened) {
-            throw new Error(m(msg("Unable to open link.")));
-          }
-          return;
-        }
-
         if (!isWebUrl(url)) throw new Error(m(msg("Unable to open link.")));
         const tauriWindow = window as TauriWindow;
         if (tauriWindow.__OCEAN_TAURI__) {
@@ -110,14 +101,8 @@ export function createLocalApi(): LocalApi {
         }
         window.open(url, "_blank", "noopener,noreferrer");
       },
-      openSystemSettings: async (pane) => {
-        if (!window.desktopBridge) {
-          throw new Error(m(msg("Unable to open System Settings.")));
-        }
-        const opened = await window.desktopBridge.openSystemSettings(pane);
-        if (!opened) {
-          throw new Error(m(msg("Unable to open System Settings.")));
-        }
+      openSystemSettings: async () => {
+        throw new Error(m(msg("Unable to open System Settings.")));
       },
     },
     contextMenu: {
@@ -125,30 +110,15 @@ export function createLocalApi(): LocalApi {
         items: readonly ContextMenuItem<T>[],
         position?: { x: number; y: number },
         source?: ContextMenuSource,
-      ): Promise<T | null> => {
-        if (window.desktopBridge) {
-          return window.desktopBridge.showContextMenu(items, position, source) as Promise<T | null>;
-        }
-        return showContextMenuFallback(items, position, source);
-      },
-      // Unlike native menus, the DOM fallback needs dismissal when underlying state disappears.
+      ): Promise<T | null> => showContextMenuFallback(items, position, source),
+      // The DOM menu needs dismissal when the state under it disappears.
       close: async () => {
-        if (!window.desktopBridge) {
-          dismissContextMenu();
-        }
+        dismissContextMenu();
       },
     },
     persistence: {
-      getClientSettings: async () => {
-        if (window.desktopBridge) {
-          return window.desktopBridge.getClientSettings();
-        }
-        return readBrowserClientSettings();
-      },
+      getClientSettings: async () => readBrowserClientSettings(),
       setClientSettings: async (settings) => {
-        if (window.desktopBridge) {
-          return window.desktopBridge.setClientSettings(settings);
-        }
         writeBrowserClientSettings(settings);
       },
     },
