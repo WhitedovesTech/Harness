@@ -5,7 +5,9 @@ mod webview;
 mod window_chrome;
 
 use serde::{Deserialize, Serialize};
-use server::{is_embedded_splash_url, is_exact_managed_origin, stop_child, ManagedServer};
+use server::{
+    is_embedded_splash_url, is_exact_managed_origin, splash_url, stop_child, ManagedServer,
+};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -359,7 +361,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
             return;
         }
         if let Some(main) = app.get_webview_window("main") {
-            if let Ok(splash) = "tauri://localhost/index.html".parse() {
+            if let Ok(splash) = splash_url().parse() {
                 let _ = main.navigate(splash);
             }
         }
@@ -862,7 +864,7 @@ fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
         if let Err(error) = window_chrome::uninstall(&window) {
             eprintln!("Could not restore the startup window frame: {error}");
         }
-        if let Ok(splash) = "tauri://localhost/index.html".parse() {
+        if let Ok(splash) = splash_url().parse() {
             let _ = window.navigate(splash);
         }
     }

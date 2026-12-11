@@ -71,7 +71,7 @@ fn check_readiness(port: u16, secret: &str) -> Result<(), String> {
     stream
         .set_write_timeout(Some(READINESS_TIMEOUT))
         .map_err(|e| e.to_string())?;
-    write!(stream, "GET {READINESS_PATH}?challenge={challenge} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").map_err(|e| e.to_string())?;
+    write!(stream, "GET {READINESS_PATH}?challenge={challenge} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").map_err(|e| e.to_string())?;
     let mut response = Vec::new();
     stream
         .take(4097)
@@ -153,7 +153,19 @@ pub fn resolve_node_bin_from(resource_dir: Option<&Path>, env_override: Option<&
 /// Return true if `url` belongs to Tauri's splash origin or the local Ocean server.
 pub fn is_embedded_splash_url(url: &Url) -> bool {
     (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
         || url.as_str() == "about:blank"
+}
+
+pub fn splash_url() -> &'static str {
+    #[cfg(windows)]
+    {
+        "http://tauri.localhost/index.html"
+    }
+    #[cfg(not(windows))]
+    {
+        "tauri://localhost/index.html"
+    }
 }
 
 pub fn is_exact_managed_origin(url: &Url, server_port: u16) -> bool {
@@ -315,7 +327,10 @@ impl ManagedServer {
         retained_port: Option<u16>,
     ) -> Result<Self, String> {
         let entry = resolve_server_entry(resource_dir)?;
-        let port = retained_port.unwrap_or(pick_free_port()?);
+        let port = match retained_port {
+            Some(port) => port,
+            None => pick_free_port()?,
+        };
         let node_bin = resolve_node_bin(resource_dir);
         let mut entropy = [0_u8; 32];
         getrandom::fill(&mut entropy)
@@ -664,10 +679,17 @@ mod tests {
 
     #[test]
     fn separates_splash_and_exact_managed_origins() {
-        for raw in ["tauri://localhost/index.html", "about:blank"] {
+        for raw in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/index.html",
+            "about:blank",
+        ] {
             let url = Url::parse(raw).unwrap();
             assert!(is_embedded_splash_url(&url), "expected splash for {raw}");
         }
+        let evil = Url::parse("http://tauri.localhost.evil.com/").unwrap();
+        assert!(!is_embedded_splash_url(&evil));
         for raw in [
             "http://127.0.0.1:14321/pair",
             "http://localhost:14321/",
