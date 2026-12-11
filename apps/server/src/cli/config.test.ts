@@ -36,6 +36,13 @@ import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveServerConfig } from "./config.ts";
+import { captureTauriReadinessSecret } from "../bootstrap.ts";
+
+it("captures and removes the Tauri readiness secret from the environment", () => {
+  const env = { OCEAN_TAURI_READINESS_SECRET: "per-launch-secret" };
+  expect(captureTauriReadinessSecret(env)).toBe("per-launch-secret");
+  expect(env).not.toHaveProperty("OCEAN_TAURI_READINESS_SECRET");
+});
 
 const deriveExplicitServerPaths = (baseDir: string, devUrl: URL | undefined) =>
   deriveServerPaths(baseDir, devUrl, { baseDirIsExplicit: true });
