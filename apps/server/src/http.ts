@@ -436,12 +436,14 @@ class DecodeOtlpTraceRecordsError extends Schema.TaggedError<DecodeOtlpTraceReco
 
 const SHELL_OPEN_EXTERNAL_PATH = "/api/shell/open-external";
 
+const openableProtocols = new Set(["http:", "https:"]);
+
 function openExternalCommand(
   platform: NodeJS.Platform,
   url: string,
 ): readonly [string, readonly string[]] {
   return platform === "win32"
-    ? (["rundll32", ["url.dll,FileProtocolHandler", url]] as const)
+    ? (["explorer.exe", [url]] as const)
     : platform === "darwin"
       ? (["open", [url]] as const)
       : (["xdg-open", [url]] as const);
@@ -452,49 +454,56 @@ class OpenExternalUrlError extends Schema.TaggedError<OpenExternalUrlError>()(
   { cause: Schema.Defect() },
 ) {}
 
+const isOpenableUrl = (url: string) => {
+  const parsed = URL.parse(url);
+  return parsed !== null && openableProtocols.has(parsed.protocol);
+};
+
 export const spawnExternalUrl = (
   platform: NodeJS.Platform,
   url: string,
   spawn: typeof NodeChildProcess.spawn = NodeChildProcess.spawn,
 ): Effect.Effect<void, OpenExternalUrlError> =>
-  Effect.callback<void, OpenExternalUrlError>((resume) => {
-    const [command, args] = openExternalCommand(platform, url);
-    let settled = false;
-    let child: NodeChildProcess.ChildProcess;
-    try {
-      child = spawn(command, [...args], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-    } catch (cause) {
-      resume(Effect.fail(new OpenExternalUrlError({ cause })));
-      return;
-    }
+  isOpenableUrl(url)
+    ? Effect.callback<void, OpenExternalUrlError>((resume) => {
+        const [command, args] = openExternalCommand(platform, url);
+        let settled = false;
+        let child: NodeChildProcess.ChildProcess;
+        try {
+          child = spawn(command, [...args], {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true,
+          });
+        } catch (cause) {
+          resume(Effect.fail(new OpenExternalUrlError({ cause })));
+          return;
+        }
 
-    const onSpawn = () => {
-      if (settled) return;
-      settled = true;
-      child.unref();
-      resume(Effect.void);
-    };
+        const onSpawn = () => {
+          if (settled) return;
+          settled = true;
+          child.unref();
+          resume(Effect.void);
+        };
 
-    const onError = (cause: Error) => {
-      if (settled) return;
-      settled = true;
-      child.off("spawn", onSpawn);
-      resume(Effect.fail(new OpenExternalUrlError({ cause })));
-    };
+        const onError = (cause: Error) => {
+          if (settled) return;
+          settled = true;
+          child.off("spawn", onSpawn);
+          resume(Effect.fail(new OpenExternalUrlError({ cause })));
+        };
 
-    child.once("spawn", onSpawn);
-    // Keep error attached after settlement so late child errors cannot crash the process.
-    child.on("error", onError);
+        child.once("spawn", onSpawn);
+        // Keep error attached after settlement so late child errors cannot crash the process.
+        child.on("error", onError);
 
-    return Effect.sync(() => {
-      settled = true;
-      child.off("spawn", onSpawn);
-    });
-  });
+        return Effect.sync(() => {
+          settled = true;
+          child.off("spawn", onSpawn);
+        });
+      })
+    : Effect.fail(new OpenExternalUrlError({ cause: new Error("Unsupported external URL") }));
 
 export const layerOpenExternalRoute = HttpRouter.add(
   "POST",
