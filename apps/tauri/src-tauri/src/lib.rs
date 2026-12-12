@@ -130,6 +130,14 @@ mod control_update_tests {
     }
 
     #[test]
+    fn administrator_update_policy_disables_updates_from_either_hive() {
+        assert!(!updates_disabled(None, None));
+        assert!(updates_disabled(Some(1), None));
+        assert!(updates_disabled(None, Some(1)));
+        assert!(!updates_disabled(Some(0), Some(0)));
+    }
+
+    #[test]
     fn control_update_request_has_the_session_header() {
         let access = UpdateAccess {
             address: "https://control.example.test".parse().unwrap(),
@@ -145,6 +153,19 @@ mod control_update_tests {
 }
 
 fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
+    #[cfg(windows)]
+    if windows_updates_disabled() {
+        if interactive {
+            show_message_dialog_async(
+                app,
+                "Ocean Update".into(),
+                "Updates are disabled by your administrator.".into(),
+                MessageDialogKind::Info,
+            );
+        }
+        return;
+    }
+
     if state
         .update_check_in_progress
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -296,6 +317,27 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
             }
         }
     });
+}
+
+fn updates_disabled(hklm: Option<u32>, hkcu: Option<u32>) -> bool {
+    hklm == Some(1) || hkcu == Some(1)
+}
+
+#[cfg(windows)]
+fn windows_updates_disabled() -> bool {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+
+    let read_policy = |hive| {
+        RegKey::predef(hive)
+            .open_subkey("SOFTWARE\\Policies\\Ocean")
+            .ok()
+            .and_then(|key| key.get_value::<u32, _>("DisableUpdates").ok())
+    };
+    updates_disabled(
+        read_policy(HKEY_LOCAL_MACHINE),
+        read_policy(HKEY_CURRENT_USER),
+    )
 }
 
 #[derive(Clone, Serialize)]

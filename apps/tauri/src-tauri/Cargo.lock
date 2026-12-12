@@ -2773,6 +2773,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "url",
  "windows-sys 0.61.2",
+ "winreg",
  "zeroize",
 ]
 
