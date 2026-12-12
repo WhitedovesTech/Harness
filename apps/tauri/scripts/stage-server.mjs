@@ -86,6 +86,31 @@ async function sha256File(filePath) {
   return hash.digest("hex");
 }
 
+async function writeIntegrityManifest(outDir, appVersion) {
+  const files = [];
+  const seen = new Set();
+  async function visit(relative) {
+    const fullPath = NodePath.join(outDir, ...relative.split("/"));
+    const stat = await NodeFSP.lstat(fullPath);
+    if (stat.isSymbolicLink()) throw new Error(`Link in staged resources: ${relative}`);
+    if (stat.isDirectory()) {
+      for (const name of await NodeFSP.readdir(fullPath)) await visit(`${relative}/${name}`);
+    } else if (stat.isFile()) {
+      const folded = relative.toLowerCase();
+      if (seen.has(folded)) throw new Error(`Case collision in staged resources: ${relative}`);
+      seen.add(folded);
+      files.push({ path: relative, sha256: await sha256File(fullPath) });
+    } else throw new Error(`Non-regular staged resource: ${relative}`);
+  }
+  await visit("server/dist");
+  await visit("node/node.exe");
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  await NodeFSP.writeFile(
+    NodePath.join(outDir, "server/integrity.json"),
+    `${JSON.stringify({ schemaVersion: 1, appVersion, files }, null, 2)}\n`,
+  );
+}
+
 async function downloadToFile(url, destPath) {
   const response = await fetch(url);
   if (!response.ok) {
@@ -466,6 +491,8 @@ export async function stageServer(options = {}) {
   if (!skipNode) {
     nodeExePath = await stageNodeBinary({ outDir, nodeVersion, cacheDir });
   }
+
+  if (options.release) await writeIntegrityManifest(outDir, appVersion);
 
   const distBytes = await dirSizeBytes(serverDistDir);
   const nodeModulesBytes = await dirSizeBytes(NodePath.join(serverStageDir, "node_modules"));
