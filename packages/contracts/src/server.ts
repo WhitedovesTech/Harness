@@ -217,6 +217,60 @@ export const ProviderMcpServersResult = Schema.Struct({
 });
 export type ProviderMcpServersResult = typeof ProviderMcpServersResult.Type;
 
+export const OceanMcpServerStatus = Schema.Literals(["online", "offline", "remote", "local"]);
+export type OceanMcpServerStatus = typeof OceanMcpServerStatus.Type;
+
+/**
+ * One server in Ocean's own `mcp.json`, as Settings shows it. Environment values can hold
+ * credentials, so only their key names leave the host.
+ */
+export const OceanMcpServer = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  transport: Schema.Literals(["http", "stdio"]),
+  url: Schema.optionalKey(Schema.String),
+  command: Schema.optionalKey(Schema.String),
+  args: ForwardCompatibleArray(Schema.String),
+  envKeys: ForwardCompatibleArray(Schema.String),
+  enabled: Schema.Boolean,
+  /** `obscura` is the entry Ocean manages itself. */
+  builtIn: Schema.Boolean,
+  status: OceanMcpServerStatus,
+});
+export type OceanMcpServer = typeof OceanMcpServer.Type;
+
+export const OceanMcpServerListResult = Schema.Struct({
+  servers: ForwardCompatibleArray(OceanMcpServer),
+});
+export type OceanMcpServerListResult = typeof OceanMcpServerListResult.Type;
+
+export const OceanMcpServerUpsertInput = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  url: Schema.optionalKey(Schema.String),
+  command: Schema.optionalKey(Schema.String),
+  args: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Omit to keep the existing environment; an empty object clears it. */
+  env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  enabled: Schema.Boolean,
+});
+export type OceanMcpServerUpsertInput = typeof OceanMcpServerUpsertInput.Type;
+
+export const OceanMcpServerRemoveInput = Schema.Struct({
+  name: TrimmedNonEmptyString,
+});
+export type OceanMcpServerRemoveInput = typeof OceanMcpServerRemoveInput.Type;
+
+export class OceanMcpServerError extends Schema.TaggedError<OceanMcpServerError>()(
+  "OceanMcpServerError",
+  {
+    reason: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.reason;
+  }
+}
+
 /** Unavailable snapshots must set installed and enabled false. */
 export const ServerProviderAvailability = Schema.Literals(["available", "unavailable"]);
 export type ServerProviderAvailability = typeof ServerProviderAvailability.Type;

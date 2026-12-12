@@ -1520,6 +1520,16 @@ export function createServerEnvironmentAtoms<R, E>(
     scheduler: configScheduler,
     concurrency: configConcurrency,
   });
+  const oceanMcpServers = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:ocean-mcp-servers",
+    tag: WS_METHODS.serverListOceanMcpServers,
+  });
+  const refreshOceanMcpServers = (environmentId: EnvironmentId) =>
+    oceanMcpServers({ environmentId, input: {} });
+  const refreshAfterOceanMcpServerEdit = (
+    target: { readonly environmentId: EnvironmentId },
+    registry: AtomRegistry.AtomRegistry,
+  ) => Effect.sync(() => registry.refresh(refreshOceanMcpServers(target.environmentId)));
 
   return {
     configValueAtom,
@@ -1630,6 +1640,21 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:provider-mcp-servers",
       tag: WS_METHODS.serverGetProviderMcpServers,
       staleTimeMs: 15_000,
+    }),
+    oceanMcpServers,
+    upsertOceanMcpServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ocean-mcp-servers:upsert",
+      tag: WS_METHODS.serverUpsertOceanMcpServer,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+      onSettled: refreshAfterOceanMcpServerEdit,
+    }),
+    removeOceanMcpServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ocean-mcp-servers:remove",
+      tag: WS_METHODS.serverRemoveOceanMcpServer,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+      onSettled: refreshAfterOceanMcpServerEdit,
     }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",

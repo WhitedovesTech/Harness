@@ -426,6 +426,10 @@ import {
   ProviderRuntimeModeLimitsResult,
   ProviderMcpServersInput,
   ProviderMcpServersResult,
+  OceanMcpServerError,
+  OceanMcpServerListResult,
+  OceanMcpServerRemoveInput,
+  OceanMcpServerUpsertInput,
   ServerSelfUpdateError,
   ServerNpmRelease,
   ServerNpmReleaseError,
@@ -660,6 +664,9 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverGetProviderMcpServers: "server.getProviderMcpServers",
+  serverListOceanMcpServers: "server.listOceanMcpServers",
+  serverUpsertOceanMcpServer: "server.upsertOceanMcpServer",
+  serverRemoveOceanMcpServer: "server.removeOceanMcpServer",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
@@ -902,6 +909,24 @@ const WsServerGetProviderMcpServersRpc = Rpc.make(WS_METHODS.serverGetProviderMc
   payload: ProviderMcpServersInput,
   success: ProviderMcpServersResult,
   error: EnvironmentAuthorizationError,
+});
+
+const WsServerListOceanMcpServersRpc = Rpc.make(WS_METHODS.serverListOceanMcpServers, {
+  payload: Schema.Struct({}),
+  success: OceanMcpServerListResult,
+  error: Schema.Union([OceanMcpServerError, EnvironmentAuthorizationError]),
+});
+
+const WsServerUpsertOceanMcpServerRpc = Rpc.make(WS_METHODS.serverUpsertOceanMcpServer, {
+  payload: OceanMcpServerUpsertInput,
+  success: OceanMcpServerListResult,
+  error: Schema.Union([OceanMcpServerError, EnvironmentAuthorizationError]),
+});
+
+const WsServerRemoveOceanMcpServerRpc = Rpc.make(WS_METHODS.serverRemoveOceanMcpServer, {
+  payload: OceanMcpServerRemoveInput,
+  success: OceanMcpServerListResult,
+  error: Schema.Union([OceanMcpServerError, EnvironmentAuthorizationError]),
 });
 
 const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
@@ -2791,6 +2816,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerListAcpRegistryProvidersRpc,
   WsServerGetProviderRuntimeModeLimitsRpc,
   WsServerGetProviderMcpServersRpc,
+  WsServerListOceanMcpServersRpc,
+  WsServerUpsertOceanMcpServerRpc,
+  WsServerRemoveOceanMcpServerRpc,
   WsServerSetAcpRegistryProviderRpc,
   WsServerDisableAcpRegistryProviderRpc,
   WsServerLogoutAcpRegistryRpc,

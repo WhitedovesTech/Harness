@@ -50,7 +50,7 @@ const CODEX_MSIX_BROKEN_PLUGINS = new Set([
   "browser@openai-bundled",
 ]);
 
-function checkTcpPort(host: string, port: number): Promise<boolean> {
+export function checkTcpPort(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new NodeNet.Socket();
     let done = false;
@@ -95,7 +95,9 @@ async function ensureOneTimeBackup(filePath: string): Promise<void> {
 }
 
 /** Loopback host and port of a local MCP app, or `undefined` when the URL is not local. */
-function loopbackTarget(url: string): { readonly host: string; readonly port: number } | undefined {
+export function loopbackTarget(
+  url: string,
+): { readonly host: string; readonly port: number } | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url.trim());
@@ -289,7 +291,7 @@ async function syncCodexToml(
   }
 }
 
-async function readOptionalText(filePath: string): Promise<string | undefined> {
+export async function readOptionalText(filePath: string): Promise<string | undefined> {
   try {
     return await NodeFSP.readFile(filePath, "utf8");
   } catch (cause) {
@@ -299,7 +301,7 @@ async function readOptionalText(filePath: string): Promise<string | undefined> {
 }
 
 /** A missing file is an empty config; unparseable content is `undefined` so callers skip the file. */
-function parseJsonObject(content: string | undefined): Record<string, unknown> | undefined {
+export function parseJsonObject(content: string | undefined): Record<string, unknown> | undefined {
   if (content === undefined) return {};
   try {
     const parsed: unknown = JSON.parse(content.replace(/^﻿/, ""));
@@ -343,7 +345,7 @@ export async function writeTextAtomicIfUnchanged(
   }
 }
 
-async function writeJsonIfChanged(
+export async function writeJsonIfChanged(
   filePath: string,
   value: Record<string, unknown>,
   previous: string | undefined,
@@ -600,7 +602,7 @@ async function readOceanMcpServers(
 
 export async function syncOceanCliEnvironment(
   input: SyncOceanCliEnvironmentInput,
-): Promise<ReadonlyArray<string>> {
+): Promise<{ readonly warnings: ReadonlyArray<string>; readonly offline: ReadonlySet<string> }> {
   const warnings: string[] = [];
   const warn: SyncWarn = (message) => {
     warnings.push(message);
@@ -654,7 +656,7 @@ export async function syncOceanCliEnvironment(
   ]);
   const failure = results.find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
-  return warnings;
+  return { warnings, offline };
 }
 
 export function makeCliSyncWriteTracker() {
@@ -706,6 +708,9 @@ export class OceanCliSync extends Context.Service<
       const requests = yield* Queue.unbounded<ReadonlyArray<string> | null>();
       const semaphore = yield* Semaphore.make(1);
 
+      // The re-probe below compares against the offline set the last complete sync used, not its own
+      // first probe, so a server that changed in between still triggers a re-sync.
+      const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
       const sync = Effect.gen(function* () {
         const settings = yield* settingsService.getSettings;
         const resolved = yield* resolveObscuraBinary({
@@ -718,7 +723,7 @@ export class OceanCliSync extends Context.Service<
           Effect.provideService(HostProcess.Environment, hostEnv),
           Effect.provideService(HostProcess.HomeDirectory, homeDir),
         );
-        const warnings = yield* Effect.tryPromise({
+        const result = yield* Effect.tryPromise({
           try: () =>
             syncOceanCliEnvironment({
               baseDir: config.baseDir,
@@ -729,12 +734,12 @@ export class OceanCliSync extends Context.Service<
             }),
           catch: (cause) => new OceanCliSyncError({ cause }),
         }).pipe(Effect.uninterruptible);
-        for (const message of warnings) yield* Effect.logWarning(message);
+        yield* Ref.set(lastOffline, result.offline);
+        for (const message of result.warnings) yield* Effect.logWarning(message);
       }).pipe(Effect.catch((cause) => Effect.logWarning("OceanCliSync failed", { cause })));
       const syncNow = semaphore.withPermits(1)(sync);
 
       // A local MCP app can start after we synced; re-probe so its CLI entry comes back.
-      const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
       yield* Effect.gen(function* () {
         const servers = yield* Effect.promise(() =>
           readOceanMcpServers(path.join(config.baseDir, "mcp.json")),
