@@ -27,6 +27,8 @@ const HelperReply = Schema.Struct({
   png: Schema.optional(Schema.String),
   imageWidth: Schema.optional(Schema.Number),
   imageHeight: Schema.optional(Schema.Number),
+  screenX: Schema.optional(Schema.Number),
+  screenY: Schema.optional(Schema.Number),
   screenWidth: Schema.optional(Schema.Number),
   screenHeight: Schema.optional(Schema.Number),
   windows: Schema.optional(Schema.Array(WindowRow)),
@@ -100,6 +102,8 @@ export const layer = Layer.effect(
         reply.png === undefined ||
         reply.imageWidth === undefined ||
         reply.imageHeight === undefined ||
+        reply.screenX === undefined ||
+        reply.screenY === undefined ||
         reply.screenWidth === undefined ||
         reply.screenHeight === undefined
       ) {
@@ -109,6 +113,8 @@ export const layer = Layer.effect(
         pngBase64: reply.png,
         imageWidth: reply.imageWidth,
         imageHeight: reply.imageHeight,
+        screenX: reply.screenX,
+        screenY: reply.screenY,
         screenWidth: reply.screenWidth,
         screenHeight: reply.screenHeight,
       } satisfies PcScreenshot;

@@ -13,6 +13,10 @@ using System.Text;
 
 public static class Pc {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, IntPtr processId);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr handle);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, int data, UIntPtr extra);
@@ -29,15 +33,20 @@ public static class Pc {
   [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
   [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
 
-  public static void Init() { SetProcessDPIAware(); }
-  public static int ScreenWidth() { return GetSystemMetrics(0); }
-  public static int ScreenHeight() { return GetSystemMetrics(1); }
+  public static void Init() {
+    try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch (Exception) {}
+    SetProcessDPIAware();
+  }
+  public static int ScreenX() { return GetSystemMetrics(76); }
+  public static int ScreenY() { return GetSystemMetrics(77); }
+  public static int ScreenWidth() { return GetSystemMetrics(78); }
+  public static int ScreenHeight() { return GetSystemMetrics(79); }
 
   public static string Screenshot(int maxEdge, out int imageWidth, out int imageHeight) {
     int width = ScreenWidth();
     int height = ScreenHeight();
     using (Bitmap full = new Bitmap(width, height, PixelFormat.Format32bppArgb)) {
-      using (Graphics g = Graphics.FromImage(full)) { g.CopyFromScreen(0, 0, 0, 0, new Size(width, height)); }
+      using (Graphics g = Graphics.FromImage(full)) { g.CopyFromScreen(ScreenX(), ScreenY(), 0, 0, new Size(width, height)); }
       double scale = Math.Min(1.0, (double)maxEdge / Math.Max(width, height));
       imageWidth = Math.Max(1, (int)Math.Round(width * scale));
       imageHeight = Math.Max(1, (int)Math.Round(height * scale));
@@ -129,9 +138,11 @@ public static class Pc {
   public static bool Focus(long handle) {
     IntPtr h = new IntPtr(handle);
     if (IsIconic(h)) ShowWindow(h, 9);
-    keybd_event(0x12, 0, 0, UIntPtr.Zero);
-    keybd_event(0x12, 0, 0x2, UIntPtr.Zero);
-    return SetForegroundWindow(h);
+    uint fg = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+    uint target = GetWindowThreadProcessId(h, IntPtr.Zero);
+    bool attached = fg != target && AttachThreadInput(fg, target, true);
+    try { BringWindowToTop(h); return SetForegroundWindow(h); }
+    finally { if (attached) AttachThreadInput(fg, target, false); }
   }
 }
 `;
@@ -153,7 +164,7 @@ try {
     'screenshot' {
       $w = 0; $h = 0
       $png = [Pc]::Screenshot([int]$a.maxEdge, [ref]$w, [ref]$h)
-      Done @{ ok = $true; png = $png; imageWidth = $w; imageHeight = $h; screenWidth = [Pc]::ScreenWidth(); screenHeight = [Pc]::ScreenHeight() }
+      Done @{ ok = $true; png = $png; imageWidth = $w; imageHeight = $h; screenX = [Pc]::ScreenX(); screenY = [Pc]::ScreenY(); screenWidth = [Pc]::ScreenWidth(); screenHeight = [Pc]::ScreenHeight() }
     }
     'windows' { Done @{ ok = $true; windows = @(Visible | Select-Object -First 60 | ForEach-Object { Describe $_ }) } }
     'foreground' {
@@ -166,7 +177,7 @@ try {
       $all = @(Visible)
       $hit = $all | Where-Object { $_.MainWindowHandle.ToInt64().ToString() -eq $target } | Select-Object -First 1
       if (-not $hit) { $hit = $all | Where-Object { $_.ProcessName -ieq $target } | Select-Object -First 1 }
-      if (-not $hit) { $hit = $all | Where-Object { $_.MainWindowTitle -like ('*' + $target + '*') } | Select-Object -First 1 }
+      if (-not $hit) { $hit = $all | Where-Object { $_.MainWindowTitle.IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -First 1 }
       if (-not $hit) { Fail 'not_found' }
       [void][Pc]::Focus($hit.MainWindowHandle.ToInt64())
       Done @{ ok = $true; window = (Describe $hit) }

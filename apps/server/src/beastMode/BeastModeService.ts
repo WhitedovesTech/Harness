@@ -100,7 +100,7 @@ const failure = (reason: BeastModeError["reason"], detail?: string) =>
   new BeastModeError({ reason, ...(detail === undefined ? {} : { detail }) });
 
 const truncate = (value: string, max: number) =>
-  value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  value.length > max ? `${value.slice(0, max - 1)}â€¦` : value;
 
 export class BeastModeService extends Context.Service<
   BeastModeService,
@@ -204,6 +204,8 @@ const make = Effect.gen(function* () {
   const pending = yield* Ref.make<ReadonlyMap<string, Pending>>(new Map());
   const lastScreenshot = yield* Ref.make<
     | {
+        readonly screenX: number;
+        readonly screenY: number;
         readonly scaleX: number;
         readonly scaleY: number;
         readonly width: number;
@@ -423,7 +425,7 @@ const make = Effect.gen(function* () {
         `That point is outside the latest screenshot (${shot.width}x${shot.height}).`,
       );
     }
-    return { x: Math.round(x * shot.scaleX), y: Math.round(y * shot.scaleY) };
+    return { x: Math.round(x * shot.scaleX + shot.screenX), y: Math.round(y * shot.scaleY + shot.screenY) };
   });
 
   const clamp = (value: number, max: number) => Math.max(-max, Math.min(max, Math.round(value)));
@@ -535,6 +537,8 @@ const make = Effect.gen(function* () {
         run: platform.screenshot.pipe(
           Effect.tap((shot) =>
             Ref.set(lastScreenshot, {
+              screenX: shot.screenX,
+              screenY: shot.screenY,
               scaleX: shot.screenWidth / shot.imageWidth,
               scaleY: shot.screenHeight / shot.imageHeight,
               width: shot.imageWidth,
