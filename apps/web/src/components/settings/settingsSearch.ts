@@ -294,6 +294,12 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 export const SETTINGS_SEARCH_ITEMS = [
+  {
+    id: "mcp-servers",
+    title: msg("MCP servers"),
+    to: "/settings/mcp",
+    searchTerms: [msg("mcp model context protocol server tools blender figma")],
+  },
   { id: "repository-pull-requests", title: msg("Pull requests"), to: "/settings/pull-requests" },
   { id: "repository-issues", title: msg("Issues"), to: "/settings/issues" },
   {

@@ -21,6 +21,8 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import { parseMcpEnvironment } from "./mcpEnvironment.logic";
+import { Textarea } from "../ui/textarea";
 
 export function McpServersSettingsPanel({ environmentId }: { environmentId: EnvironmentId }) {
   const gt = useGT();
@@ -93,8 +95,13 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
             },
       }),
     );
-  const save = () =>
-    run(() =>
+  const save = () => {
+    const parsedEnv = parseMcpEnvironment(env);
+    if (env.trim() && parsedEnv === null) {
+      setError(gt("Each environment line must look like KEY=VALUE."));
+      return;
+    }
+    return run(() =>
       upsert({
         environmentId,
         input: {
@@ -102,22 +109,27 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
           ...(type === "http" ? { url } : { command, args: args.split("\n").filter(Boolean) }),
           ...(env.trim()
             ? {
-                env: Object.fromEntries(
-                  env
-                    .split("\n")
-                    .filter(Boolean)
-                    .map((line) => {
-                      const i = line.indexOf("=");
-                      return [line.slice(0, i).trim(), line.slice(i + 1)];
-                    }),
-                ),
+                env: parsedEnv!,
               }
             : {}),
           enabled,
         },
       }),
     );
+  };
   const queryError = result._tag === "Failure" ? result.cause : null;
+  const statusLabel = (status: OceanMcpServer["status"]) => {
+    switch (status) {
+      case "online":
+        return gt("Online");
+      case "offline":
+        return gt("Offline (app not running)");
+      case "remote":
+        return gt("Remote");
+      case "local":
+        return gt("Local command");
+    }
+  };
   return (
     <SettingsPageContainer>
       <SettingsSection
@@ -156,15 +168,7 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
                   <i
                     className={`size-2 rounded-full ${s.status === "online" ? "bg-success" : s.status === "offline" ? "bg-warning" : "bg-muted-foreground"}`}
                   />
-                  {gt(
-                    s.status === "online"
-                      ? "Online"
-                      : s.status === "offline"
-                        ? "Offline (app not running)"
-                        : s.status === "remote"
-                          ? "Remote"
-                          : "Local command",
-                  )}
+                  {statusLabel(s.status)}
                 </span>
               }
               control={
@@ -257,18 +261,13 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
                     </label>
                     <label className="block text-sm">
                       {gt("Arguments (one per line)")}
-                      <textarea
-                        className="w-full rounded border bg-background p-2"
-                        value={args}
-                        onChange={(e) => setArgs(e.target.value)}
-                      />
+                      <Textarea value={args} onChange={(e) => setArgs(e.target.value)} />
                     </label>
                   </>
                 )}
                 <label className="block text-sm">
                   {gt("Environment variables (KEY=VALUE, one per line)")}
-                  <textarea
-                    className="w-full rounded border bg-background p-2"
+                  <Textarea
                     value={env}
                     onChange={(e) => setEnv(e.target.value)}
                     placeholder={
