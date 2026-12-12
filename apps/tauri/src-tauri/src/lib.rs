@@ -375,6 +375,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
         if state.exiting.load(Ordering::SeqCst) {
             return;
         }
+        state.window_ready.store(false, Ordering::SeqCst);
         if let Some(main) = app.get_webview_window("main") {
             if let Ok(splash) = splash_url().parse() {
                 let _ = main.navigate(splash);
@@ -873,6 +874,7 @@ fn show_main_window(
 }
 
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
+    state.window_ready.store(false, Ordering::SeqCst);
     spawn_server_async(app.clone(), Arc::clone(state));
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(windows)]
