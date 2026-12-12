@@ -705,11 +705,9 @@ fn popout_open(
         return Err("Pop-outs can only show Ocean".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.set_title(&title);
         if existing.url().map_err(|error| error.to_string())? != url {
             existing.navigate(url).map_err(|error| error.to_string())?;
-            existing
-                .set_title(&title)
-                .map_err(|error| error.to_string())?;
         }
         existing
             .set_always_on_top(floating)
