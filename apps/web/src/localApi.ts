@@ -101,9 +101,6 @@ export function createLocalApi(): LocalApi {
         }
         window.open(url, "_blank", "noopener,noreferrer");
       },
-      openSystemSettings: async () => {
-        throw new Error(m(msg("Unable to open System Settings.")));
-      },
     },
     contextMenu: {
       show: async <T extends string>(
