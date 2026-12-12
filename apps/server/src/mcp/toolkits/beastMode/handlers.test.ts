@@ -59,6 +59,8 @@ const layerBeastModeMock = Layer.mock(BeastModeService.BeastModeService)({
       pngBase64: "AAAA",
       imageWidth: 640,
       imageHeight: 360,
+      screenX: 0,
+      screenY: 0,
       screenWidth: 1280,
       screenHeight: 720,
     }),

@@ -1,6 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Node process and hashing APIs are required at this boundary.
+import * as NodeCrypto from "node:crypto";
+
 /**
  * One PowerShell script over user32 and System.Drawing, so Ocean ships no native module.
- * Arguments arrive as JSON in `BEAST_ARGS`, never on a command line; it prints one JSON object.
+ * Requests and replies are JSON lines over standard input and output.
  */
 const CSHARP = String.raw`
 using System;
@@ -150,15 +153,22 @@ public static class Pc {
 
 const SCRIPT_BODY = String.raw`
 $ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-function Done($value) { ($value | ConvertTo-Json -Compress -Depth 5); exit 0 }
-function Fail($message) { (@{ ok = $false; error = [string]$message } | ConvertTo-Json -Compress); exit 0 }
+function Done($value) { [Console]::Out.WriteLine(($value | ConvertTo-Json -Compress -Depth 5)) }
+function Fail($message) { [Console]::Out.WriteLine((@{ ok = $false; error = [string]$message } | ConvertTo-Json -Compress)) }
 try {
-  Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $source
+  if (-not (Test-Path -LiteralPath $assembly)) {
+    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $source -OutputAssembly $assembly
+  }
+  Add-Type -Path $assembly
   [Pc]::Init()
-  $op = $env:BEAST_OP
-  $a = $null
-  if ($env:BEAST_ARGS) { $a = $env:BEAST_ARGS | ConvertFrom-Json }
+} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+try {
+  $request = $line | ConvertFrom-Json
+  $op = $request.op
+  $a = $request.args
   function Describe($p) { @{ id = [string]$p.MainWindowHandle.ToInt64(); app = $p.ProcessName; title = $p.MainWindowTitle } }
   function Visible() { Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } }
   switch ($op) {
@@ -179,7 +189,7 @@ try {
       $hit = $all | Where-Object { $_.MainWindowHandle.ToInt64().ToString() -eq $target } | Select-Object -First 1
       if (-not $hit) { $hit = $all | Where-Object { $_.ProcessName -ieq $target } | Select-Object -First 1 }
       if (-not $hit) { $hit = $all | Where-Object { $_.MainWindowTitle.IndexOf($target, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -First 1 }
-      if (-not $hit) { Fail 'not_found' }
+      if (-not $hit) { Fail 'not_found'; break }
       [void][Pc]::Focus($hit.MainWindowHandle.ToInt64())
       Done @{ ok = $true; window = (Describe $hit) }
     }
@@ -199,6 +209,8 @@ try {
 } catch {
   Fail $_.Exception.Message
 }
+}
 `;
 
-export const WINDOWS_HELPER_SCRIPT = `$source = @'${CSHARP}'@\n${SCRIPT_BODY}`;
+const hash = NodeCrypto.createHash("sha256").update(CSHARP).digest("hex").slice(0, 12);
+export const WINDOWS_HELPER_SCRIPT = `$source = @'${CSHARP}'@\n$assembly = Join-Path $PSScriptRoot 'pc-helper-${hash}.dll'\n${SCRIPT_BODY}`;
