@@ -5,7 +5,7 @@ import { it } from "@effect/vitest";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
-import { vi } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 import * as HostProcess from "@ocean/shared/HostProcess";
 
 import { captureTauriManagedClient, readBootstrapEnvelope } from "./bootstrap.ts";
@@ -123,8 +123,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   );
 });
 
-it.effect("captures and removes the managed Tauri client marker", () => {
-  const env = { OCEAN_TAURI_MANAGED_CLIENT: "1" };
-  expect(captureTauriManagedClient(env)).toBe(true);
-  expect(env.OCEAN_TAURI_MANAGED_CLIENT).toBeUndefined();
-});
+it.effect("captures and removes the managed Tauri client marker", () =>
+  Effect.sync(() => {
+    const env = { OCEAN_TAURI_MANAGED_CLIENT: "1" };
+    expect(captureTauriManagedClient(env)).toBe(true);
+    expect(env.OCEAN_TAURI_MANAGED_CLIENT).toBeUndefined();
+  }),
+);

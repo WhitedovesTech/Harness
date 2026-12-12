@@ -7,6 +7,8 @@ export const ACCOUNT_PATH = "/api/account";
 export const DESKTOP_UPDATE_ACCESS_PATH = "/api/desktop/update-access";
 /** The desktop shell's global kill switch for Beast Mode: it works signed out and unfocused. */
 export const DESKTOP_BEAST_MODE_STOP_PATH = "/api/desktop/beast-mode/stop";
+/** A one-time sign-in link for the shell's "Open in Browser" tray item. */
+export const DESKTOP_BROWSER_PAIRING_PATH = "/api/desktop/browser-pairing";
 /**
  * Ungated, like the descriptor: a paired device needs this to tell a host that
  * refused its socket from an unreachable one. Current hosts always answer
