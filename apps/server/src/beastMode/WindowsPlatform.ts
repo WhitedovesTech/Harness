@@ -5,15 +5,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import {
   BeastModePlatform,
   failed,
-  makeRunner,
   type PcScreenshot,
   type PcWindow,
 } from "./BeastModePlatform.ts";
+import { makeWindowsHelper } from "./windowsHelper.ts";
 import { WINDOWS_HELPER_SCRIPT } from "./windowsHelperScript.ts";
 
 /** Screenshots are shrunk so a model reads them in one pass. */
@@ -27,6 +28,8 @@ const HelperReply = Schema.Struct({
   png: Schema.optional(Schema.String),
   imageWidth: Schema.optional(Schema.Number),
   imageHeight: Schema.optional(Schema.Number),
+  screenX: Schema.optional(Schema.Number),
+  screenY: Schema.optional(Schema.Number),
   screenWidth: Schema.optional(Schema.Number),
   screenHeight: Schema.optional(Schema.Number),
   windows: Schema.optional(Schema.Array(WindowRow)),
@@ -35,23 +38,18 @@ const HelperReply = Schema.Struct({
 type HelperReply = typeof HelperReply.Type;
 
 const decodeReply = Schema.decodeUnknownOption(Schema.fromJsonString(HelperReply));
-const encodeArgs = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
-
-const lastLine = (output: string) =>
-  output
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .at(-1) ?? "";
-
 export const layer = Layer.effect(
   BeastModePlatform,
   Effect.gen(function* () {
-    const runCommand = yield* makeRunner;
     const config = yield* ServerConfig.ServerConfig;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const scriptPath = path.join(config.stateDir, "beast-mode", "pc-helper.ps1");
+    const lock = yield* Semaphore.make(1);
+    const helper = yield* Effect.acquireRelease(
+      Effect.sync(() => makeWindowsHelper(scriptPath)),
+      (helper) => Effect.sync(() => helper.close()),
+    );
 
     // Rewritten when the shipped script changes, so an update never runs a stale helper.
     const ensureScript = yield* Effect.cached(
@@ -71,12 +69,11 @@ export const layer = Layer.effect(
       args: Readonly<Record<string, unknown>>,
     ) {
       yield* ensureScript.pipe(Effect.mapError(() => failed("Could not prepare the helper.")));
-      const result = yield* runCommand(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath],
-        { BEAST_OP: operation, BEAST_ARGS: encodeArgs(args) },
-      );
-      const reply = decodeReply(lastLine(result.stdout));
+      const output = yield* Effect.tryPromise({
+        try: (signal) => helper.call(operation, args, signal),
+        catch: () => failed("The desktop helper could not run."),
+      }).pipe(lock.withPermits(1));
+      const reply = decodeReply(output);
       if (Option.isNone(reply)) {
         return yield* failed("The desktop helper gave no usable answer.");
       }
@@ -100,6 +97,8 @@ export const layer = Layer.effect(
         reply.png === undefined ||
         reply.imageWidth === undefined ||
         reply.imageHeight === undefined ||
+        reply.screenX === undefined ||
+        reply.screenY === undefined ||
         reply.screenWidth === undefined ||
         reply.screenHeight === undefined
       ) {
@@ -109,6 +108,8 @@ export const layer = Layer.effect(
         pngBase64: reply.png,
         imageWidth: reply.imageWidth,
         imageHeight: reply.imageHeight,
+        screenX: reply.screenX,
+        screenY: reply.screenY,
         screenWidth: reply.screenWidth,
         screenHeight: reply.screenHeight,
       } satisfies PcScreenshot;

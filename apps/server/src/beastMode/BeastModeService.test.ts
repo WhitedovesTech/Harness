@@ -65,6 +65,8 @@ const makeDesktop = Effect.fn("makeDesktop")(function* () {
         pngBase64: "AAAA",
         imageWidth: 1000,
         imageHeight: 500,
+        screenX: -1920,
+        screenY: 0,
         screenWidth: 2000,
         screenHeight: 1000,
       }),
@@ -233,7 +235,7 @@ describe("BeastModeService", () => {
           double: false,
           intent: "navigate",
         });
-        assert.deepEqual(desktop.calls, ["screenshot", "click 200,100 right"]);
+        assert.deepEqual(desktop.calls, ["screenshot", "click -1720,100 right"]);
 
         const outside = yield* Effect.flip(
           service.click(caller, { x: 5000, y: 5, button: "left", double: false, intent: "edit" }),
@@ -316,7 +318,7 @@ describe("BeastModeService", () => {
 
             yield* service.answerApproval({ id: request!.id, decision: "approve" });
             yield* Fiber.join(running);
-            assert.deepEqual(desktop.calls, ["screenshot", "click 40,20 left"]);
+            assert.deepEqual(desktop.calls, ["screenshot", "click -1880,20 left"]);
             assert.deepEqual((yield* service.getState).pendingApprovals, []);
 
             const [entry] = (yield* service.readAudit()).entries;
