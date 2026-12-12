@@ -6,6 +6,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -41,7 +43,6 @@ export interface SyncOceanCliEnvironmentInput {
   readonly isPortReachable?: ((host: string, port: number) => Promise<boolean>) | undefined;
 }
 
-const OFFLINE_BLENDER_PORT = 9765;
 const SKIP_SKILL_DIRS = new Set([".system", ".trash", "synced"]);
 const CODEX_MSIX_BROKEN_PLUGINS = new Set([
   "unified-computer-use@openai-bundled",
@@ -93,9 +94,49 @@ async function ensureOneTimeBackup(filePath: string): Promise<void> {
   }
 }
 
-function isOfflineBlenderUrl(url: unknown, blenderOnline: boolean): boolean {
-  if (blenderOnline || typeof url !== "string") return false;
-  return /^https?:\/\/(?:127\.0\.0\.1|localhost):9765(?:\/|$)/i.test(url.trim());
+/** Loopback host and port of a local MCP app, or `undefined` when the URL is not local. */
+function loopbackTarget(url: string): { readonly host: string; readonly port: number } | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+  const host = parsed.hostname.replace(/^\[(.*)\]$/, "$1");
+  if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") return undefined;
+  const port = parsed.port === "" ? (parsed.protocol === "https:" ? 443 : 80) : Number(parsed.port);
+  return { host, port };
+}
+
+async function probeOfflineServers(
+  servers: Readonly<Record<string, OceanMcpServerConfig>>,
+  isPortReachable: (host: string, port: number) => Promise<boolean>,
+): Promise<ReadonlySet<string>> {
+  const targets = Object.entries(servers).flatMap(([name, cfg]) => {
+    if (cfg.url === undefined) return [];
+    const target = loopbackTarget(cfg.url);
+    return target === undefined ? [] : [{ name, ...target }];
+  });
+  const probed = await Promise.all(
+    targets.map(async (target) => ({
+      name: target.name,
+      online: await isPortReachable(target.host, target.port).catch(() => false),
+    })),
+  );
+  return new Set(probed.filter((result) => !result.online).map((result) => result.name));
+}
+
+function hasLoopbackServer(servers: Readonly<Record<string, OceanMcpServerConfig>>): boolean {
+  return Object.values(servers).some(
+    (cfg) => cfg.url !== undefined && loopbackTarget(cfg.url) !== undefined,
+  );
+}
+
+function sameServerSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const name of a) if (!b.has(name)) return false;
+  return true;
 }
 
 function tomlBasicString(value: string): string {
@@ -188,7 +229,7 @@ function disableBrokenCodexPlugins(content: string): string {
 async function syncCodexToml(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
-  blenderOnline: boolean,
+  offline: ReadonlySet<string>,
   warn: SyncWarn,
 ): Promise<void> {
   if (!(await fileExists(configPath))) return;
@@ -229,19 +270,14 @@ async function syncCodexToml(
     content = disableBrokenCodexPlugins(content);
   }
 
-  // Strip offline blender MCP entry if port 9765 is unreachable.
-  if (!blenderOnline) {
-    content = stripTomlSectionTree(content, "mcp_servers.blender", (block) =>
-      /(?:127\.0\.0\.1|localhost):9765/.test(block),
-    );
-  }
-
   // Replace managed Ocean MCP entries cleanly.
   for (const name of Object.keys(servers)) {
     content = stripTomlSectionTree(content, `mcp_servers.${name}`);
   }
 
-  const enabledEntries = Object.entries(servers).filter(([, cfg]) => cfg.enabled !== false);
+  const enabledEntries = Object.entries(servers).filter(
+    ([name, cfg]) => cfg.enabled !== false && !offline.has(name),
+  );
   const renderedBlocks = enabledEntries.map(([name, cfg]) => renderTomlMcpSection(name, cfg));
   const trimmed = content.trimEnd();
   const next =
@@ -321,7 +357,7 @@ async function writeJsonIfChanged(
 async function syncClaudeJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
-  blenderOnline: boolean,
+  offline: ReadonlySet<string>,
   warn: SyncWarn,
 ): Promise<void> {
   if (!(await fileExists(configPath))) return;
@@ -339,15 +375,8 @@ async function syncClaudeJson(
       ? { ...(root.mcpServers as Record<string, unknown>) }
       : {};
 
-  if (existingMcp.blender && typeof existingMcp.blender === "object") {
-    const url = (existingMcp.blender as { url?: unknown }).url;
-    if (isOfflineBlenderUrl(url, blenderOnline)) {
-      delete existingMcp.blender;
-    }
-  }
-
   for (const [name, cfg] of Object.entries(servers)) {
-    if (cfg.enabled === false) {
+    if (cfg.enabled === false || offline.has(name)) {
       delete existingMcp[name];
       continue;
     }
@@ -370,7 +399,7 @@ async function syncClaudeJson(
 async function syncAntigravityMcpJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
-  blenderOnline: boolean,
+  offline: ReadonlySet<string>,
   warn: SyncWarn,
 ): Promise<void> {
   await NodeFSP.mkdir(NodePath.dirname(configPath), { recursive: true });
@@ -388,15 +417,8 @@ async function syncAntigravityMcpJson(
       ? { ...(root.mcpServers as Record<string, unknown>) }
       : {};
 
-  if (existingMcp.blender && typeof existingMcp.blender === "object") {
-    const url = (existingMcp.blender as { url?: unknown }).url;
-    if (isOfflineBlenderUrl(url, blenderOnline)) {
-      delete existingMcp.blender;
-    }
-  }
-
   for (const [name, cfg] of Object.entries(servers)) {
-    if (cfg.enabled === false) {
+    if (cfg.enabled === false || offline.has(name)) {
       delete existingMcp[name];
       continue;
     }
@@ -418,6 +440,7 @@ async function syncAntigravityMcpJson(
 async function syncOpenCodeJson(
   configPath: string,
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
+  offline: ReadonlySet<string>,
   warn: SyncWarn,
 ): Promise<void> {
   await NodeFSP.mkdir(NodePath.dirname(configPath), { recursive: true });
@@ -434,7 +457,7 @@ async function syncOpenCodeJson(
       : {};
 
   for (const [name, cfg] of Object.entries(servers)) {
-    if (cfg.enabled === false) {
+    if (cfg.enabled === false || offline.has(name)) {
       delete existingMcp[name];
       continue;
     }
@@ -564,6 +587,17 @@ async function loadOrUpdateOceanMcpFile(
   return rawServers;
 }
 
+async function readOceanMcpServers(
+  mcpJsonPath: string,
+): Promise<Record<string, OceanMcpServerConfig>> {
+  const root = parseJsonObject(await readOptionalText(mcpJsonPath));
+  if (root === undefined) return {};
+  const raw = root.mcpServers;
+  return raw !== null && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, OceanMcpServerConfig>)
+    : {};
+}
+
 export async function syncOceanCliEnvironment(
   input: SyncOceanCliEnvironmentInput,
 ): Promise<ReadonlyArray<string>> {
@@ -574,7 +608,6 @@ export async function syncOceanCliEnvironment(
   const mcpJsonPath = NodePath.join(input.baseDir, "mcp.json");
   const oceanSkillsDir = NodePath.join(input.baseDir, "skills");
   const isPortReachable = input.isPortReachable ?? checkTcpPort;
-  const blenderOnline = await isPortReachable("127.0.0.1", OFFLINE_BLENDER_PORT);
 
   const servers = await loadOrUpdateOceanMcpFile(
     mcpJsonPath,
@@ -582,6 +615,7 @@ export async function syncOceanCliEnvironment(
     warn,
     input.recordWrite,
   );
+  const offline = await probeOfflineServers(servers, isPortReachable);
   const cliSkillDirs = [
     NodePath.join(input.homeDir, ".codex", "skills"),
     NodePath.join(input.homeDir, ".claude", "skills"),
@@ -590,22 +624,18 @@ export async function syncOceanCliEnvironment(
   ];
 
   const results = await Promise.allSettled([
-    syncCodexToml(
-      NodePath.join(input.homeDir, ".codex", "config.toml"),
-      servers,
-      blenderOnline,
-      warn,
-    ),
-    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, blenderOnline, warn),
+    syncCodexToml(NodePath.join(input.homeDir, ".codex", "config.toml"), servers, offline, warn),
+    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, offline, warn),
     syncAntigravityMcpJson(
       NodePath.join(input.homeDir, ".gemini", "config", "mcp_config.json"),
       servers,
-      blenderOnline,
+      offline,
       warn,
     ),
     syncOpenCodeJson(
       NodePath.join(input.homeDir, ".config", "opencode", "opencode.json"),
       servers,
+      offline,
       warn,
     ),
     (async () => {
@@ -702,6 +732,26 @@ export class OceanCliSync extends Context.Service<
         for (const message of warnings) yield* Effect.logWarning(message);
       }).pipe(Effect.catch((cause) => Effect.logWarning("OceanCliSync failed", { cause })));
       const syncNow = semaphore.withPermits(1)(sync);
+
+      // A local MCP app can start after we synced; re-probe so its CLI entry comes back.
+      const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
+      yield* Effect.gen(function* () {
+        const servers = yield* Effect.promise(() =>
+          readOceanMcpServers(path.join(config.baseDir, "mcp.json")),
+        );
+        if (!hasLoopbackServer(servers)) return;
+        const offline = yield* Effect.promise(() => probeOfflineServers(servers, checkTcpPort));
+        const changed = yield* Ref.modify(
+          lastOffline,
+          (previous) =>
+            [previous !== undefined && !sameServerSet(previous, offline), offline] as const,
+        );
+        if (changed) yield* Queue.offer(requests, null);
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("OceanCliSync probe failed", { cause })),
+        Effect.repeat(Schedule.spaced("30 seconds")),
+        Effect.forkScoped,
+      );
 
       const settingsChanges = yield* settingsService.subscribeChanges;
       yield* settingsChanges.pipe(
