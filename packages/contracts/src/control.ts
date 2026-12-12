@@ -89,9 +89,11 @@ const PasswordChange = Schema.Struct({
 
 export const ControlTarget = Schema.Literals([
   "windows-x86_64",
+  "windows-aarch64",
   "darwin-aarch64",
   "darwin-x86_64",
   "linux-x86_64",
+  "linux-aarch64",
 ]);
 export const ControlVersion = Schema.String.check(
   Schema.isMaxLength(128),

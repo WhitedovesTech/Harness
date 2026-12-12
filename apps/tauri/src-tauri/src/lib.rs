@@ -102,9 +102,11 @@ fn update_request(access: &UpdateAccess, version: &str) -> Result<(url::Url, Str
     }
     let target = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "windows-x86_64",
+        ("windows", "aarch64") => "windows-aarch64",
         ("macos", "aarch64") => "darwin-aarch64",
         ("macos", "x86_64") => "darwin-x86_64",
         ("linux", "x86_64") => "linux-x86_64",
+        ("linux", "aarch64") => "linux-aarch64",
         _ => return Err("Updates are not available for this platform yet".into()),
     };
     let endpoint = access
