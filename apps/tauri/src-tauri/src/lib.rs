@@ -1,3 +1,4 @@
+pub mod integrity;
 mod server;
 #[cfg(windows)]
 mod webview;
