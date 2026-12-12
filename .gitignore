@@ -15,6 +15,7 @@ build/
 .logs/
 release/
 release-mock/
+# apps/tauri/scripts/release.mjs writes installers and updater metadata here.
 /releases/
 .t3
 .idea/

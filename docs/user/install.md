@@ -46,7 +46,7 @@ node apps/server/dist/bin.mjs
 
 ## Desktop app
 
-The desktop app is a Tauri shell that bundles the server. The release workflow does not currently publish desktop installers, so there is no download or package-manager install for it yet.
+The desktop app is a Tauri shell that bundles the server. Its installers are built and published by hand rather than by CI, so there is no download or package-manager install for it yet.
 
 ### The `t3` command
 
