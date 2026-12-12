@@ -438,6 +438,23 @@ fn get_startup_state(
     })
 }
 
+fn verify_startup_integrity(
+    app: &AppHandle,
+    resource_dir: Option<&std::path::Path>,
+) -> Result<(), integrity::IntegrityError> {
+    let root = resource_dir.ok_or_else(|| integrity::IntegrityError::Read("server".into()))?;
+    let key = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(|key| key.as_str())
+        .filter(|key| !key.trim().is_empty())
+        .ok_or(integrity::IntegrityError::Signature)?;
+    integrity::verify(root, key, env!("CARGO_PKG_VERSION"))
+}
+
 fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
     if let Ok(mut status) = state.status.lock() {
         *status = "Starting Ocean server…".to_string();
@@ -478,6 +495,19 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
         }
         stop_child(&state.child);
         let resource_dir = app.path().resource_dir().ok();
+        // NTREA: Verify every release launch, including retries, while holding the startup lock.
+        #[cfg(not(debug_assertions))]
+        if let Err(err) = verify_startup_integrity(&app, resource_dir.as_deref()) {
+            eprintln!("{err}");
+            if let Ok(mut status) = state.status.lock() {
+                *status = "Startup failed".to_string();
+            }
+            if let Ok(mut error) = state.error.lock() {
+                *error = Some("This installation was modified; please reinstall".to_string());
+            }
+            emit_startup_state(&app, "startup-error", &state);
+            return;
+        }
         match ManagedServer::start(
             resource_dir.as_deref(),
             Arc::clone(&state.child),

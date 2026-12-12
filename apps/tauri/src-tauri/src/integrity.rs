@@ -31,7 +31,25 @@ impl fmt::Display for IntegrityError {
             Self::FileSet(_) => "file set",
             Self::Hash(_) => "hash",
         };
-        write!(f, "{category}")
+        let path = match self {
+            Self::Read(path) | Self::Path(path) | Self::FileSet(path) | Self::Hash(path) => {
+                Some(path)
+            }
+            _ => None,
+        };
+        if let Some(path) = path.filter(|path| {
+            !path.as_os_str().is_empty()
+                && path
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                && path
+                    .to_str()
+                    .is_some_and(|s| !s.chars().any(char::is_control))
+        }) {
+            write!(f, "{category}: {}", path.display())
+        } else {
+            write!(f, "{category}")
+        }
     }
 }
 impl std::error::Error for IntegrityError {}
