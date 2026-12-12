@@ -43,7 +43,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5MTM1NjZCNUM1NkRGQzkKUldUSjMxWmNhMVlUQ2FNbVdESTF5VGw4dGhwTU1qRVF5UW9FRXdIam51c2ZpTkdmQ0Y2YU9hWmYK",
-      "dangerousInsecureTransportProtocol": true
+      "dangerousInsecureTransportProtocol": false
     }
   }
 }

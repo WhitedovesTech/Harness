@@ -90,26 +90,30 @@ async fn update_access(state: &AppState) -> Option<UpdateAccess> {
         .ok()
 }
 
-fn update_request(access: &UpdateAccess, version: &str) -> Option<(url::Url, String)> {
-    let loopback = matches!(
-        access.address.host_str(),
-        Some("127.0.0.1" | "localhost" | "[::1]")
-    );
-    if access.address.scheme() != "https" && !(access.address.scheme() == "http" && loopback) {
-        return None;
+fn update_transport_allowed(address: &url::Url, debug: bool) -> bool {
+    let loopback = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    address.scheme() == "https" || (debug && address.scheme() == "http" && loopback)
+}
+
+fn update_request(access: &UpdateAccess, version: &str) -> Result<(url::Url, String), String> {
+    // NTREA: Control update checks use HTTPS in release; debug may use local loopback servers.
+    if !update_transport_allowed(&access.address, cfg!(debug_assertions)) {
+        return Err("Control updates require HTTPS outside debug builds".into());
     }
     let target = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "windows-x86_64",
+        ("windows", "aarch64") => "windows-aarch64",
         ("macos", "aarch64") => "darwin-aarch64",
         ("macos", "x86_64") => "darwin-x86_64",
         ("linux", "x86_64") => "linux-x86_64",
-        _ => return None,
+        ("linux", "aarch64") => "linux-aarch64",
+        _ => return Err("Updates are not available for this platform yet".into()),
     };
     let endpoint = access
         .address
         .join(&format!("/v1/updates/{target}/{version}"))
-        .ok()?;
-    Some((endpoint, format!("Bearer {}", access.token)))
+        .map_err(|error| error.to_string())?;
+    Ok((endpoint, format!("Bearer {}", access.token)))
 }
 
 #[cfg(test)]
@@ -117,12 +121,29 @@ mod control_update_tests {
     use super::*;
 
     #[test]
+    fn update_transport_policy() {
+        let http_loopback = url::Url::parse("http://localhost:3000").unwrap();
+        let http_remote = url::Url::parse("http://control.example.test").unwrap();
+        assert!(!update_transport_allowed(&http_loopback, false));
+        assert!(update_transport_allowed(&http_loopback, true));
+        assert!(!update_transport_allowed(&http_remote, true));
+    }
+
+    #[test]
+    fn administrator_update_policy_disables_updates_from_either_hive() {
+        assert!(!updates_disabled(None, None));
+        assert!(updates_disabled(Some(1), None));
+        assert!(updates_disabled(None, Some(1)));
+        assert!(!updates_disabled(Some(0), Some(0)));
+    }
+
+    #[test]
     fn control_update_request_has_the_session_header() {
         let access = UpdateAccess {
             address: "https://control.example.test".parse().unwrap(),
             token: "test-session".into(),
         };
-        if let Some((endpoint, bearer)) = update_request(&access, "1.2.3") {
+        if let Ok((endpoint, bearer)) = update_request(&access, "1.2.3") {
             assert_eq!(endpoint.origin(), access.address.origin());
             assert!(endpoint.path().starts_with("/v1/updates/"));
             assert!(endpoint.path().ends_with("/1.2.3"));
@@ -132,6 +153,19 @@ mod control_update_tests {
 }
 
 fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
+    #[cfg(windows)]
+    if windows_updates_disabled() {
+        if interactive {
+            show_message_dialog_async(
+                app,
+                "Ocean Update".into(),
+                "Updates are disabled by your administrator.".into(),
+                MessageDialogKind::Info,
+            );
+        }
+        return;
+    }
+
     if state
         .update_check_in_progress
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -153,10 +187,14 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
             }
             return;
         };
-        let Some((endpoint, bearer)) =
-            update_request(&access, &app.package_info().version.to_string())
-        else {
-            return;
+        let (endpoint, bearer) = match update_request(&access, &app.package_info().version.to_string()) {
+            Ok(request) => request,
+            Err(error) => {
+                if interactive {
+                    show_message_dialog_async(app, "Ocean Update".into(), error, MessageDialogKind::Error);
+                }
+                return;
+            }
         };
         let updater = match app
             .updater_builder()
@@ -281,6 +319,27 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
     });
 }
 
+fn updates_disabled(hklm: Option<u32>, hkcu: Option<u32>) -> bool {
+    hklm == Some(1) || hkcu == Some(1)
+}
+
+#[cfg(windows)]
+fn windows_updates_disabled() -> bool {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+
+    let read_policy = |hive| {
+        RegKey::predef(hive)
+            .open_subkey("SOFTWARE\\Policies\\Ocean")
+            .ok()
+            .and_then(|key| key.get_value::<u32, _>("DisableUpdates").ok())
+    };
+    updates_disabled(
+        read_policy(HKEY_LOCAL_MACHINE),
+        read_policy(HKEY_CURRENT_USER),
+    )
+}
+
 #[derive(Clone, Serialize)]
 struct StartupStatePayload {
     status: String,
@@ -360,6 +419,7 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
         if state.exiting.load(Ordering::SeqCst) {
             return;
         }
+        state.window_ready.store(false, Ordering::SeqCst);
         if let Some(main) = app.get_webview_window("main") {
             if let Ok(splash) = splash_url().parse() {
                 let _ = main.navigate(splash);
@@ -689,11 +749,9 @@ fn popout_open(
         return Err("Pop-outs can only show Ocean".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.set_title(&title);
         if existing.url().map_err(|error| error.to_string())? != url {
             existing.navigate(url).map_err(|error| error.to_string())?;
-            existing
-                .set_title(&title)
-                .map_err(|error| error.to_string())?;
         }
         existing
             .set_always_on_top(floating)
@@ -858,6 +916,7 @@ fn show_main_window(
 }
 
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
+    state.window_ready.store(false, Ordering::SeqCst);
     spawn_server_async(app.clone(), Arc::clone(state));
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(windows)]
