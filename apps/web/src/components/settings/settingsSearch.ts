@@ -29,6 +29,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
+  | "/settings/mcp"
   | "/settings/threads"
   | "/settings/pull-requests"
   | "/settings/issues"
@@ -110,6 +111,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
+  "/settings/mcp": msg("MCP servers"),
   "/settings/threads": msg("Threads"),
   "/settings/pull-requests": msg("Pull requests"),
   "/settings/issues": msg("Issues"),
@@ -165,6 +167,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents & models"),
     paths: [
       "/settings/providers",
+      "/settings/mcp",
       "/settings/threads",
       "/settings/subagents",
       "/settings/browser",
@@ -1596,6 +1599,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
+  "/settings/mcp": null,
   "/settings/threads": null,
   "/settings/pull-requests": null,
   "/settings/issues": null,
