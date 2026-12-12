@@ -450,7 +450,7 @@ export async function stageServer(options = {}) {
           if (entry.name.endsWith(".map")) throw new Error(`Source map in release: ${path}`);
           if (
             /\.(?:js|mjs|css)$/.test(entry.name) &&
-            (await NodeFSP.readFile(path, "utf8")).includes("sourceMappingURL=")
+            /^[ \t]*\/[/*][#@][ \t]*sourceMappingURL=/m.test(await NodeFSP.readFile(path, "utf8"))
           ) {
             throw new Error(`Source map reference in release: ${path}`);
           }
