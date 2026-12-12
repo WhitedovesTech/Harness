@@ -326,12 +326,21 @@ impl ManagedServer {
         exiting: &std::sync::atomic::AtomicBool,
         retained_port: Option<u16>,
     ) -> Result<Self, String> {
-        let entry = resolve_server_entry(resource_dir)?;
+        // NTREA: Shipping launches use only the bundled, integrity-checked runtime and entry.
+        #[cfg(not(debug_assertions))]
+        let (node_bin, entry) = {
+            let root = resource_dir.ok_or("Bundled resources unavailable")?;
+            (root.join("node/node.exe"), root.join("server/dist/bin.mjs"))
+        };
+        #[cfg(debug_assertions)]
+        let (node_bin, entry) = (
+            resolve_node_bin(resource_dir),
+            resolve_server_entry(resource_dir)?,
+        );
         let port = match retained_port {
             Some(port) => port,
             None => pick_free_port()?,
         };
-        let node_bin = resolve_node_bin(resource_dir);
         let mut entropy = [0_u8; 32];
         getrandom::fill(&mut entropy)
             .map_err(|err| format!("Could not generate update credential: {err}"))?;

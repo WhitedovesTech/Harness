@@ -166,7 +166,7 @@ async function main() {
       nodeVersion: args.nodeVersion,
     });
   } else {
-    console.log("[release] Skipping staging (--skip-stage).");
+    throw new Error("--skip-stage requires signed manifest verification and is not supported yet.");
   }
 
   const resources = NodePath.join(srcTauriDir, "resources");
@@ -193,6 +193,21 @@ async function main() {
   if (!signingPrivateKey) {
     throw new Error(`Updater signing private key file is empty: ${keyFile}`);
   }
+
+  const signResult = NodeChildProcess.spawnSync(
+    "cargo",
+    ["tauri", "signer", "sign", "--app-version", args.version, NodePath.join(resources, "server/integrity.json")],
+    {
+      cwd: tauriRoot,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        TAURI_SIGNING_PRIVATE_KEY: signingPrivateKey,
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+      },
+    },
+  );
+  if (signResult.error || signResult.status !== 0) throw new Error("Manifest signing failed.");
 
   console.log(`[release] Running cargo tauri build into isolated target dir ${targetDir}...`);
   const buildResult = NodeChildProcess.spawnSync("cargo", ["tauri", "build", "--bundles", "nsis"], {
