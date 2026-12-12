@@ -274,7 +274,7 @@ it.effect("leaves malformed JSON configs untouched and reports them", () =>
         await NodeFSP.writeFile(file, partial, "utf8");
       }
 
-      const warnings = await syncOceanCliEnvironment({
+      const { warnings } = await syncOceanCliEnvironment({
         baseDir,
         homeDir,
         obscuraBinaryPath: NodePath.join(baseDir, "obscura.exe"),
