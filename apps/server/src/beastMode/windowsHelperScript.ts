@@ -14,6 +14,7 @@ using System.Text;
 public static class Pc {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, IntPtr processId);
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr handle);
@@ -139,10 +140,10 @@ public static class Pc {
     IntPtr h = new IntPtr(handle);
     if (IsIconic(h)) ShowWindow(h, 9);
     uint fg = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
-    uint target = GetWindowThreadProcessId(h, IntPtr.Zero);
-    bool attached = fg != target && AttachThreadInput(fg, target, true);
+    uint self = GetCurrentThreadId();
+    bool attached = fg != 0 && fg != self && AttachThreadInput(self, fg, true);
     try { BringWindowToTop(h); return SetForegroundWindow(h); }
-    finally { if (attached) AttachThreadInput(fg, target, false); }
+    finally { if (attached) AttachThreadInput(self, fg, false); }
   }
 }
 `;
