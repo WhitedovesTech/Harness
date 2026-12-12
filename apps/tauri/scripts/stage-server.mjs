@@ -385,6 +385,7 @@ export async function stageServer(options = {}) {
   const buildEnv = {
     ...process.env,
     APP_VERSION: appVersion,
+    ...(options.release ? { OCEAN_TAURI_RELEASE: "1" } : {}),
   };
 
   console.log(`[stage-server] Building server bundle into ${serverDistDir}...`);
@@ -437,6 +438,26 @@ export async function stageServer(options = {}) {
 
   if (!NodeFS.existsSync(NodePath.join(webClientDir, "index.html"))) {
     throw new Error(`Expected built web client at ${NodePath.join(webClientDir, "index.html")}`);
+  }
+
+  // NTREA: Reject source maps and references in shipping resources.
+  if (options.release) {
+    const check = async (dir) => {
+      for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true })) {
+        const path = NodePath.join(dir, entry.name);
+        if (entry.isDirectory()) await check(path);
+        else if (entry.isFile()) {
+          if (entry.name.endsWith(".map")) throw new Error(`Source map in release: ${path}`);
+          if (
+            /\.(?:js|mjs|css)$/.test(entry.name) &&
+            /^[ \t]*\/[/*][#@][ \t]*sourceMappingURL=/m.test(await NodeFSP.readFile(path, "utf8"))
+          ) {
+            throw new Error(`Source map reference in release: ${path}`);
+          }
+        }
+      }
+    };
+    await check(serverDistDir);
   }
 
   await stageRuntimeNodeModules({ serverStageDir, appVersion });

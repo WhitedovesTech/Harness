@@ -388,6 +388,14 @@ impl ManagedServer {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
+        // NTREA: Shipping children must not inherit development or Node injection settings.
+        #[cfg(not(debug_assertions))]
+        cmd.env_remove("VITE_DEV_SERVER_URL")
+            .env_remove("OCEAN_DEV_AUTH_TOKEN")
+            .env_remove("NODE_OPTIONS")
+            .env_remove("NODE_PATH")
+            .env("OCEAN_TAURI_SHIPPING", "1");
+
         if let Ok(executable) = std::env::current_exe() {
             cmd.env("OCEAN_ACCOUNT_SECURE_STORE", executable);
         }
