@@ -133,7 +133,8 @@ export default mergeConfig(
           ? ["src/binMain.ts"]
           : ["src/bin.ts", "src/claude-history-worker.ts", "src/process-launcher.ts"],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
-      sourcemap: !packExecutable,
+      // NTREA: Shipping bundles must not contain source maps.
+      sourcemap: !packExecutable && process.env.OCEAN_TAURI_RELEASE !== "1",
       clean: true,
       // SEA can only resolve built-ins; keep dynamic imports inside each emitted module.
       ...(packExecutable ? { outputOptions: { codeSplitting: false } } : {}),

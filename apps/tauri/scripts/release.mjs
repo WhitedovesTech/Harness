@@ -162,6 +162,7 @@ async function main() {
   if (!args.skipStage) {
     await stageServer({
       appVersion: args.version,
+      release: true,
       nodeVersion: args.nodeVersion,
     });
   } else {

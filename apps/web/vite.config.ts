@@ -69,8 +69,9 @@ const bundledDev = bundledDevEnv === "1" || bundledDevEnv === "true";
 // `vp i` or worktree removal elsewhere rebuilds every long-running server and leaks native memory.
 const rolldownWatchExclude = [/[\\/]node_modules[\\/]/];
 
+// NTREA: Shipping bundles must not contain source maps.
 const buildSourcemap: boolean | "hidden" =
-  sourcemapEnv === "0" || sourcemapEnv === "false"
+  process.env.OCEAN_TAURI_RELEASE === "1" || sourcemapEnv === "0" || sourcemapEnv === "false"
     ? false
     : sourcemapEnv === "hidden"
       ? "hidden"
