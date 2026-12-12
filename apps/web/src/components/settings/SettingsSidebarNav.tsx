@@ -110,6 +110,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/keybindings": KeyboardIcon,
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": AgentIcon,
+  "/settings/mcp": ServerIcon,
   "/settings/threads": MessagesSquareIcon,
   "/settings/pull-requests": PullRequestGlyph.pullRequest,
   "/settings/issues": IssueGlyph.issue,
