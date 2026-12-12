@@ -36,7 +36,7 @@ import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveServerConfig } from "./config.ts";
-import { captureTauriReadinessSecret } from "../bootstrap.ts";
+import { captureTauriReadinessSecret, captureTauriShipping } from "../bootstrap.ts";
 
 it("captures and removes the Tauri readiness secret from the environment", () => {
   const env = { OCEAN_TAURI_READINESS_SECRET: "per-launch-secret" };
@@ -334,6 +334,25 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     }),
   );
 
+  it.effect("rejects a development URL in a shipped desktop build", () =>
+    Effect.gen(function* () {
+      const env = { OCEAN_TAURI_SHIPPING: "1" };
+      const shipping = captureTauriShipping(env);
+      expect(env).not.toHaveProperty("OCEAN_TAURI_SHIPPING");
+      const flags = {
+        ...minimalDesktopFlags("/tmp/ocean-test"),
+        devUrl: Option.some(new URL("http://localhost:5173")),
+      };
+      const error = yield* resolveServerConfig(flags, Option.none(), { shipping }).pipe(
+        Effect.provide(NetService.layer),
+        Effect.flip,
+      );
+      expect(String(error)).toContain(
+        "A shipped Ocean desktop build cannot use a development server URL.",
+      );
+    }),
+  );
+
   it.effect("enables a trimmed reusable auth token only for web dev mode", () =>
     Effect.gen(function* () {
       const baseDir = yield* FileSystem.FileSystem.pipe(
@@ -475,6 +494,12 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       );
 
       expect(resolved).toEqual({
+        desktopTelemetryFd: undefined,
+        desktopTelemetryControlFd: undefined,
+        desktopBrowserFd: undefined,
+        desktopBrowserControlFd: undefined,
+        resourceMonitorPath: undefined,
+        tauriManagedClient: false,
         logLevel: "Info",
         ...defaultObservabilityConfig,
         mode: "web",
@@ -554,6 +579,12 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       );
 
       expect(resolved).toEqual({
+        desktopTelemetryFd: undefined,
+        desktopTelemetryControlFd: undefined,
+        desktopBrowserFd: undefined,
+        desktopBrowserControlFd: undefined,
+        resourceMonitorPath: undefined,
+        tauriManagedClient: false,
         logLevel: "Debug",
         ...defaultObservabilityConfig,
         mode: "web",
@@ -791,6 +822,12 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       );
 
       expect(resolved).toEqual({
+        desktopTelemetryFd: undefined,
+        desktopTelemetryControlFd: undefined,
+        desktopBrowserFd: undefined,
+        desktopBrowserControlFd: undefined,
+        resourceMonitorPath: undefined,
+        tauriManagedClient: false,
         logLevel: "Info",
         ...defaultObservabilityConfig,
         mode: "web",

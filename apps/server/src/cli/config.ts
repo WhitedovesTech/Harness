@@ -23,7 +23,12 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import { readBootstrapEnvelope, tauriManagedClient, tauriReadinessSecret } from "../bootstrap.ts";
+import {
+  readBootstrapEnvelope,
+  tauriManagedClient,
+  tauriReadinessSecret,
+  tauriShipping,
+} from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
@@ -269,6 +274,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   flags: CliServerFlags,
   cliLogLevel: Option.Option<LogLevel.LogLevel>,
   options?: {
+    readonly shipping?: boolean;
     readonly startupPresentation?: ServerConfig.StartupPresentation;
     readonly forceAutoBootstrapProjectFromCwd?: boolean;
     readonly rejectRunningServer?: boolean;
@@ -318,6 +324,12 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     resolveOptionPrecedence(normalizedFlags.devUrl, Option.fromUndefinedOr(env.devUrl)),
     () => undefined,
   );
+  // NTREA: A shipping desktop server must never enter development mode.
+  if ((options?.shipping ?? tauriShipping) && devUrl !== undefined) {
+    return yield* new CliError.UserError({
+      cause: "A shipped Ocean desktop build cannot use a development server URL.",
+    });
+  }
   const devAuthToken =
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
