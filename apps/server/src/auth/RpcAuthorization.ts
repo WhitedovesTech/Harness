@@ -116,6 +116,10 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverListAcpRegistryProviders]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetProviderRuntimeModeLimits]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetProviderMcpServers]: AuthOrchestrationReadScope,
+  // Listing names commands, which can carry credentials, so it takes the settings bar.
+  [WS_METHODS.serverListOceanMcpServers]: AuthSettingsWriteScope,
+  [WS_METHODS.serverUpsertOceanMcpServer]: AuthSettingsWriteScope,
+  [WS_METHODS.serverRemoveOceanMcpServer]: AuthSettingsWriteScope,
   [WS_METHODS.serverSetAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,

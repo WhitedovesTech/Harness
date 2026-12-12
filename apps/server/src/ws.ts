@@ -218,6 +218,7 @@ import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
+import * as OceanMcpServers from "./mcp/OceanMcpServers.ts";
 import * as PanelControl from "./mcp/PanelControl.ts";
 import { readProviderMcpServers } from "./mcp/ProviderMcpServers.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
@@ -1497,6 +1498,7 @@ export const layerWsRpc = (
       const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
       const mcpSignIn = yield* McpSignIn.McpSignIn;
+      const oceanMcpServers = yield* OceanMcpServers.OceanMcpServers;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const originProps = clientAnalyticsProps;
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
@@ -2767,6 +2769,9 @@ export const layerWsRpc = (
             servers: yield* Effect.promise(() => readProviderMcpServers({ homeDir, cwd, env })),
           };
         }),
+        [WS_METHODS.serverListOceanMcpServers]: () => oceanMcpServers.list,
+        [WS_METHODS.serverUpsertOceanMcpServer]: (input) => oceanMcpServers.upsert(input),
+        [WS_METHODS.serverRemoveOceanMcpServer]: (input) => oceanMcpServers.remove(input),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
         [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),

@@ -50,7 +50,7 @@ const CODEX_MSIX_BROKEN_PLUGINS = new Set([
   "browser@openai-bundled",
 ]);
 
-function checkTcpPort(host: string, port: number): Promise<boolean> {
+export function checkTcpPort(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new NodeNet.Socket();
     let done = false;
@@ -95,7 +95,9 @@ async function ensureOneTimeBackup(filePath: string): Promise<void> {
 }
 
 /** Loopback host and port of a local MCP app, or `undefined` when the URL is not local. */
-function loopbackTarget(url: string): { readonly host: string; readonly port: number } | undefined {
+export function loopbackTarget(
+  url: string,
+): { readonly host: string; readonly port: number } | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url.trim());
@@ -289,7 +291,7 @@ async function syncCodexToml(
   }
 }
 
-async function readOptionalText(filePath: string): Promise<string | undefined> {
+export async function readOptionalText(filePath: string): Promise<string | undefined> {
   try {
     return await NodeFSP.readFile(filePath, "utf8");
   } catch (cause) {
@@ -299,7 +301,7 @@ async function readOptionalText(filePath: string): Promise<string | undefined> {
 }
 
 /** A missing file is an empty config; unparseable content is `undefined` so callers skip the file. */
-function parseJsonObject(content: string | undefined): Record<string, unknown> | undefined {
+export function parseJsonObject(content: string | undefined): Record<string, unknown> | undefined {
   if (content === undefined) return {};
   try {
     const parsed: unknown = JSON.parse(content.replace(/^﻿/, ""));
@@ -343,7 +345,7 @@ export async function writeTextAtomicIfUnchanged(
   }
 }
 
-async function writeJsonIfChanged(
+export async function writeJsonIfChanged(
   filePath: string,
   value: Record<string, unknown>,
   previous: string | undefined,
