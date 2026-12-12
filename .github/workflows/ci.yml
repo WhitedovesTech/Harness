@@ -532,14 +532,6 @@ jobs:
         with:
           toolchain: stable
 
-      # tauri-build rejects missing bundle resource paths even for cargo test, and
-      # these directories are gitignored until a staged build creates them.
-      - name: Create placeholder bundle resources
-        shell: bash
-        run: |
-          mkdir -p apps/tauri/src-tauri/resources/server apps/tauri/src-tauri/resources/node
-          touch apps/tauri/src-tauri/resources/server/.keep apps/tauri/src-tauri/resources/node/.keep
-
       - name: Test
         run: cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml
 
