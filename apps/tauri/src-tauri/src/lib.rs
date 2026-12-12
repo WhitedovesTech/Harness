@@ -90,6 +90,42 @@ async fn update_access(state: &AppState) -> Option<UpdateAccess> {
         .ok()
 }
 
+#[derive(Deserialize)]
+struct BrowserPairing {
+    #[serde(rename = "pairingUrl")]
+    pairing_url: String,
+}
+
+async fn browser_pairing_url(state: &AppState) -> Option<String> {
+    let (port, secret) = {
+        let server = state.server.lock().ok()?;
+        let server = server.as_ref()?;
+        (server.port, server.update_secret.clone())
+    };
+    let pairing: BrowserPairing = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?
+        .post(format!(
+            "http://127.0.0.1:{port}/api/desktop/browser-pairing"
+        ))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    pairing
+        .pairing_url
+        .starts_with(&format!("http://127.0.0.1:{port}/"))
+        .then_some(pairing.pairing_url)
+}
+
 fn update_transport_allowed(address: &url::Url, debug: bool) -> bool {
     let loopback = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     address.scheme() == "https" || (debug && address.scheme() == "http" && loopback)
@@ -960,12 +996,19 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "show" => focus_main_window(app),
             "browser" => {
-                if let Ok(guard) = state.port.lock() {
-                    if let Some(port) = *guard {
-                        let _ =
-                            open_url_in_system_browser(app, &format!("http://127.0.0.1:{port}/"));
-                    }
-                }
+                let app = app.clone();
+                let state = Arc::clone(&state);
+                tauri::async_runtime::spawn(async move {
+                    let fallback = state.port.lock().ok().and_then(|port| *port);
+                    let url = match browser_pairing_url(&state).await {
+                        Some(url) => url,
+                        None => match fallback {
+                            Some(port) => format!("http://127.0.0.1:{port}/"),
+                            None => return,
+                        },
+                    };
+                    let _ = open_url_in_system_browser(&app, &url);
+                });
             }
             "restart" => restart_server(app, &state),
             "check_updates" => {
