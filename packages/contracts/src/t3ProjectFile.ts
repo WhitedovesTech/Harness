@@ -7,7 +7,7 @@ import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.t
 
 export const T3_PROJECT_FILE_NAME = "ocean.json";
 
-export const T3_PROJECT_FILE_SCHEMA_URL = "https://ocean.local/schema/ocean.json";
+const T3_PROJECT_FILE_SCHEMA_URL = "https://ocean.local/schema/ocean.json";
 
 const T3_PROJECT_FILE_PATH_MAX_LENGTH = 512;
 const T3_PROJECT_FILE_COMMAND_MAX_LENGTH = 4096;

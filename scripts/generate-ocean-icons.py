@@ -350,7 +350,7 @@ def main() -> None:
 
     # Web public icons (development uses dev/prod; default to prod for clean Ocean branding)
     prod_img = rendered_1024["prod"]
-    for target_dir in [ROOT / "apps/web/public", ROOT / "apps/marketing/public"]:
+    for target_dir in [ROOT / "apps/web/public"]:
         save_png(prod_img.resize((180, 180), Image.Resampling.LANCZOS), target_dir / "apple-touch-icon.png")
         save_png(prod_img.resize((16, 16), Image.Resampling.LANCZOS), target_dir / "favicon-16x16.png")
         save_png(prod_img.resize((32, 32), Image.Resampling.LANCZOS), target_dir / "favicon-32x32.png")
@@ -365,11 +365,6 @@ def main() -> None:
     save_png(prod_img.resize((256, 256), Image.Resampling.LANCZOS).convert("RGBA"), tauri_icons / "128x128@2x.png")
     save_png(prod_img.convert("RGBA"), tauri_icons / "icon.png")
     save_ico(prod_img, tauri_icons / "icon.ico")
-
-    # Marketing WebP assets
-    prod_img.save(ROOT / "apps/marketing/src/assets/icon.webp", format="WEBP", quality=95)
-    rendered_1024["nightly"].save(ROOT / "apps/marketing/src/assets/icon-nightly.webp", format="WEBP", quality=95)
-    render_social_card().save(ROOT / "apps/marketing/src/assets/social-card.webp", format="WEBP", quality=92)
 
     # Mobile assets
     mobile_assets = ROOT / "apps/mobile/assets"
