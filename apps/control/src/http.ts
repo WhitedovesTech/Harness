@@ -27,6 +27,7 @@ import * as Database from "./database.ts";
 import { ControlError, isControlError } from "./errors.ts";
 import * as Mail from "./Mail.ts";
 import * as Releases from "./Releases.ts";
+import { createRateLimiter, createUploadSlots } from "./rateLimit.ts";
 import * as Settings from "./Settings.ts";
 
 type ErrorCode = typeof ControlErrorCode.Type;
@@ -136,9 +137,10 @@ const redirect = (response: NodeHttp.ServerResponse, path: string) =>
 
 function requestIp(request: NodeHttp.IncomingMessage, config: ControlConfig) {
   const forwarded = header(request, "x-forwarded-for").split(",").at(-1)?.trim();
-  return config.trustProxy && forwarded && NodeNet.isIP(forwarded)
+  const ip = config.trustProxy && forwarded && NodeNet.isIP(forwarded)
     ? forwarded
     : (request.socket.remoteAddress ?? "unknown");
+  return ip.replace(/^::ffff:/i, "");
 }
 
 function setHeaders(response: NodeHttp.ServerResponse, config: ControlConfig) {
@@ -169,7 +171,7 @@ function handleError(response: NodeHttp.ServerResponse, error: unknown) {
     response.destroy();
     return;
   }
-  if (code === "rate_limited") response.setHeader("retry-after", "900");
+  if (code === "rate_limited" && !response.hasHeader("retry-after")) response.setHeader("retry-after", "900");
   if (code === "too_large") response.setHeader("connection", "close");
   send(
     response,
@@ -220,9 +222,18 @@ const layers = (config: ControlConfig) =>
 
 export async function createControlServer(
   config: ControlConfig,
-  options: { readonly bodyTimeoutMs?: number } = {},
+  options: { readonly bodyTimeoutMs?: number; readonly clock?: () => number } = {},
 ) {
   const bodyTimeoutMs = options.bodyTimeoutMs ?? 10_000;
+  const limiter = createRateLimiter(options.clock);
+  const slots = createUploadSlots();
+  const gate = (response: NodeHttp.ServerResponse, key: string, limit: number) => {
+    const result = limiter.take(key, limit, 60_000);
+    if (!result.ok) {
+      response.setHeader("retry-after", String(result.retryAfterSeconds));
+      throw new ControlError({ code: "rate_limited" });
+    }
+  };
   const runtime = ManagedRuntime.make(layers(config));
   const run = runtime.runPromise.bind(runtime);
   try {
@@ -270,7 +281,11 @@ export async function createControlServer(
             ? /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header(request, "authorization"))?.[1]
             : "";
         if (token === undefined) throw new ControlError({ code: "unauthorized" });
-        if (route.method === "PUT") await run(auth.requireUser(token));
+        if (route.access === "bearer") {
+          const id = await run(auth.requireUser(token));
+          // NTREA: Limit verified accounts before decoding request bodies.
+          gate(response, `account:${id}:api`, 120);
+        }
         const requestPayload =
           route.input.ast === Schema.Void.ast
             ? undefined
@@ -358,6 +373,9 @@ export async function createControlServer(
       if (download) {
         const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header(request, "authorization"))?.[1];
         if (!token) throw new ControlError({ code: "unauthorized" });
+        const accountId = await run(auth.requireUser(token));
+        // NTREA: Limit downloads before opening or streaming files.
+        gate(response, `account:${accountId}:downloads`, 12);
         const { id } = decode(
           ControlApi.downloadUpdate.input,
           pathParams(download.pathname.groups),
@@ -492,6 +510,14 @@ export async function createControlServer(
       if (method === "POST" && path === "/admin/releases/upload") {
         if (!equal(admin.csrf, header(request, "x-control-csrf")))
           throw new ControlError({ code: "forbidden" });
+        // NTREA: Bound verified admin uploads and concurrent streams.
+        gate(response, `admin:${admin.id}:uploads`, 4);
+        const release = slots.acquire();
+        if (!release) {
+          response.setHeader("retry-after", "1");
+          throw new ControlError({ code: "rate_limited" });
+        }
+        try {
         const size = Number(header(request, "content-length"));
         if (size > 512 * 1024 * 1024) throw new ControlError({ code: "too_large" });
         if (contentType(request) !== binaryType || !Number.isSafeInteger(size) || size <= 0) {
@@ -508,6 +534,9 @@ export async function createControlServer(
           ),
         );
         send(response, 201);
+        } finally {
+          release();
+        }
         return;
       }
       if (method !== "POST") throw new ControlError({ code: "not_found" });
@@ -579,6 +608,13 @@ export async function createControlServer(
         }
         if (request.method === "GET" && url.pathname === "/") {
           redirect(response, "/admin");
+          return;
+        }
+        try {
+          // NTREA: Bound requests by IP before dispatch or body reads.
+          gate(response, `ip:${requestIp(request, config)}`, 600);
+        } catch (error) {
+          handleError(response, error);
           return;
         }
         const handle = url.pathname.startsWith("/v1/")

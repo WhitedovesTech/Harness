@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { createRateLimiter, createUploadSlots } from "./rateLimit.ts";
 
 it("limits windows, reports retry time, and prunes expired keys when full", () => {

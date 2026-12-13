@@ -303,14 +303,14 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
 
   const adminSession = Effect.fn("Auth.adminSession")(function* (token: string) {
     return yield* attempt(() => {
-      const admin = db.get<{ email: string }>(
-        "SELECT a.email FROM sessions s JOIN admins a ON a.id = s.admin_id " +
+      const admin = db.get<{ id: string; email: string }>(
+        "SELECT a.id, a.email FROM sessions s JOIN admins a ON a.id = s.admin_id " +
           "WHERE s.token_hash = ? AND s.expires_at > ?",
         tokenHash(token),
         clock.currentTimeMillisUnsafe(),
       );
       if (!admin) throw new ControlError({ code: "unauthorized" });
-      return { email: admin.email, csrf: crypto.hmac("admin-csrf", token) };
+      return { id: admin.id, email: admin.email, csrf: crypto.hmac("admin-csrf", token) };
     });
   });
 
@@ -335,7 +335,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
   });
 
   const requireUser = Effect.fn("Auth.requireUser")(function* (token: string) {
-    yield* attempt(() => user(token));
+    return yield* attempt(() => user(token).id);
   });
 
   // Each Live token is a billable upstream session, so one account gets a small fixed budget.

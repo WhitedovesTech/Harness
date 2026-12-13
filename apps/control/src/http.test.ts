@@ -691,3 +691,32 @@ test("admin navigation links resolve for an authenticated admin", async () => {
     expect((await admin.read(path)).status).toBe(200);
   }
 });
+
+test("limits accounts and downloads independently and resets windows", async () => {
+  let now = 0;
+  await using app = await start({ clock: () => now });
+  const admin = await app.adminLogin();
+  const a = await verify(app, await signup(app, admin, "limit-a@example.test"));
+  const b = await verify(app, await signup(app, admin, "limit-b@example.test"));
+  for (let i = 0; i < 120; i++) expect((await app.api("GET", "/auth/me", undefined, a.token)).status).toBe(200);
+  const limited = await app.api("GET", "/auth/me", undefined, a.token);
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("60");
+  expect((await app.api("GET", "/auth/me", undefined, b.token)).status).toBe(200);
+  for (let i = 0; i < 12; i++) expect((await app.api("GET", "/downloads/00000000-0000-4000-8000-000000000000", undefined, a.token)).status).not.toBe(429);
+  expect((await app.api("GET", "/downloads/00000000-0000-4000-8000-000000000000", undefined, a.token)).status).toBe(429);
+  now = 60_000;
+  expect((await app.api("GET", "/auth/me", undefined, a.token)).status).toBe(200);
+});
+
+test("limits IP requests without trusting forwarded headers", async () => {
+  await using app = await start();
+  for (let i = 0; i < 600; i++) {
+    const response = await app.request("/v1/unknown", { headers: { "x-forwarded-for": `192.0.2.${i % 255}` } });
+    expect(response.status).toBe(404);
+  }
+  const response = await app.request("/v1/unknown", { headers: { "x-forwarded-for": "198.51.100.1" } });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBeTruthy();
+  expect((await app.request("/healthz")).status).toBe(200);
+});
