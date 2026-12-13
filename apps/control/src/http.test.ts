@@ -1,3 +1,7 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Observe staged upload files in the HTTP fixture.
+import * as NodeFS from "node:fs";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Keep upload request bodies open during the concurrency test.
+import * as NodeHttp from "node:http";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Independent oracle for password derivation and token hashing.
 import * as NodeCrypto from "node:crypto";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Temporary filesystem fixture for the real HTTP server.
@@ -733,4 +737,75 @@ test("limits IP requests without trusting forwarded headers", async () => {
   expect(response.status).toBe(429);
   expect(response.headers.get("retry-after")).toBeTruthy();
   expect((await app.request("/healthz")).status).toBe(200);
+});
+
+test("upload slots are released after a failed streaming upload", async () => {
+  let now = 0;
+  await using app = await start({ clock: () => now });
+  const admin = await app.adminLogin();
+  const binary = await fixture("artifact.bin");
+  const signature = (await fixture("artifact.bin.sig")).trim();
+  const headers = {
+    origin,
+    cookie: admin.cookie,
+    "content-type": "application/octet-stream",
+    "content-length": String(Buffer.byteLength(binary)),
+    "x-control-csrf": admin.csrf,
+    "x-control-release": Buffer.from(
+      JSON.stringify({
+        target: "windows-x86_64",
+        version: "9.9.9",
+        notes: "Release notes",
+        filename: "artifact.bin",
+        signature,
+      }),
+    ).toString("base64"),
+  };
+  const held: NodeHttp.ClientRequest[] = [];
+  const startUpload = async () => {
+    const staged = new Promise<void>((resolve, reject) => {
+      const watcher = NodeFS.watch(NodePath.join(app.directory, "releases"), (event) => {
+        if (event === "rename") {
+          watcher.close();
+          resolve();
+        }
+      });
+      watcher.on("error", reject);
+    });
+    const request = NodeHttp.request(app.baseUrl + "/admin/releases/upload", {
+      method: "POST",
+      headers,
+    });
+    held.push(request);
+    const response = new Promise<NodeHttp.IncomingMessage>((resolve, reject) => {
+      request.once("response", resolve);
+      request.once("error", reject);
+    });
+    void response.catch(() => undefined);
+    request.write("x");
+    await staged;
+    return { request, response };
+  };
+  try {
+    const first = await startUpload();
+    await startUpload();
+    const third = await app.request("/admin/releases/upload", {
+      method: "POST",
+      headers,
+      body: binary,
+    });
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBeTruthy();
+    first.request.end(binary.slice(1));
+    expect((await first.response).statusCode).toBe(400);
+    now += 60_000;
+    const next = await app.request("/admin/releases/upload", {
+      method: "POST",
+      headers,
+      body: binary,
+    });
+    expect(next.status).toBe(201);
+  } finally {
+    for (const request of held) request.destroy();
+  }
 });

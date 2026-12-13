@@ -52,14 +52,13 @@ const make = Effect.fn("Settings.make")(function* (config: ControlConfig) {
     return yield* attempt(() => !!entry());
   });
 
-  const getConfig = Effect.fn("Settings.getConfig")(function* (token: string) {
-    yield* auth.requireUser(token);
+  const getConfig = Effect.fn("Settings.getConfig")(function* (_account: import("./Auth.ts").User) {
     return { geminiLiveAvailable: yield* status() };
   });
 
   // NTREA: operator keys never leave Control; clients get single-use tokens.
-  const liveToken = Effect.fn("Settings.liveToken")(function* (token: string) {
-    yield* auth.limitLiveToken(token);
+  const liveToken = Effect.fn("Settings.liveToken")(function* (account: import("./Auth.ts").User) {
+    yield* auth.limitLiveToken(account);
     const key = yield* attempt(() => {
       const stored = entry();
       if (!stored) throw new ControlError({ code: "unavailable" });
