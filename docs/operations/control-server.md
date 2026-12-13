@@ -20,7 +20,7 @@ Without SMTP, verification and password-reset codes are printed to the process l
 
 In **Releases**, upload a Tauri v2 signed updater artifact and its matching `.sig` file. Select **Set latest** to publish that version for its target. A historical published release can be selected again, while clients with equal or newer versions receive no update. **Withdraw** removes the release from the update API and blocks new downloads.
 
-Before enabling uploads, set `CONTROL_UPDATER_PUBLIC_KEY` to the same public key as `plugins.updater.pubkey` in `apps/tauri/src-tauri/tauri.conf.json`.
+Control verifies each upload's updater signature against `CONTROL_UPDATER_PUBLIC_KEY` before the release becomes visible. Without that key, Control still serves accounts, Vault, and health, but rejects every release upload. Set it to the same public key as `plugins.updater.pubkey` in `apps/tauri/src-tauri/tauri.conf.json`. On an existing instance, audit the current release rows first, as [NTREA.md](../../NTREA.md#before-enabling-uploads-on-an-existing-control) describes.
 
 **Devices** shows each signed-in device’s last heartbeat, including the app version, platform, and IP address observed by Control. Devices that have never reported an address show **Unknown**.
 
@@ -32,6 +32,7 @@ Before enabling uploads, set `CONTROL_UPDATER_PUBLIC_KEY` to the same public key
 | `CONTROL_ORIGIN`                | Canonical public origin for admin CSRF checks and download URLs. Defaults to `http://127.0.0.1:<port>`. HTTPS is required outside loopback.                 |
 | `CONTROL_DATA_DIR`              | SQLite database and release files. Defaults to `./data` relative to the process working directory.                                                          |
 | `CONTROL_CORS_ORIGINS`          | Comma-separated exact web origins. Same-origin and native requests work without this setting.                                                               |
+| `CONTROL_UPDATER_PUBLIC_KEY`    | Tauri updater public key, the same as `plugins.updater.pubkey`. Required before any release upload. A malformed value stops startup.                         |
 | `CONTROL_TRUST_PROXY`           | Set to `1` only when a trusted proxy sets `X-Forwarded-For` and the service port is private.                                                                |
 | `SMTP_URL`, `SMTP_FROM`         | For example, `smtps://username:password@mail.example.com:465` and `Ocean <ocean@example.com>`. Percent-encode URL credentials. `smtp://` requires STARTTLS. |
 | `CONTROL_DEV_MAIL`              | Set to `1` to use the development outbox on HTTPS without SMTP. Leave unset on production.                                                                  |
@@ -53,6 +54,8 @@ The Gemini Live key is encrypted at rest and never leaves Control. Signed-in hos
 ## HTTP API
 
 The [shared Schema contracts](../../packages/contracts/src/control.ts) define the request and response fields. POST and PUT requests with a body use `application/json`. Protected routes use `Authorization: Bearer <token>`. User sessions expire after 30 days. Errors use `{"error":"<code>"}`, with HTTP 409 on Vault revision conflicts and HTTP 429 with `Retry-After` on rate limits. Password hashing runs two derivations at a time; a burst waits in a queue of 32 and anything beyond that receives 429. JSON and form bodies must arrive within 10 seconds.
+
+Requests are also rate limited per process, in one-minute windows: 600 per IP, 120 per account for ordinary protected routes, 12 downloads per account, and 4 admin uploads per admin with at most 2 concurrent upload streams. The IP key honors `X-Forwarded-For` only with `CONTROL_TRUST_PROXY=1`. Limits reset per process, so they assume a single Control instance. See [NTREA.md](../../NTREA.md#control-rate-limits).
 
 | Method and route                             | Access | Success                                                                                                                                                    |
 | -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
