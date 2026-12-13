@@ -1,7 +1,7 @@
 # Release Runbook
 
 This fork does not include the upstream release workflow, so there is no automated nightly,
-stable, AUR, or mobile release lane. Releases are built and published by hand. The app version
+stable or mobile release lane. Releases are built and published by hand. The app version
 lives in `apps/server`, `apps/web`, `packages/contracts`, `apps/tauri/package.json`, and the Tauri
 `Cargo.toml` and `tauri.conf.json`, and those values must agree.
 
