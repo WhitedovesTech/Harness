@@ -2,11 +2,21 @@
 import * as NodePath from "node:path";
 import { ControlEmail, ControlPassword } from "@ocean/contracts/control";
 import * as Schema from "effect/Schema";
+import { parsePublicKey } from "./updateSignature.ts";
 
 const isEmail = Schema.is(ControlEmail);
 const isPassword = Schema.is(ControlPassword);
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
+  // NTREA: reject a misconfigured verification key at startup.
+  const updaterPublicKey = env.CONTROL_UPDATER_PUBLIC_KEY || undefined;
+  if (updaterPublicKey) {
+    try {
+      parsePublicKey(updaterPublicKey);
+    } catch {
+      throw new Error("CONTROL_UPDATER_PUBLIC_KEY must be a valid Tauri public key.");
+    }
+  }
   const port = Number(env.CONTROL_PORT ?? "4100");
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error("CONTROL_PORT must be a port number.");
@@ -69,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     origin: origin.origin,
     secure: origin.protocol === "https:",
     masterKey,
+    updaterPublicKey,
     admin: email && password ? { email, password } : undefined,
     dataDir: NodePath.resolve(env.CONTROL_DATA_DIR ?? "data"),
     trustProxy: env.CONTROL_TRUST_PROXY === "1",

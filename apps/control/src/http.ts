@@ -171,7 +171,16 @@ function handleError(response: NodeHttp.ServerResponse, error: unknown) {
   }
   if (code === "rate_limited") response.setHeader("retry-after", "900");
   if (code === "too_large") response.setHeader("connection", "close");
-  send(response, statusFor[code], JSON.stringify({ error: code }));
+  send(
+    response,
+    statusFor[code],
+    JSON.stringify({
+      error: code,
+      ...(isControlError(error) && error.cause === "invalid_update_signature"
+        ? { message: "The update signature is not valid for this release." }
+        : {}),
+    }),
+  );
 }
 
 const Id = ControlApi.downloadUpdate.input.fields.id;
