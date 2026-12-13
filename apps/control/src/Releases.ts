@@ -156,11 +156,10 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
   });
 
   const check = Effect.fn("Releases.check")(function* (
-    token: string,
+    _account: import("./Auth.ts").User,
     target: Target,
     current: string,
   ) {
-    yield* auth.requireUser(token);
     return yield* attempt(() => {
       const latest = db.get<Release>(
         "SELECT * FROM releases WHERE target = ? AND latest = 1",
@@ -183,8 +182,10 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
     });
   });
 
-  const download = Effect.fn("Releases.download")(function* (token: string, id: string) {
-    yield* auth.requireUser(token);
+  const download = Effect.fn("Releases.download")(function* (
+    _account: import("./Auth.ts").User,
+    id: string,
+  ) {
     return yield* attempt(() => {
       const release = db.get<Release>(
         "SELECT * FROM releases WHERE id = ? AND published_at IS NOT NULL",

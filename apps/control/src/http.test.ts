@@ -1,3 +1,7 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Observe staged upload files in the HTTP fixture.
+import * as NodeFS from "node:fs";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Keep upload request bodies open during the concurrency test.
+import * as NodeHttp from "node:http";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Independent oracle for password derivation and token hashing.
 import * as NodeCrypto from "node:crypto";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Temporary filesystem fixture for the real HTTP server.
@@ -517,7 +521,8 @@ test("a client that stalls its request body is cut off", async () => {
 });
 
 test("unclaimed signups expire, and release ids and filenames cannot reach other files", async () => {
-  await using app = await start();
+  let now = 0;
+  await using app = await start({ clock: () => now });
   const admin = await app.adminLogin();
   await signup(app, admin, "squatter@example.test");
   using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
@@ -555,7 +560,8 @@ test("unclaimed signups expire, and release ids and filenames cannot reach other
       body: await fixture("artifact.bin"),
     });
   const filenames = ["../../control.sqlite", "..\\evil.exe", "a/b.exe", '"quoted.exe', ".hidden"];
-  for (const filename of filenames) {
+  for (const [index, filename] of filenames.entries()) {
+    if (index === 4) now += 60_000;
     expect((await upload(filename)).status, filename).toBe(400);
   }
   expect((await upload("artifact.bin")).status).toBe(201);
@@ -689,5 +695,117 @@ test("admin navigation links resolve for an authenticated admin", async () => {
   ]) {
     expect(html).toContain(`href="/admin/${path}"`);
     expect((await admin.read(path)).status).toBe(200);
+  }
+});
+
+test("limits accounts and downloads independently and resets windows", async () => {
+  let now = 0;
+  await using app = await start({ clock: () => now });
+  const admin = await app.adminLogin();
+  const a = await verify(app, await signup(app, admin, "limit-a@example.test"));
+  const b = await verify(app, await signup(app, admin, "limit-b@example.test"));
+  for (let i = 0; i < 120; i++)
+    expect((await app.api("GET", "/auth/me", undefined, a.token)).status).toBe(200);
+  const limited = await app.api("GET", "/auth/me", undefined, a.token);
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("60");
+  expect((await app.api("GET", "/auth/me", undefined, b.token)).status).toBe(200);
+  for (let i = 0; i < 12; i++)
+    expect(
+      (await app.api("GET", "/downloads/00000000-0000-4000-8000-000000000000", undefined, a.token))
+        .status,
+    ).not.toBe(429);
+  expect(
+    (await app.api("GET", "/downloads/00000000-0000-4000-8000-000000000000", undefined, a.token))
+      .status,
+  ).toBe(429);
+  now = 60_000;
+  expect((await app.api("GET", "/auth/me", undefined, a.token)).status).toBe(200);
+});
+
+test("limits IP requests without trusting forwarded headers", async () => {
+  await using app = await start();
+  for (let i = 0; i < 600; i++) {
+    const response = await app.request("/v1/unknown", {
+      headers: { "x-forwarded-for": `192.0.2.${i % 255}` },
+    });
+    expect(response.status).toBe(404);
+  }
+  const response = await app.request("/v1/unknown", {
+    headers: { "x-forwarded-for": "198.51.100.1" },
+  });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBeTruthy();
+  expect((await app.request("/healthz")).status).toBe(200);
+});
+
+test("upload slots are released after a failed streaming upload", async () => {
+  let now = 0;
+  await using app = await start({ clock: () => now });
+  const admin = await app.adminLogin();
+  const binary = await fixture("artifact.bin");
+  const signature = (await fixture("artifact.bin.sig")).trim();
+  const headers = {
+    origin,
+    cookie: admin.cookie,
+    "content-type": "application/octet-stream",
+    "content-length": String(Buffer.byteLength(binary)),
+    "x-control-csrf": admin.csrf,
+    "x-control-release": Buffer.from(
+      JSON.stringify({
+        target: "windows-x86_64",
+        version: "9.9.9",
+        notes: "Release notes",
+        filename: "artifact.bin",
+        signature,
+      }),
+    ).toString("base64"),
+  };
+  const held: NodeHttp.ClientRequest[] = [];
+  const startUpload = async () => {
+    const staged = new Promise<void>((resolve, reject) => {
+      const watcher = NodeFS.watch(NodePath.join(app.directory, "releases"), (event) => {
+        if (event === "rename") {
+          watcher.close();
+          resolve();
+        }
+      });
+      watcher.on("error", reject);
+    });
+    const request = NodeHttp.request(app.baseUrl + "/admin/releases/upload", {
+      method: "POST",
+      headers,
+    });
+    held.push(request);
+    const response = new Promise<NodeHttp.IncomingMessage>((resolve, reject) => {
+      request.once("response", resolve);
+      request.once("error", reject);
+    });
+    void response.catch(() => undefined);
+    request.write("x");
+    await staged;
+    return { request, response };
+  };
+  try {
+    const first = await startUpload();
+    await startUpload();
+    const third = await app.request("/admin/releases/upload", {
+      method: "POST",
+      headers,
+      body: binary,
+    });
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBeTruthy();
+    first.request.end(binary.slice(1));
+    expect((await first.response).statusCode).toBe(400);
+    now += 60_000;
+    const next = await app.request("/admin/releases/upload", {
+      method: "POST",
+      headers,
+      body: binary,
+    });
+    expect(next.status).toBe(201);
+  } finally {
+    for (const request of held) request.destroy();
   }
 });
