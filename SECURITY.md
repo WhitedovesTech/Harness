@@ -128,6 +128,8 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 
 Workspace traffic is authorized by the caller's environment credential, which determines their local permissions; an Ocean Control sign-in is optional and only gates cloud features (synced Vault, device presence, update access). The [account service](apps/server/src/account/Account.ts) uses the user's passphrase on the host to unwrap the Vault key and sends encrypted records to Control.
 
+The desktop app is a Tauri shell. Its webview gets native IPC only on the managed local server origin, and only after that server passes a per-launch readiness proof; preview, remote, and tunnel content never gets IPC. Release-integrity, update-transport, and Control hardening are listed in [NTREA.md](NTREA.md), which also says what to keep in place when changing them.
+
 The desktop host stores the Control token and unlocked Vault key in its OS credential store. Hosts without working credential storage keep those secrets in memory and ask for sign-in again after restart.
 
 - Session issuance, pairing, token exchange: [`auth/http.ts`](apps/server/src/auth/http.ts), [`auth/EnvironmentAuth.ts`](apps/server/src/auth/EnvironmentAuth.ts), [`auth/dpop.ts`](apps/server/src/auth/dpop.ts)
