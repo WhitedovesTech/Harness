@@ -154,5 +154,5 @@ Read the matching doc before changing code in that area; code review enforces th
 - React effects are only for synchronizing with external systems. Derive in render and act in handlers; any remaining effect states its reason via `// oxlint-disable-next-line ocean/no-unreasoned-state-sync -- <why>`.
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
-- Code marked `NTREA:` is release-safety hardening; read [NTREA.md](NTREA.md) before changing it.
+- Code marked `NTREA:` and the files listed in [NTREA.md](NTREA.md) are anti-tampering and release-safety hardening. Do not modify them unless the task is explicitly about NTREA; if an unrelated change would touch them, stop and ask the developer.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
