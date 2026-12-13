@@ -6,6 +6,40 @@ Code marked `// NTREA: <reason>` belongs to one of the controls below; read this
 
 Keep these checks in place; they protect release safety.
 
+## Protected files
+
+### NTREA-only files: do not edit unless the task is about NTREA
+
+- [apps/tauri/src-tauri/src/integrity.rs](apps/tauri/src-tauri/src/integrity.rs)
+- [apps/tauri/dist-splash/startup.js](apps/tauri/dist-splash/startup.js)
+- [apps/control/src/updateSignature.ts](apps/control/src/updateSignature.ts)
+- [apps/control/src/rateLimit.ts](apps/control/src/rateLimit.ts)
+- [apps/tauri/src-tauri/tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)
+- [apps/tauri/src-tauri/capabilities/default.json](apps/tauri/src-tauri/capabilities/default.json)
+
+### Shared files with NTREA blocks
+
+Other code in these files may change, but never alter, weaken, move around or delete a block marked `// NTREA:` (or the setting it names) unless the task is about NTREA.
+
+- [apps/tauri/src-tauri/src/lib.rs](apps/tauri/src-tauri/src/lib.rs)
+- [apps/tauri/src-tauri/src/server.rs](apps/tauri/src-tauri/src/server.rs)
+- [apps/server/src/http.ts](apps/server/src/http.ts)
+- [apps/server/src/cli/config.ts](apps/server/src/cli/config.ts)
+- [apps/server/src/account/Account.ts](apps/server/src/account/Account.ts)
+- [apps/server/src/speech/CloudSpeech.ts](apps/server/src/speech/CloudSpeech.ts)
+- [apps/server/vite.config.ts](apps/server/vite.config.ts)
+- [apps/web/vite.config.ts](apps/web/vite.config.ts)
+- [packages/contracts/src/control.ts](packages/contracts/src/control.ts)
+- [packages/contracts/src/server.ts](packages/contracts/src/server.ts)
+- [apps/control/src/Releases.ts](apps/control/src/Releases.ts)
+- [apps/control/src/config.ts](apps/control/src/config.ts)
+- [apps/control/src/http.ts](apps/control/src/http.ts)
+- [apps/control/src/Settings.ts](apps/control/src/Settings.ts)
+- [apps/control/src/Auth.ts](apps/control/src/Auth.ts)
+- [apps/control/docker-compose.yml](apps/control/docker-compose.yml)
+- [apps/tauri/scripts/stage-server.mjs](apps/tauri/scripts/stage-server.mjs)
+- [apps/tauri/scripts/release.mjs](apps/tauri/scripts/release.mjs)
+
 Find every marked spot with `git grep -n "NTREA:"`. Each section lists owning files, why the control exists, what it covers, and how to verify it.
 
 ## Desktop renderer boundary (Tauri)
@@ -153,16 +187,16 @@ Find every marked spot with `git grep -n "NTREA:"`. Each section lists owning fi
 
 These settings are not marked with `NTREA:` because JSON has no comments. Each must keep the value listed here.
 
-| File | Setting | Must stay as |
-| --- | --- | --- |
-| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json) | `app.withGlobalTauri` | `false` |
-| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json) | `app.security.csp` | The splash policy: `script-src 'self'` and no inline script. Changing it needs a splash test. |
-| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json) | `bundle.createUpdaterArtifacts` | `true`, so every release gets a signed updater artifact |
-| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json) | `plugins.updater.dangerousInsecureTransportProtocol` | `false` |
-| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json) | `plugins.updater.pubkey` | The current updater public key. Part of [key rotation](#key-rotation). |
-| [capabilities/default.json](apps/tauri/src-tauri/capabilities/default.json) | `permissions`, `windows` | Startup commands and the devtools deny for `main` only. No `remote` entries and no app commands for remote origins; those come from the runtime grants. |
-| [docker-compose.yml](apps/control/docker-compose.yml) | `CONTROL_UPDATER_PUBLIC_KEY` | Same key as `plugins.updater.pubkey` |
-| [docker-compose.yml](apps/control/docker-compose.yml) | `CONTROL_TRUST_PROXY` | `"1"` only behind the private Caddy service |
+| File                                                                        | Setting                                              | Must stay as                                                                                                                                            |
+| --------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)                     | `app.withGlobalTauri`                                | `false`                                                                                                                                                 |
+| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)                     | `app.security.csp`                                   | The splash policy: `script-src 'self'` and no inline script. Changing it needs a splash test.                                                           |
+| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)                     | `bundle.createUpdaterArtifacts`                      | `true`, so every release gets a signed updater artifact                                                                                                 |
+| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)                     | `plugins.updater.dangerousInsecureTransportProtocol` | `false`                                                                                                                                                 |
+| [tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)                     | `plugins.updater.pubkey`                             | The current updater public key. Part of [key rotation](#key-rotation).                                                                                  |
+| [capabilities/default.json](apps/tauri/src-tauri/capabilities/default.json) | `permissions`, `windows`                             | Startup commands and the devtools deny for `main` only. No `remote` entries and no app commands for remote origins; those come from the runtime grants. |
+| [docker-compose.yml](apps/control/docker-compose.yml)                       | `CONTROL_UPDATER_PUBLIC_KEY`                         | Same key as `plugins.updater.pubkey`                                                                                                                    |
+| [docker-compose.yml](apps/control/docker-compose.yml)                       | `CONTROL_TRUST_PROXY`                                | `"1"` only behind the private Caddy service                                                                                                             |
 
 ## Known limits
 

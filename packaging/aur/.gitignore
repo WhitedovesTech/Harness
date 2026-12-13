@@ -1,9 +1,0 @@
-src/
-pkg/
-*.AppImage
-*.pkg.tar.zst
-.SRCINFO
-ocean-bin-*.png
-ocean-bin-*-LICENSE
-ocean-nightly-bin-*.png
-ocean-nightly-bin-*-LICENSE
