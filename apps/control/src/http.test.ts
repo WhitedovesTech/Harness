@@ -21,6 +21,16 @@ const adminEmail = "admin@example.test";
 const adminPassword = "a separate admin password";
 const password = NodeCrypto.randomBytes(32).toString("base64url");
 const origin = "http://127.0.0.1:4100";
+const fixtureDir = new URL("./__fixtures__/update-signature/", import.meta.url);
+const fixture = (name: string) => NodeFSP.readFile(new URL(name, fixtureDir), "utf8");
+
+test("rejects malformed configured update keys", () => {
+  const env = { CONTROL_MASTER_KEY: NodeCrypto.randomBytes(32).toString("base64url") };
+  expect(loadConfig(env).updaterPublicKey).toBeUndefined();
+  expect(() => loadConfig({ ...env, CONTROL_UPDATER_PUBLIC_KEY: "invalid" })).toThrow(
+    "CONTROL_UPDATER_PUBLIC_KEY",
+  );
+});
 
 async function start(options?: Parameters<typeof createControlServer>[1]) {
   const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-control-"));
@@ -29,6 +39,7 @@ async function start(options?: Parameters<typeof createControlServer>[1]) {
       CONTROL_DATA_DIR: directory,
       CONTROL_MASTER_KEY: NodeCrypto.randomBytes(32).toString("base64url"),
       CONTROL_CORS_ORIGINS: "https://ocean.example.test",
+      CONTROL_UPDATER_PUBLIC_KEY: (await fixture("test.key.pub")).trim(),
       ADMIN_EMAIL: adminEmail,
       ADMIN_PASSWORD: adminPassword,
     });
@@ -413,9 +424,9 @@ test("Tauri manifests and installer downloads require a user session and a publi
     (await app.request("/v1" + check + "1.0.0", { headers: { cookie: admin.cookie } })).status,
   ).toBe(401);
   expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
-  const signature = NodeCrypto.randomBytes(72).toString("base64");
-  const binary = "signed installer test bytes";
-  const upload = () =>
+  const signature = (await fixture("artifact.bin.sig")).trim();
+  const binary = await fixture("artifact.bin");
+  const upload = (body = binary) =>
     app.request("/admin/releases/upload", {
       method: "POST",
       headers: {
@@ -426,30 +437,39 @@ test("Tauri manifests and installer downloads require a user session and a publi
         "x-control-release": Buffer.from(
           JSON.stringify({
             target: "windows-x86_64",
-            version: "1.2.3",
+            version: "9.9.9",
             notes: "Release notes",
-            filename: "ocean.exe",
+            filename: "artifact.bin",
             signature,
           }),
         ).toString("base64"),
       },
-      body: binary,
+      body,
     });
+  const rejected = await upload("modified artifact");
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toEqual({
+    error: "bad_request",
+    message: "The update signature is not valid for this release.",
+  });
+  expect(await NodeFSP.readdir(NodePath.join(app.directory, "releases"))).toEqual([]);
+  using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+  expect(db.prepare("SELECT count(*) AS n FROM releases").get()?.n).toBe(0);
   expect((await upload()).status).toBe(201);
   expect((await upload()).status).toBe(409);
   const page = await (await admin.read("releases")).text();
   const id = page.match(/name="id" value="([a-f0-9-]+)"/)?.[1] ?? NodeCrypto.randomUUID();
   expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
   expect((await admin.form("releases/publish", { id })).status).toBe(303);
-  expect((await app.api("GET", check + "1.2.3%2Bbuild.2", undefined, token)).status).toBe(204);
+  expect((await app.api("GET", check + "9.9.9%2Bbuild.2", undefined, token)).status).toBe(204);
   expect((await app.api("GET", "/updates/darwin-aarch64/1.0.0", undefined, token)).status).toBe(
     204,
   );
-  const update = await app.api("GET", check + "1.2.3-rc.1", undefined, token);
+  const update = await app.api("GET", check + "9.9.9-rc.1", undefined, token);
   expect(update.status).toBe(200);
   const manifest = await update.json();
   expect(manifest).toEqual({
-    version: "1.2.3",
+    version: "9.9.9",
     notes: "Release notes",
     signature,
     pub_date: expect.stringMatching(/T.*Z$/),
@@ -514,7 +534,7 @@ test("unclaimed signups expire, and release ids and filenames cannot reach other
     const response = await app.api("GET", "/downloads/" + id, undefined, token);
     expect([400, 404], id).toContain(response.status);
   }
-  const upload = (filename: string) =>
+  const upload = async (filename: string) =>
     app.request("/admin/releases/upload", {
       method: "POST",
       headers: {
@@ -528,17 +548,17 @@ test("unclaimed signups expire, and release ids and filenames cannot reach other
             version: "9.9.9",
             notes: "",
             filename,
-            signature: NodeCrypto.randomBytes(72).toString("base64"),
+            signature: (await fixture("artifact.bin.sig")).trim(),
           }),
         ).toString("base64"),
       },
-      body: "bytes",
+      body: await fixture("artifact.bin"),
     });
   const filenames = ["../../control.sqlite", "..\\evil.exe", "a/b.exe", '"quoted.exe', ".hidden"];
   for (const filename of filenames) {
     expect((await upload(filename)).status, filename).toBe(400);
   }
-  expect((await upload("ocean.exe")).status).toBe(201);
+  expect((await upload("artifact.bin")).status).toBe(201);
 });
 
 test("admin devices page shows recorded heartbeats bounded, escaped, and without tokens", async () => {

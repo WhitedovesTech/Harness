@@ -13,6 +13,7 @@ import type { ControlConfig } from "./config.ts";
 import { newId } from "./crypto.ts";
 import { ControlDatabase } from "./database.ts";
 import { attempt, attemptAsync, ControlError } from "./errors.ts";
+import { verifyUpdateSignature } from "./updateSignature.ts";
 
 export const ReleaseMetadata = Schema.Struct({
   target: ControlTarget,
@@ -81,6 +82,20 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
         yield* file.sync;
       }).pipe(Effect.scoped);
       yield* auth.adminSession(token);
+      // NTREA: verify the staged artifact before making the release visible.
+      const publicKey = config.updaterPublicKey;
+      const verification = publicKey
+        ? yield* attemptAsync(() =>
+            verifyUpdateSignature({
+              publicKey,
+              signature: metadata.signature,
+              artifactPath: filename,
+              expected: metadata,
+            }),
+          )
+        : "malformed";
+      if (verification !== "ok")
+        return yield* new ControlError({ code: "bad_request", cause: "invalid_update_signature" });
       yield* attempt(() => {
         const result = db.run(
           "INSERT INTO releases(id,target,version,notes,signature,filename,size,created_at) " +
