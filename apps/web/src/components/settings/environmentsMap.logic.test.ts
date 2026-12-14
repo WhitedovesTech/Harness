@@ -11,7 +11,6 @@ import {
   fleetStackPartial,
   FLEET_CLIENT_NODE_ID,
   fleetEnvironmentNodeId,
-  FLEET_FOLD_ENVIRONMENTS_OVER,
   FLEET_LANE_PITCH,
   FLEET_ROUTE_PITCH,
   FLEET_STACK_SHOWN_MAX,
@@ -33,7 +32,6 @@ import {
   layoutFleetGraph,
   nextFleetNode,
   zoomFleetView,
-  type FleetConnectMachineInput,
   type FleetEnvironmentInput,
   type FleetLayout,
   type FleetRect,
@@ -83,17 +81,8 @@ const environment = (
   ...overrides,
 });
 
-const connectMachine = (name: string): FleetConnectMachineInput => ({
-  environmentId: id(name),
-  label: name,
-  machine: "server",
-  availability: "online",
-});
-
-const build = (
-  environments: ReadonlyArray<FleetEnvironmentInput>,
-  connectMachines: ReadonlyArray<FleetConnectMachineInput> = [],
-) => buildFleetGraph({ clientLabel: "This browser", environments, connectMachines, now });
+const build = (environments: ReadonlyArray<FleetEnvironmentInput>) =>
+  buildFleetGraph({ clientLabel: "This browser", environments, now });
 
 const vms = (count: number, prefix = "vm", overrides: Partial<PeerLinkSummary> = {}) =>
   Array.from({ length: count }, (_, index) => link(`${prefix}-${index + 1}`, overrides));
@@ -108,34 +97,31 @@ const routeStates = (graph: ReturnType<typeof build>, name: string) =>
 
 /** Six environments in every state, 45 link targets, 40 of them under one host. */
 const largeSetup = () =>
-  build(
-    [
-      environment(
-        "nucbox",
-        [...vms(40, "fs", { access: "full-access" }), link("ci"), link("cups", { access: "auto" })],
-        {
-          routes: [
-            { id: "tailnet", kind: "tailnet" },
-            { id: "lan", kind: "lan" },
-            { id: "relay", kind: "relay" },
-          ],
-        },
-      ),
-      environment("cups", [link("nucbox"), link("staging", { access: "read-only" }), link("ci")]),
-      environment("mbp", "unknown", { phase: "offline" }),
-      environment("win", "unknown", { phase: "error" }),
-      environment("vps", [
-        link("db-1"),
-        link("db-2"),
-        link("db-3"),
-        link("ci", { access: "read-only" }),
-        link("staging", { access: "auto" }),
-        link("cups", { access: "full-access" }),
-      ]),
-      environment("old", "unknown", { enabled: false, phase: "available" }),
-    ],
-    [connectMachine("gpu")],
-  );
+  build([
+    environment(
+      "nucbox",
+      [...vms(40, "fs", { access: "full-access" }), link("ci"), link("cups", { access: "auto" })],
+      {
+        routes: [
+          { id: "tailnet", kind: "tailnet" },
+          { id: "lan", kind: "lan" },
+          { id: "relay", kind: "vpn" },
+        ],
+      },
+    ),
+    environment("cups", [link("nucbox"), link("staging", { access: "read-only" }), link("ci")]),
+    environment("mbp", "unknown", { phase: "offline" }),
+    environment("win", "unknown", { phase: "error" }),
+    environment("vps", [
+      link("db-1"),
+      link("db-2"),
+      link("db-3"),
+      link("ci", { access: "read-only" }),
+      link("staging", { access: "auto" }),
+      link("cups", { access: "full-access" }),
+    ]),
+    environment("old", "unknown", { enabled: false, phase: "available" }),
+  ]);
 
 /** The brief's setup: two hosts share three machines, one has three more and links to the other. */
 const sharedSetup = () =>
@@ -238,7 +224,7 @@ describe("buildFleetGraph", () => {
     const routes = [
       { id: "tailnet", kind: "tailnet" as const },
       { id: "lan", kind: "lan" as const },
-      { id: "relay", kind: "relay" as const },
+      { id: "relay", kind: "vpn" as const },
     ];
     const graph = build([
       environment("up", [], { routes, activeRouteId: "lan", refusedRouteIds: ["relay"] }),
@@ -260,39 +246,6 @@ describe("buildFleetGraph", () => {
     expect(routeStates(graph, "gone")).toEqual({ tailnet: "down", lan: "down", relay: "down" });
     expect(routeStates(graph, "off")).toEqual({ tailnet: "idle", lan: "idle", relay: "idle" });
     expect(routeStates(graph, "old")).toEqual({ tailnet: "idle", lan: "idle", relay: "idle" });
-  });
-
-  it("adds Ocean Connect machines the client has not saved, and only those", () => {
-    const graph = build([environment("cups")], [connectMachine("cups"), connectMachine("gpu")]);
-    expect(graph.nodes.map((entry) => `${entry.kind}:${entry.label}`)).toEqual([
-      "client:This browser",
-      "environment:cups",
-      "connect:gpu",
-    ]);
-    expect(routeStates(graph, "gpu")).toEqual({ offer: "offered" });
-  });
-
-  it("keeps one node per machine and one edge per link, whatever names it twice", () => {
-    const graph = build(
-      [
-        environment("cups", [link("vps"), link("vps"), link("cups"), link("gpu"), link("nucbox")]),
-        environment("cups", [link("other")]),
-        environment("nucbox"),
-      ],
-      [connectMachine("gpu")],
-    );
-    expect(graph.nodes.map((entry) => `${entry.kind}:${entry.label}`)).toEqual([
-      "client:This browser",
-      "environment:cups",
-      "environment:nucbox",
-      "connect:gpu",
-      "target:vps",
-    ]);
-    expect(graph.edges.filter((edge) => edge.kind === "link").map((edge) => edge.id)).toEqual([
-      `link:${node("cups")}>${node("vps")}`,
-      `link:${node("cups")}>${node("gpu")}`,
-      `link:${node("cups")}>${node("nucbox")}`,
-    ]);
   });
 
   it("keeps unknown, off, loading and failed link lists apart from an empty one", () => {
@@ -411,40 +364,6 @@ describe("fleetStacks", () => {
     ]);
   });
 
-  it("folds unlinked environments by state once there are many, and never a linked or connected one", () => {
-    const few = build(
-      Array.from({ length: FLEET_FOLD_ENVIRONMENTS_OVER }, (_, index) =>
-        environment(`lab-${index}`, "unknown", { phase: "offline" }),
-      ),
-    );
-    expect(fleetStacks(few, new Set())).toEqual([]);
-    const graph = build(
-      [
-        environment("nucbox", [link("linked-offline")]),
-        environment("linked-offline", "unknown", { phase: "offline" }),
-        environment("idle"),
-        environment("dialling", "unknown", { phase: "connecting" }),
-        ...Array.from({ length: 4 }, (_, index) =>
-          environment(`lab-${index + 1}`, "unknown", { phase: index === 0 ? "error" : "offline" }),
-        ),
-        ...Array.from({ length: 3 }, (_, index) =>
-          environment(`old-${index + 1}`, "unknown", { enabled: false, phase: "available" }),
-        ),
-        // Two is too few to be worth a stack.
-        environment("legacy-1", "unknown", { phase: "unsupported" }),
-        environment("legacy-2", "unknown", { phase: "unsupported" }),
-      ],
-      ["gpu-1", "gpu-2", "gpu-3"].map(connectMachine),
-    );
-    expect(
-      fleetStacks(graph, new Set()).map((stack) => [stack.kind, stack.group, stack.memberIds]),
-    ).toEqual([
-      ["environments", "offline", ["lab-1", "lab-2", "lab-3", "lab-4"].map(node)],
-      ["environments", "off", ["old-1", "old-2", "old-3"].map(node)],
-      ["environments", "not-added", ["gpu-1", "gpu-2", "gpu-3"].map(node)],
-    ]);
-  });
-
   it("leaves out a machine a second host links to, and a machine the client knows", () => {
     const graph = build([
       environment("nucbox", [...vms(6, "fs"), link("cups")]),
@@ -456,17 +375,14 @@ describe("fleetStacks", () => {
 });
 
 describe("fleetLinkOffer", () => {
-  const graph = build(
-    [
-      environment("cups", [link("vm"), link("old", { status: "expired" }), link("nucbox")]),
-      environment("nucbox"),
-      environment("guest", [], { canWriteAccess: false }),
-      environment("nolabs", "off", { offersLinks: false }),
-      environment("ssh-only", [], { hasLinkAddress: false }),
-      environment("asleep", "unknown", { phase: "offline" }),
-    ],
-    [connectMachine("gpu")],
-  );
+  const graph = build([
+    environment("cups", [link("vm"), link("old", { status: "expired" }), link("nucbox")]),
+    environment("nucbox"),
+    environment("guest", [], { canWriteAccess: false }),
+    environment("nolabs", "off", { offersLinks: false }),
+    environment("ssh-only", [], { hasLinkAddress: false }),
+    environment("asleep", "unknown", { phase: "offline" }),
+  ]);
   const offer = (source: string, target: string) =>
     fleetLinkOffer(graph, node(source), target === "client" ? FLEET_CLIENT_NODE_ID : node(target));
 
@@ -1156,12 +1072,12 @@ describe("layoutFleetGraph", () => {
   });
 
   it("gives up gutters before scale: a real setup stays legible from 560 to 1400 wide", () => {
-    const routes = (...kinds: ReadonlyArray<"lan" | "tailnet" | "relay">) =>
+    const routes = (...kinds: ReadonlyArray<"lan" | "tailnet" | "vpn">) =>
       kinds.map((kind, index) => ({ id: `${kind}-${index}`, kind }));
     const graph = build([
       environment("cups", "unknown", {
         phase: "offline",
-        routes: routes("tailnet", "tailnet", "relay"),
+        routes: routes("tailnet", "tailnet", "vpn"),
       }),
       environment(
         "nucbox-1",
@@ -1170,7 +1086,7 @@ describe("layoutFleetGraph", () => {
           ...vms(7, "fs", { access: "full-access" }),
           ...vms(37, "gs", { access: "full-access", status: "unreachable" }),
         ],
-        { routes: routes("lan", "tailnet", "tailnet", "relay"), activeRouteId: "lan-0" },
+        { routes: routes("lan", "tailnet", "tailnet", "vpn"), activeRouteId: "lan-0" },
       ),
       environment("Julius's MacBook Pro"),
     ]);

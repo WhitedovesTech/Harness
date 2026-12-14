@@ -1,5 +1,4 @@
 import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@ocean/contracts";
-import { RelayEnvironmentEndpointFailure } from "@ocean/contracts/relay";
 import * as Schema from "effect/Schema";
 
 import { MarkedText } from "../errors/translatable.ts";
@@ -26,13 +25,6 @@ export class BearerConnectionTarget extends Schema.TaggedClass<BearerConnectionT
   },
 ) {}
 
-export class RelayConnectionTarget extends Schema.TaggedClass<RelayConnectionTarget>()(
-  "RelayConnectionTarget",
-  {
-    ...ConnectionTargetBase,
-  },
-) {}
-
 export class SshConnectionTarget extends Schema.TaggedClass<SshConnectionTarget>()(
   "SshConnectionTarget",
   {
@@ -44,14 +36,12 @@ export class SshConnectionTarget extends Schema.TaggedClass<SshConnectionTarget>
 export const ConnectionTarget = Schema.Union([
   PrimaryConnectionTarget,
   BearerConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
 ]);
 export type ConnectionTarget = typeof ConnectionTarget.Type;
 
 export const PersistedConnectionTarget = Schema.Union([
   BearerConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
 ]);
 export type PersistedConnectionTarget = typeof PersistedConnectionTarget.Type;
@@ -63,7 +53,6 @@ export const ConnectionTransientReason = Schema.Literals([
   "timeout",
   "transport",
   "endpoint-unavailable",
-  "relay-unavailable",
   "remote-unavailable",
   "session-pending",
   "approval-pending",
@@ -78,21 +67,11 @@ export const ConnectionBlockedReason = Schema.Literals([
 ]);
 export type ConnectionBlockedReason = typeof ConnectionBlockedReason.Type;
 
-/** A part of the path to an environment: this device, Ocean Connect, the host's tunnel, or Ocean on the host. */
-export const ConnectionHop = Schema.Literals(["device", "relay", "tunnel", "server"]);
+/** A part of the path to an environment: this device or Ocean on the host. */
+export const ConnectionHop = Schema.Literals(["device", "server"]);
 export type ConnectionHop = typeof ConnectionHop.Type;
 
-/** The relay's endpoint failures plus the causes the client can name from other errors. */
-export const ConnectionFailureCause = Schema.Literals([
-  ...RelayEnvironmentEndpointFailure.literals,
-  "clock_skew",
-  "not_linked",
-  "relay_error",
-  "tunnel_pending",
-  "tunnel_not_enabled",
-  "approval_pending",
-  "account_required",
-]);
+export const ConnectionFailureCause = Schema.Literals(["clock_skew"]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 
 /**
@@ -102,7 +81,6 @@ export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
  */
 const ConnectionFailureFields = {
   hop: Schema.optionalKey(ConnectionHop),
-  via: Schema.optionalKey(Schema.Literals(["relay", "direct"])),
   failureCause: Schema.optionalKey(ConnectionFailureCause),
   httpStatus: Schema.optionalKey(Schema.Number),
 };

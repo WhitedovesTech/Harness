@@ -2,7 +2,6 @@ import {
   BearerConnectionProfile,
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionProfile,
   SshConnectionTarget,
 } from "@ocean/client-runtime/connection";
@@ -70,7 +69,11 @@ describe("resolveRemoteOpenState", () => {
     // desktop's home and still be reached through Ocean Connect.
     expect(
       resolveRemoteOpenState({
-        target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+        target: new BearerConnectionTarget({
+          environmentId,
+          label: "sol",
+          connectionId: "bearer-1",
+        }),
         routes: [],
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: environmentId,
@@ -81,7 +84,11 @@ describe("resolveRemoteOpenState", () => {
   it("uses deep links for other environments when the desktop home has its own", () => {
     expect(
       resolveRemoteOpenState({
-        target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+        target: new BearerConnectionTarget({
+          environmentId,
+          label: "sol",
+          connectionId: "bearer-1",
+        }),
         routes: [],
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: EnvironmentId.make("environment-host"),
@@ -144,9 +151,13 @@ describe("resolveRemoteOpenState", () => {
     );
   });
 
-  it("uses the advertised login username in editor links over a relay", () => {
+  it("uses the advertised login username in editor links over a remote connection", () => {
     const state = resolveRemoteOpenState({
-      target: new RelayConnectionTarget({ environmentId, label: "server" }),
+      target: new BearerConnectionTarget({
+        environmentId,
+        label: "server",
+        connectionId: "bearer-1",
+      }),
       routes: [],
       remoteOpenTargets: [
         { kind: "tailscale", host: "server.tail1234.ts.net", username: "admin-user" },
@@ -166,7 +177,11 @@ describe("resolveRemoteOpenState", () => {
     for (const remoteOpenTargets of [[], undefined] as const) {
       expect(
         resolveRemoteOpenState({
-          target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+          target: new BearerConnectionTarget({
+            environmentId,
+            label: "sol",
+            connectionId: "bearer-1",
+          }),
           routes: [],
           remoteOpenTargets,
           hostEnvironmentId: null,

@@ -161,7 +161,7 @@ export const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")
   );
 });
 
-export const preflightRoute = (
+const preflightRoute = (
   check: Effect.Effect<RouteCheck>,
   prepare: Effect.Effect<unknown, ConnectionAttemptError>,
 ): Effect.Effect<RoutePreflight> =>
@@ -269,14 +269,14 @@ export const make = Effect.gen(function* () {
           }),
         );
         // The server closes a socket when its session expires, unless the same key renewed it.
-        if (prepared.httpAuthorization?._tag === "Dpop") {
+        if (
+          prepared.httpAuthorization?._tag === "Dpop" &&
+          prepared.httpAuthorization.directConnection !== undefined
+        ) {
           yield* remote
             .renewDpopBeforeExpiry({
-              expectedEnvironmentId: prepared.environmentId,
               expiresAtEpochMs: prepared.httpAuthorization.expiresAtEpochMs,
-              ...(prepared.httpAuthorization.directConnection
-                ? { directConnection: prepared.httpAuthorization.directConnection }
-                : {}),
+              directConnection: prepared.httpAuthorization.directConnection,
             })
             .pipe(
               Effect.catch((error) =>

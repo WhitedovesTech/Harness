@@ -14,7 +14,6 @@ import {
 import { WifiOffIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
-import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
   useEnvironmentDisconnectDelay,
@@ -212,11 +211,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             : gt("{environment} is offline", {
                 environment: activeEnvironmentUnavailableState.label,
               }),
-        description: awaitingApproval ? (
-          (unavailableConnection.error ?? undefined)
-        ) : activeEnvironment ? (
-          <ConnectionDiagnosisHeadline environment={activeEnvironment} />
-        ) : undefined,
+        description: awaitingApproval ? (unavailableConnection.error ?? undefined) : undefined,
         actions: (
           <>
             {unavailableConnection.phase !== "connecting" ? (

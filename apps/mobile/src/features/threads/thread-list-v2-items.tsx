@@ -75,7 +75,6 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
 import { useCanUseVault } from "../vault/useCanUseVault";
-import { useCanShareWithGuest } from "./useCanShareWithGuest";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   resolveThreadListV2SnoozeGateExpiryMs,
@@ -941,7 +940,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const triageOnly =
     !useEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope) &&
     !canOperateThread;
-  const canShareWithGuest = useCanShareWithGuest(thread.environmentId);
   const canUseVault = useCanUseVault(scopeProjectRef(thread.environmentId, thread.projectId));
   const navigation = useNavigation();
   const handleRegenerateTitle = useCallback(
@@ -1124,9 +1122,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : []),
       { id: "copy-thread", title: gt("Copy thread"), image: "text.bubble" },
       { id: "copy-thread-id", title: gt("Copy thread ID"), image: "doc.on.doc" },
-      ...(canShareWithGuest
-        ? [{ id: "share-guest", title: gt("Share with guest"), image: "person.badge.plus" }]
-        : []),
       ...(canUseVault ? [{ id: "open-vault", title: gt(".env"), image: "lock" }] : []),
     ];
     if (snoozedRow) {
@@ -1207,7 +1202,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
   }, [
     autoSettleMenuItems,
-    canShareWithGuest,
     canUnsettle,
     canUseVault,
     pinMenuItems,
@@ -1257,12 +1251,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
-      }
-      if (nativeEvent.event === "share-guest") {
-        navigation.navigate("ThreadGuestShare", {
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        });
       }
       if (nativeEvent.event === "open-vault") {
         navigation.navigate("Vault", {

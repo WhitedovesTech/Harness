@@ -4,6 +4,7 @@ import {
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
 } from "@ocean/client-runtime/platform";
 import { ConnectionTransientError } from "@ocean/client-runtime/connection";
+import { decodeConnectionCatalogText } from "@ocean/client-runtime/platform";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react-native";
 import * as Option from "effect/Option";
@@ -35,11 +36,10 @@ function catalogError(operation: keyof typeof CATALOG_ERROR_MESSAGES, cause: unk
 }
 
 const ConnectionCatalogDocumentJson = Schema.fromJsonString(ConnectionCatalogDocument);
-const decodeConnectionCatalogDocument = Schema.decodeEffect(ConnectionCatalogDocumentJson);
 const encodeConnectionCatalogDocument = Schema.encodeEffect(ConnectionCatalogDocumentJson);
 
 const decodeCatalog = Effect.fn("mobile.connectionStorage.decodeCatalog")(function* (raw: string) {
-  return yield* decodeConnectionCatalogDocument(raw).pipe(
+  return yield* decodeConnectionCatalogText(raw).pipe(
     Effect.mapError((cause) => catalogError("decode", cause)),
   );
 });

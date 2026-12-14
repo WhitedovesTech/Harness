@@ -14,14 +14,11 @@ export function webhookAddress(
   httpBaseUrl: string | null,
   resolve: MFunctionType = mFallback,
 ): WebhookAddress {
-  if (endpoint.url !== null) {
-    return { address: endpoint.url, copyable: true, note: null };
-  }
   if (httpBaseUrl === null) {
     return {
       address: endpoint.path,
       copyable: false,
-      note: resolve(msg("Link this environment to Ocean Connect for a public URL.")),
+      note: resolve(msg("Give this environment a reachable address to get the full webhook URL.")),
     };
   }
   const url = new URL(endpoint.path, httpBaseUrl);
@@ -29,7 +26,9 @@ export function webhookAddress(
     address: url.href,
     copyable: true,
     note: isLocalLoopbackHost(url.hostname)
-      ? resolve(msg("Only this computer can call this address. Link Ocean Connect for a public URL."))
+      ? resolve(
+          msg("Only this computer can call this address. Link Ocean Connect for a public URL."),
+        )
       : resolve(
           msg(
             "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link Ocean Connect for a public URL.",

@@ -19,7 +19,7 @@ import {
 } from "@ocean/client-runtime/state/runtime";
 import * as Haptics from "expo-haptics";
 import { useNavigation } from "@react-navigation/native";
-import { T, useGT, useMessages, Var } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { useRef, useState, type ReactNode } from "react";
 import { sanitizeNewRefName } from "@ocean/shared/git";
@@ -48,10 +48,6 @@ import { setPendingConnectionError } from "../../state/use-remote-environment-re
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
-import {
-  ConnectionDiagnosisDetails,
-  useConnectionDiagnosis,
-} from "../connection/ConnectionDiagnosisDetails";
 import { environmentStatusText } from "../connection/environmentStatusText";
 
 const BRANCH_SEARCH_DEBOUNCE_MS = 150;
@@ -68,12 +64,11 @@ function EnvironmentPickerRow(props: {
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
   const { presentation } = useEnvironmentPresentation(props.environmentId);
-  const { diagnosis, state } = useConnectionDiagnosis(props.environmentId, presentation);
   const { onReconnectEnvironment } = useRemoteConnections();
   const connection = presentation?.connection;
-  const status =
-    diagnosis?.headline ??
-    (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt("Offline"));
+  const status = connection
+    ? environmentStatusText({ ...connection, error: null }, messages)
+    : gt("Offline");
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
@@ -125,18 +120,7 @@ function EnvironmentPickerRow(props: {
       </View>
       {expanded ? (
         <View className="gap-3 px-4 pb-4">
-          {diagnosis ? (
-            <ConnectionDiagnosisDetails hostLabel={props.title} diagnosis={diagnosis} />
-          ) : (
-            <Text className="text-sm text-foreground-muted">{status}</Text>
-          )}
-          {state.retryAt ? (
-            <Text className="text-sm text-foreground-muted">
-              <T>
-                Next reconnect at <Var>{new Date(state.retryAt).toLocaleTimeString()}</Var>
-              </T>
-            </Text>
-          ) : null}
+          <Text className="text-sm text-foreground-muted">{status}</Text>
           {connection?.phase !== "connected" ? (
             <Button
               label={gt("Reconnect now")}
