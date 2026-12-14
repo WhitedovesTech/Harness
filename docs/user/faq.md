@@ -19,15 +19,11 @@ Yes.
 
 ## How much does Ocean cost?
 
-Nothing. You pay your own model/agent providers. Ocean Connect is free for up to 3 connected host machines per account (phones and browsers don't count). You can also self-host or use LAN/Tailscale.
+Nothing. You pay your own model/agent providers. Ocean is free to run on your own machines over LAN or Tailscale.
 
 ## Can I fork or redistribute Ocean?
 
 Yes, for the source code. The [MIT License](../../LICENSE) covers source code only—not Ocean's trademarks, name, wordmark, logos, or icons. Any public fork or build must use its own branding and clearly state that it is unofficial and not affiliated with Ocean, Inc. See [TRADEMARK.md](../../TRADEMARK.md).
-
-## Can I connect more than 3 machines with Ocean Connect?
-
-Free Ocean Connect accounts link up to 3 host machines. Deregister an unused host to free a slot. See [More machines](./remote-access.md#more-machines).
 
 ## Why is my Claude 5-hour limit draining so fast?
 
@@ -35,15 +31,11 @@ Since v0.1.7, Claude in Ocean drains your 5-hour limit at the same rate as Claud
 
 ## How do I use Ocean remotely?
 
-Your agents run wherever the Ocean server runs (desktop, server, or VPS). Run `t3 up` on that machine and connect via Ocean Connect, LAN, Tailscale, or [ocean.invalid](https://ocean.invalid). See [Remote access](./remote-access.md).
+Your agents run wherever the Ocean server runs (desktop, server, or VPS). Run `t3 up` on that machine and connect via LAN, Tailscale, or [ocean.invalid](https://ocean.invalid). See [Remote access](./remote-access.md).
 
 ## How do I use Ocean on my phone?
 
-Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Android](https://play.google.com/store/apps/details?id=com.ocean.app) app and connect it to your computer with Ocean Connect or a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
-
-## Why does Ocean Connect keep disconnecting?
-
-Open **Settings → Environments**, select the machine, and choose **Details**—the first failed check identifies the cause. See [Ocean Connect troubleshooting](./t3-connect-troubleshooting.md). Tailscale also works great as a direct fallback.
+Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Android](https://play.google.com/store/apps/details?id=com.ocean.app) app and connect it to your computer with a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
 
 ## Will I get banned for using my subscription?
 
@@ -63,7 +55,7 @@ No. Ocean focuses on frontier coding agents.
 
 ## Does my code go to T3 servers?
 
-No. Code and prompts go directly from your machine to your chosen provider. With Ocean Connect, traffic travels over a Cloudflare tunnel (`cloudflared` on your machine); T3's relay coordinates the link without proxying your HTTP/WebSocket sessions.
+No. Code and prompts go directly from your machine to your chosen provider.
 
 Ocean sends basic product usage events (provider, model, token totals—no prompts or file contents). Disable with `OCEAN_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1`. See [Product usage data](./telemetry.md).
 

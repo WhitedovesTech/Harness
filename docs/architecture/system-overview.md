@@ -16,7 +16,7 @@ Connect relay/tunnel, and the provider runtimes only the server reaches.
 - Desktop shell (also hosts a server): [apps/tauri/src-tauri/src/lib.rs](../../apps/tauri/src-tauri/src/lib.rs)
 - Mobile shell: [apps/mobile/src/App.tsx](../../apps/mobile/src/App.tsx)
 - Control admin app: [apps/control/src/main.ts](../../apps/control/src/main.ts)
-- Prose: [01_architecture.md](../internals/01_architecture.md), [06_t3-connect.md](../internals/06_t3-connect.md), [00_glossary.md](../internals/00_glossary.md)
+- Prose: [01_architecture.md](../internals/01_architecture.md), [00_glossary.md](../internals/00_glossary.md)
 
 ## Why it's built this way
 
