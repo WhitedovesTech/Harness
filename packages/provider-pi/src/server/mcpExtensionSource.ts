@@ -7,8 +7,8 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@ocean/provider-core/server/r
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
-export const T3_MCP_URL_ENV = "T3_MCP_URL";
-export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
+export const OCEAN_MCP_URL_ENV = "OCEAN_MCP_URL";
+export const T3_MCP_BEARER_ENV = "OCEAN_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_CONTEXT_LEVEL_ENV = "T3_PI_CONTEXT_LEVEL";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
@@ -25,7 +25,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { Type } from "typebox";
 
-const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
+const URL_ENV = ${JSON.stringify(OCEAN_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
 const CONTEXT_LEVEL_ENV = ${JSON.stringify(T3_PI_CONTEXT_LEVEL_ENV)};
@@ -392,7 +392,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   if (endpoint === undefined || token === undefined) {
     pi.on("session_start", async (_event, ctx) => {
       ctx.ui.notify(
-        "t3-code MCP unavailable: T3_MCP_URL or T3_MCP_BEARER_TOKEN is missing.",
+        "t3-code MCP unavailable: OCEAN_MCP_URL or OCEAN_MCP_BEARER_TOKEN is missing.",
         "warning",
       );
     });

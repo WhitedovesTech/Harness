@@ -8,7 +8,7 @@ import {
   PI_T3_MCP_EXTENSION_FILENAME,
   piT3McpExtensionSource,
   T3_MCP_BEARER_ENV,
-  T3_MCP_URL_ENV,
+  OCEAN_MCP_URL_ENV,
   T3_PI_CONTEXT_LEVEL_ENV,
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
@@ -299,7 +299,7 @@ export function buildPiRpcLaunch(input: {
   }
   const environment = { ...input.environment };
   // MCP credentials belong to this T3 session; discard inherited server/parent credentials.
-  delete environment[T3_MCP_URL_ENV];
+  delete environment[OCEAN_MCP_URL_ENV];
   delete environment[T3_MCP_BEARER_ENV];
   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
   delete environment[T3_PI_CONTEXT_LEVEL_ENV];
@@ -322,7 +322,7 @@ export function buildPiRpcLaunch(input: {
         : {}),
       ...(hasT3Mcp && input.mcpSession !== undefined
         ? {
-            [T3_MCP_URL_ENV]: input.mcpSession.endpoint,
+            [OCEAN_MCP_URL_ENV]: input.mcpSession.endpoint,
             [T3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),

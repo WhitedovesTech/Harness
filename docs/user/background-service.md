@@ -33,7 +33,7 @@ OCEAN_PORT=3773
 OCEAN_HOST=127.0.0.1
 ```
 
-- `PATH`, `OCEAN_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
+- `PATH`, `OCEAN_HOME`, `OCEAN_BOOT_SERVICE_UNIT`, and `OCEAN_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `t3 service restart` after editing (and `chmod 600 ~/.t3/service.env` if it holds secrets).
 
 ## Platform support
