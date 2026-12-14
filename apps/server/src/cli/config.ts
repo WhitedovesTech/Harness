@@ -7,7 +7,7 @@ import {
 } from "@ocean/shared/observability";
 import * as OtelEnvironment from "@ocean/shared/otelEnvironment";
 import { parsePersistedServerObservabilitySettings } from "@ocean/shared/serverSettings";
-import { DesktopBackendBootstrap, PortSchema } from "@ocean/contracts";
+import { DesktopBackendBootstrap, PortSchema, desktopBootstrapHome } from "@ocean/contracts";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -142,7 +142,7 @@ const EnvServerConfig = Config.all({
   ),
   port: Config.Port("OCEAN_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("OCEAN_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
-  t3Home: Config.String("OCEAN_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  oceanHome: Config.String("OCEAN_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
   shellEnvironmentPrepared: Config.String("OCEAN_SHELL_ENV_PREPARED").pipe(
     Config.withDefault(""),
     Config.map((value) => (value === "1" ? true : undefined)),
@@ -334,11 +334,14 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
     normalizedFlags.baseDir,
-    Option.fromUndefinedOr(env.t3Home),
+    Option.fromUndefinedOr(env.oceanHome),
   ).pipe(Option.filter((value) => value.trim().length > 0));
   const baseDir = yield* resolveBaseDir(
     Option.getOrUndefined(
-      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
+      resolveOptionPrecedence(
+        explicitBaseDir,
+        Option.fromUndefinedOr(bootstrap && desktopBootstrapHome(bootstrap)),
+      ),
     ),
   );
   const rawCwd = Option.getOrElse(normalizedFlags.cwd, () => process.cwd());

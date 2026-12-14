@@ -847,7 +847,7 @@ export const FLEET_PROJECT_IDENTITY: RepositoryIdentity = {
     remoteName: "origin",
     remoteUrl: "git@github.com:ocean/transfer-budget.git",
   },
-  owner: "t3",
+  owner: "ocean",
   name: "transfer-budget",
 };
 

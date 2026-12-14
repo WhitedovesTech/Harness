@@ -33,7 +33,7 @@ import {
   derivePendingBackgroundWork,
 } from "@ocean/shared/orchestrationV2PendingBackgroundWork";
 import {
-  DEFAULT_VARIANT_CHOICE_ID,
+  isDefaultVariantChoiceId,
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentLabel,
   getProviderOptionStatedValue,
@@ -383,7 +383,7 @@ export function readSelectedEffortValue(
   return (
     ids
       .map((id) => getModelSelectionStringOptionValue(selection, id))
-      .find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID) ?? null
+      .find((value) => value && !isDefaultVariantChoiceId(value)) ?? null
   );
 }
 

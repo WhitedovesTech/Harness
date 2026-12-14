@@ -10,6 +10,7 @@ import {
 } from "@ocean/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { LEGACY_DEFAULT_VARIANT_CHOICE_ID } from "@ocean/contracts/legacyNames";
 import { copySorted } from "./Array.ts";
 
 const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
@@ -285,7 +286,11 @@ export function getProviderOptionStatedValue(
 }
 
 /** The variant choice that sends no variant; distinct from any variant name a provider defines. */
-export const DEFAULT_VARIANT_CHOICE_ID = "t3:default";
+export const DEFAULT_VARIANT_CHOICE_ID = "ocean:default";
+/** Saved selections from before the rename still name the default with the old id. */
+export function isDefaultVariantChoiceId(id: string | undefined): boolean {
+  return id === DEFAULT_VARIANT_CHOICE_ID || id === LEGACY_DEFAULT_VARIANT_CHOICE_ID;
+}
 
 export function getProviderOptionCurrentValue(
   descriptor: ProviderOptionDescriptor | null | undefined,
@@ -305,7 +310,7 @@ export function getProviderOptionCurrentValue(
     descriptor.id === "variant" &&
     selection &&
     !hasExplicitOption &&
-    descriptor.options.some((option) => option.id === DEFAULT_VARIANT_CHOICE_ID)
+    descriptor.options.some((option) => isDefaultVariantChoiceId(option.id))
   ) {
     return DEFAULT_VARIANT_CHOICE_ID;
   }

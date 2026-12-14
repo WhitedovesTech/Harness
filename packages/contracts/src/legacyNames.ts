@@ -22,3 +22,5 @@ export const LEGACY_CONNECT_AUTHORIZATION = "t3-connect";
 export const LEGACY_MCP_SERVER_LABELS = ["t3-code", "t3_code"] as const;
 export const LEGACY_PROMPT_TAG_PREFIX = "t3_code_";
 export const LEGACY_MCP_TOOL_PREFIX = "t3_";
+export const LEGACY_DEFAULT_VARIANT_CHOICE_ID = "t3:default";
+export const LEGACY_DESKTOP_BOOTSTRAP_HOME_KEY = "t3Home";
