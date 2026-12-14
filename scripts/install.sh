@@ -8,7 +8,7 @@
 #   OCEAN_CHANNEL           release train to follow: stable, nightly, or preview
 #                            (default: stable; preview is a maintainers' test train)
 #   OCEAN_VERSION           exact version to install (overrides OCEAN_CHANNEL)
-#   OCEAN_HOME              T3 home directory (default: ~/.ocean)
+#   OCEAN_HOME              Ocean home directory (default: ~/.ocean)
 #   OCEAN_INSTALL_BIN_DIR   where the `ocean` command goes (default: ~/.local/bin)
 #   OCEAN_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
@@ -36,7 +36,7 @@ while [ "${bin_dir%/}" != "$bin_dir" ] && [ "$bin_dir" != / ]; do bin_dir="${bin
 case "$bin_dir" in /*) ;; *) bin_dir="$PWD/$bin_dir" ;; esac
 
 fail() {
-  printf '\nt3 install: %s\n' "$1" >&2
+  printf '\nocean install: %s\n' "$1" >&2
   exit 1
 }
 
@@ -311,7 +311,7 @@ if [ -e "${bin_dir}/ocean" ] || [ -L "${bin_dir}/ocean" ]; then
     existing="$(script_ocean "${bin_dir}/ocean")"
   fi
   if [ -n "$existing" ]; then
-    # Through a symlinked T3 home the path names the alias; resolve its folder to compare.
+    # Through a symlinked Ocean home the path names the alias; resolve its folder to compare.
     existing_dir="$(CDPATH='' cd -P -- "$(dirname -- "$existing")" 2>/dev/null && pwd || true)"
     # The text alone counts only without . or .. segments (a pruned version leaves a dangling path).
     case "$existing" in
@@ -389,12 +389,12 @@ if [ -n "$first_ocean" ]; then
   printf '  Another ocean at %s runs first, so run %s%s/ocean%s to use this one.\n\n' "$first_ocean" "$bold" "$bin_dir" "$reset"
 else
   case ":${PATH}:" in
-    *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %st3%s to use Ocean here, or %st3 up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;
+    *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %socean%s to use Ocean here, or %socean up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;
     *)
       if [ -n "$path_command" ]; then
-        printf '  %s is not on your PATH yet. Add it with:\n\n    %s\n\n  Then open a new terminal and run %st3%s.\n\n' "$bin_dir" "$path_command" "$bold" "$reset"
+        printf '  %s is not on your PATH yet. Add it with:\n\n    %s\n\n  Then open a new terminal and run %socean%s.\n\n' "$bin_dir" "$path_command" "$bold" "$reset"
       else
-        printf '  Add %s to your PATH, then run %st3%s.\n\n' "$bin_dir" "$bold" "$reset"
+        printf '  Add %s to your PATH, then run %socean%s.\n\n' "$bin_dir" "$bold" "$reset"
       fi
       ;;
   esac

@@ -3,7 +3,7 @@ name: test-ocean-app
 description: Test Ocean's web and desktop UI through its built-in Browser panel against isolated development state. Use for browser verification, browser pairing recovery, and test fixtures. Use test-ocean-mobile for native mobile verification.
 ---
 
-# Test T3 web and desktop
+# Test Ocean web and desktop
 
 Use Ocean's built-in Browser panel for verification. Follow the recovery steps
 below before declaring it unavailable. Do not install or switch to another

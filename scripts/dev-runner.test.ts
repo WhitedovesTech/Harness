@@ -197,7 +197,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("drops an inherited OCEAN_HOST and OCEAN_LAN from a parent T3 server", () =>
+    it.effect("drops an inherited OCEAN_HOST and OCEAN_LAN from a parent Ocean server", () =>
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
@@ -221,7 +221,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
   });
 
   describe("cli", () => {
-    it("ignores the parent T3 server's OCEAN_PORT and OCEAN_HOST", () => {
+    it("ignores the parent Ocean server's OCEAN_PORT and OCEAN_HOST", () => {
       const result = NodeChildProcess.spawnSync(
         process.execPath,
         ["scripts/dev-runner.ts", "dev:server", "--dry-run"],
@@ -555,7 +555,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("expands a home-relative T3 home the way the server does", () =>
+    it.effect("expands a home-relative Ocean home the way the server does", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         // path.resolve gives a POSIX-looking home the current drive on Windows, so build the home
@@ -579,13 +579,13 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.map((env) => env.OCEAN_HOME),
           );
 
-        assert.equal(yield* homeFor("~/t3-dev"), path.join(home, "t3-dev"));
+        assert.equal(yield* homeFor("~/ocean-dev"), path.join(home, "ocean-dev"));
         assert.equal(yield* homeFor("~"), home);
-        assert.equal(yield* homeFor("~\\t3-dev"), path.join(home, "t3-dev"));
-        assert.equal(yield* homeFor("  ~/t3-dev  "), path.join(home, "t3-dev"));
-        assert.equal(yield* homeFor("~someone/t3-dev"), path.resolve("~someone/t3-dev"));
-        assert.equal(yield* homeFor("relative/t3-dev"), path.resolve("relative/t3-dev"));
-        assert.equal(yield* homeFor("/tmp/t3-dev"), path.resolve("/tmp/t3-dev"));
+        assert.equal(yield* homeFor("~\\ocean-dev"), path.join(home, "ocean-dev"));
+        assert.equal(yield* homeFor("  ~/ocean-dev  "), path.join(home, "ocean-dev"));
+        assert.equal(yield* homeFor("~someone/ocean-dev"), path.resolve("~someone/ocean-dev"));
+        assert.equal(yield* homeFor("relative/ocean-dev"), path.resolve("relative/ocean-dev"));
+        assert.equal(yield* homeFor("/tmp/ocean-dev"), path.resolve("/tmp/ocean-dev"));
         // An explicit ~/.ocean would put state in the live userdata; leaving it implicit selects ~/.ocean/dev.
         assert.equal(yield* homeFor("~/.ocean"), undefined);
         assert.equal(yield* homeFor(`${path.join(home, ".ocean")}${path.sep}`), undefined);
@@ -797,10 +797,10 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       });
     });
 
-    describe("t3 home precedence", () => {
+    describe("ocean home precedence", () => {
       const makeWorktree = Effect.acquireRelease(
         Effect.sync(() => {
-          const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-devrunner-"));
+          const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ocean-devrunner-"));
           NodeFS.writeFileSync(
             NodePath.join(root, ".git"),
             "gitdir: /elsewhere/.git/worktrees/x\n",
