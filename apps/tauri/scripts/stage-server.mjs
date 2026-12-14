@@ -485,7 +485,10 @@ export async function stageServer(options = {}) {
         if (entry.isDirectory()) await check(path);
         else if (entry.isFile()) {
           if (entry.name.endsWith(".map")) throw new Error(`Source map in release: ${path}`);
-          if (hasSourceMapReference(entry.name, await NodeFSP.readFile(path, "utf8"))) {
+          if (
+            SOURCE_MAP_SCANNED_FILE.test(entry.name) &&
+            hasSourceMapReference(entry.name, await NodeFSP.readFile(path, "utf8"))
+          ) {
             throw new Error(`Source map reference in release: ${path}`);
           }
         }
