@@ -1,9 +1,6 @@
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { Button } from "../../components/ui/Button";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@ocean/client-runtime/state/shell";
+import type { EnvironmentProject, EnvironmentThreadShell } from "@ocean/client-runtime/state/shell";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   AuthOrchestrationOperateScope,
@@ -153,7 +150,7 @@ function ProjectGroupLabel(props: {
         workspaceRoot={props.project.workspaceRoot}
       />
       <Text
-        className="flex-1 text-xs font-t3-medium tracking-[0.5px] uppercase text-foreground-muted"
+        className="flex-1 text-xs font-app-medium tracking-[0.5px] uppercase text-foreground-muted"
         numberOfLines={1}
       >
         {props.project.title}
@@ -211,7 +208,7 @@ function ArchivedThreadRow(props: {
       <View className="min-w-0 flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text
-            className="min-w-0 flex-1 text-base font-t3-bold leading-snug text-foreground"
+            className="min-w-0 flex-1 text-base font-app-bold leading-snug text-foreground"
             numberOfLines={1}
           >
             {props.thread.title}
@@ -276,7 +273,7 @@ function ArchiveError(props: { readonly message: string; readonly onRetry: () =>
   const gt = useGT();
   return (
     <View className="rounded-[20px] border border-danger-border bg-danger p-4">
-      <Text className="text-base font-t3-bold text-danger-foreground">
+      <Text className="text-base font-app-bold text-danger-foreground">
         <T>Could not load every archive</T>
       </Text>
       <Text className="mt-1 text-sm text-foreground-muted">{props.message}</Text>
