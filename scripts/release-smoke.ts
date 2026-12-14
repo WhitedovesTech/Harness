@@ -96,7 +96,7 @@ function assertPackageVersion(path: string, version: string): void {
   }
 }
 
-const tempRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-release-smoke-"));
+const tempRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ocean-release-smoke-"));
 
 try {
   copyWorkspaceManifestFixture(tempRoot);

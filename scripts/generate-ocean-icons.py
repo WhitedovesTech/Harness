@@ -377,9 +377,9 @@ def main() -> None:
     save_png(render_icon(1152, "nightly", rounded=True), mobile_assets / "android-splash-icon-nightly.png")
     save_png(render_icon(1152, "prod", rounded=True), mobile_assets / "android-splash-icon-prod.png")
 
-    widget_t3 = mobile_assets / "widget" / "T3Mark.svg"
-    if widget_t3.exists():
-        widget_t3.unlink()
+    widget_ocean = mobile_assets / "widget" / "T3Mark.svg"
+    if widget_ocean.exists():
+        widget_ocean.unlink()
     write_text(mobile_assets / "widget" / "OceanMark.svg", OCEAN_MARK_SVG)
 
     print("Generated all Ocean brand assets successfully.")

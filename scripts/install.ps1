@@ -7,7 +7,7 @@
 #   OCEAN_CHANNEL           release train to follow: stable, nightly, or preview
 #                            (default: stable; preview is a maintainers' test train)
 #   OCEAN_VERSION           exact version to install (overrides OCEAN_CHANNEL)
-#   OCEAN_HOME              T3 home directory (default: ~\.ocean)
+#   OCEAN_HOME              Ocean home directory (default: ~\.ocean)
 #   OCEAN_INSTALL_BIN_DIR   where ocean.exe is linked (default: ~\.local\bin)
 #   OCEAN_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 
 $repo = "ocean-app/ocean"
 $baseUrl = if ($env:OCEAN_RELEASE_BASE_URL) { $env:OCEAN_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
-$t3Home = if ($env:OCEAN_HOME) { $env:OCEAN_HOME } else { Join-Path $HOME ".ocean" }
+$oceanHome = if ($env:OCEAN_HOME) { $env:OCEAN_HOME } else { Join-Path $HOME ".ocean" }
 $binDir = if ($env:OCEAN_INSTALL_BIN_DIR) { $env:OCEAN_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
@@ -178,7 +178,7 @@ if ($version -match '-preview\.') {
 
 $stem = "ocean-$version-win32-$arch"
 $archive = "$stem.zip"
-$versionsDir = Join-Path $t3Home "runtime\versions"
+$versionsDir = Join-Path $oceanHome "runtime\versions"
 $targetDir = Join-Path $versionsDir $version
 $marker = Join-Path $targetDir ".install-complete"
 
@@ -257,7 +257,7 @@ if (Test-Path -LiteralPath $shim) {
 # non-ASCII characters in the user's home path.
 [System.IO.File]::WriteAllText($shim, "@echo off`r`n`"$(Join-Path $targetDir 'ocean.exe')`" %*", (New-Object System.Text.UTF8Encoding $false))
 # Pruning keeps what this shim points at; a background service cannot see $binDir otherwise.
-$launchers = Join-Path $t3Home "runtime\launchers"
+$launchers = Join-Path $oceanHome "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
 if (-not ((Test-Path $launchers) -and ((Get-Content $launchers) -contains $shimPath))) {
   [System.IO.File]::AppendAllText($launchers, "$shimPath`r`n", (New-Object System.Text.UTF8Encoding $false))
