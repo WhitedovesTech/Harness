@@ -121,10 +121,11 @@ it("asks before removing a server and only removes it once confirmed", async () 
   );
 });
 
-// Pointer clicks on the dialog's Save are intercepted by Base UI's inert layer in this harness, so submit from the keyboard.
-async function submitDialog(title: string) {
-  const save = page.getByRole("dialog", { name: title }).getByRole("button", { name: "Save" });
-  (save.element() as HTMLButtonElement).focus();
+// Pointer clicks on buttons inside the dialog are intercepted by Base UI's inert layer in this harness,
+// so activate them from the keyboard.
+async function activateInDialog(title: string, label: string) {
+  const button = page.getByRole("dialog", { name: title }).getByRole("button", { name: label });
+  (button.element() as HTMLButtonElement).focus();
   await userEvent.keyboard("{Enter}");
 }
 
@@ -139,7 +140,7 @@ it("sends create from Add and update from Edit", async () => {
   await userEvent.click(page.getByRole("button", { name: "Add server" }));
   await userEvent.fill(page.getByLabelText("Name"), "docs");
   await userEvent.fill(page.getByLabelText("URL"), "https://docs.test/mcp");
-  await submitDialog("Add MCP server");
+  await activateInDialog("Add MCP server", "Save");
   await vi.waitFor(() =>
     expect(commands.upsert).toHaveBeenCalledWith({
       environmentId,
@@ -148,11 +149,45 @@ it("sends create from Add and update from Edit", async () => {
   );
 
   await userEvent.click(page.getByRole("button", { name: "Edit figma" }));
-  await submitDialog("Edit MCP server");
+  await activateInDialog("Edit MCP server", "Save");
   await vi.waitFor(() =>
     expect(commands.upsert).toHaveBeenLastCalledWith({
       environmentId,
       input: expect.objectContaining({ mode: "update", name: "figma" }),
+    }),
+  );
+});
+
+it("clears all saved variables from Edit, and only offers that when some are saved", async () => {
+  const plain: OceanMcpServer = { ...figma, name: "plain", envKeys: [] };
+  setup([figma, plain]);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <McpServersSettingsPanel environmentId={environmentId} />
+    </AppAtomRegistryProvider>,
+  );
+
+  await userEvent.click(page.getByRole("button", { name: "Edit plain" }));
+  await expect
+    .element(page.getByRole("button", { name: "Clear saved variables" }))
+    .not.toBeInTheDocument();
+  await activateInDialog("Edit MCP server", "Cancel");
+  await expect
+    .element(page.getByRole("dialog", { name: "Edit MCP server" }))
+    .not.toBeInTheDocument();
+
+  await userEvent.click(page.getByRole("button", { name: "Edit figma" }));
+  await activateInDialog("Edit MCP server", "Clear saved variables");
+  await vi.waitFor(() =>
+    expect(commands.upsert).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        mode: "update",
+        name: "figma",
+        url: "https://mcp.figma.test/mcp",
+        enabled: true,
+        env: {},
+      },
     }),
   );
 });
