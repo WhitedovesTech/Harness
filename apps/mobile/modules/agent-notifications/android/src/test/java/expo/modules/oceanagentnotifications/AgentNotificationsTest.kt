@@ -102,7 +102,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     lifecycle.currentState = Lifecycle.State.RESUMED
     AgentNotifications.setThreadOnScreen("/threads/environment/other")
     AgentNotifications.receive(context, update("elsewhere", false))
-    assertEquals("t3-agent-alert", manager.activeNotifications.single().tag)
+    assertEquals("ocean-agent-alert", manager.activeNotifications.single().tag)
   }
 
   @Test
@@ -112,7 +112,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     AgentNotifications.receive(context, update("attention", true))
 
     val ongoing = manager.activeNotifications.single()
-    assertEquals("t3-agent-activity", ongoing.tag)
+    assertEquals("ocean-agent-activity", ongoing.tag)
     assertEquals("1 active agent", ongoing.notification.extras.getString(Notification.EXTRA_TITLE))
     assertTrue(ongoing.notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
@@ -193,13 +193,13 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     )
     lifecycle.currentState = Lifecycle.State.RESUMED
     AgentNotifications.receive(context, grouped)
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-alert" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-alert" })
     lifecycle.currentState = Lifecycle.State.CREATED
     AgentNotifications.receive(context, grouped)
 
     assertEquals(2, manager.activeNotifications.size)
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-alert" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-alert" })
   }
 
   @Test
@@ -211,7 +211,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     AgentNotifications.dismiss(context)
     AgentNotifications.configure(context, "device", "user", "ocean-dev", true)
     AgentNotifications.receive(context, message)
-    assertEquals("t3-agent-alert", manager.activeNotifications.single().tag)
+    assertEquals("ocean-agent-alert", manager.activeNotifications.single().tag)
   }
 
   @Test
@@ -297,7 +297,7 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     AgentNotifications.receive(context, finished)
     assertTrue(manager.activeNotifications.isEmpty())
     AgentNotifications.receive(context, update("new-work", true))
-    assertEquals("t3-agent-activity", manager.activeNotifications.single().tag)
+    assertEquals("ocean-agent-activity", manager.activeNotifications.single().tag)
     AgentNotifications.configure(context, "device", "user", "ocean-dev", false)
     assertTrue(manager.activeNotifications.isEmpty())
   }
@@ -522,10 +522,10 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
     val receiver = AgentActivityExpiryReceiver()
     receiver.onReceive(context, shadowOf(oldExpiry).savedIntent)
     AgentNotifications.expire(context, expiresAt + 60_000)
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
     AgentNotifications.expire(context, expiresAt + 2 * 60 * 60 * 1000L)
-    assertEquals(2, manager.activeNotifications.count { it.tag == "t3-agent-alert" })
-    assertTrue(manager.activeNotifications.none { it.tag == "t3-agent-activity" })
+    assertEquals(2, manager.activeNotifications.count { it.tag == "ocean-agent-alert" })
+    assertTrue(manager.activeNotifications.none { it.tag == "ocean-agent-activity" })
     assertTrue(alarms.scheduledAlarms.isEmpty())
   }
 
@@ -552,8 +552,8 @@ class AgentNotificationsTest : AgentNotificationsFixture() {
   @Test
   fun alertsAndActivityUseVersionAppropriatePriorityAndPromotion() {
     AgentNotifications.receive(context, update("work", true))
-    val alert = manager.activeNotifications.single { it.tag == "t3-agent-alert" }.notification
-    val card = manager.activeNotifications.single { it.tag == "t3-agent-activity" }.notification
+    val alert = manager.activeNotifications.single { it.tag == "ocean-agent-alert" }.notification
+    val card = manager.activeNotifications.single { it.tag == "ocean-agent-activity" }.notification
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       assertEquals(Notification.PRIORITY_HIGH, alert.priority)
       assertTrue(alert.defaults and Notification.DEFAULT_SOUND != 0)
@@ -674,7 +674,7 @@ class AgentNotificationChannelsTest {
     )
     AgentNotifications.receive(context, running)
     val initialCard = manager.activeNotifications.single()
-    assertEquals("t3-agent-activity", initialCard.tag)
+    assertEquals("ocean-agent-activity", initialCard.tag)
 
     AgentNotifications.configure(context, "device", "user", "ocean-dev", true)
     AgentNotifications.receive(
@@ -729,7 +729,7 @@ class AgentNotificationChannelsTest {
     assertTrue(manager.activeNotifications.isEmpty())
 
     AgentNotifications.receive(context, running)
-    assertEquals("t3-agent-activity", manager.activeNotifications.single().tag)
+    assertEquals("ocean-agent-activity", manager.activeNotifications.single().tag)
     AgentNotifications.receive(
       context,
       finished + ("activity_expires_at" to (System.currentTimeMillis() - 1).toString())
@@ -760,24 +760,24 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
     AgentNotifications.receive(context, completion.filterKeys { !it.startsWith("alert_") })
 
     val alert = manager.activeNotifications.single()
-    assertEquals("t3-agent-alert", alert.tag)
+    assertEquals("ocean-agent-alert", alert.tag)
     assertEquals("Test thread", alert.notification.extras.getString(Notification.EXTRA_TITLE))
     assertFalse(alert.notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
     AgentNotifications.receive(context, update("next-run", true))
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
 
     // An alert for another thread, or a card that also lists another result, stays.
     AgentNotifications.receive(
       context,
       finished("other-thread", expiresAt + 60000) + ("alert_path" to "/threads/other/thread")
     )
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
     AgentNotifications.receive(
       context,
       finished("with-muted-result", expiresAt + 120000) +
         ("activity_line_1" to "Done\tMuted thread\tOther project")
     )
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
   }
 
   @Test
@@ -788,7 +788,7 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
       context,
       finished("completion", System.currentTimeMillis() + 900000)
     )
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
   }
 
   @Test
@@ -800,16 +800,16 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
       finished("older-alert", now + 900000) + ("updated_at" to (now - 1000).toString())
     )
     assertEquals(4, manager.activeNotifications.size)
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
     // A newer replay of a finish can show its card before the original alert lands.
     val finish = finished("finish", now + 960000)
     AgentNotifications.receive(
       context,
       finish.filterKeys { !it.startsWith("alert_") } + ("updated_at" to (now + 2000).toString())
     )
-    assertEquals(1, manager.activeNotifications.count { it.tag == "t3-agent-activity" })
+    assertEquals(1, manager.activeNotifications.count { it.tag == "ocean-agent-activity" })
     AgentNotifications.receive(context, finish + ("updated_at" to (now + 1000).toString()))
-    assertTrue(manager.activeNotifications.none { it.tag == "t3-agent-activity" })
+    assertTrue(manager.activeNotifications.none { it.tag == "ocean-agent-activity" })
     assertTrue(manager.activeNotifications.any { it.id == "finish".hashCode() })
     AgentNotifications.receive(
       context,
@@ -819,7 +819,7 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
       context,
       finish.filterKeys { !it.startsWith("alert_") } + ("updated_at" to (now + 3000).toString())
     )
-    assertTrue(manager.activeNotifications.none { it.tag == "t3-agent-activity" })
+    assertTrue(manager.activeNotifications.none { it.tag == "ocean-agent-activity" })
     shadowOf(manager).setNotificationsEnabled(false)
     AgentNotifications.receive(context, update("revoked-permission", true))
     assertEquals(5, manager.activeNotifications.size)

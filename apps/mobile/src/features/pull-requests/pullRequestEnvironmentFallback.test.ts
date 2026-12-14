@@ -12,13 +12,13 @@ const project = (environmentId: string, id: string, canonicalKey: string) =>
   }) as unknown as EnvironmentProject;
 
 const projects = [
-  project("laptop", "t3", "github.com/ocean-app/ocean"),
+  project("laptop", "ocean", "github.com/ocean-app/ocean"),
   project("desktop", "other", "github.com/ocean-app/other"),
-  project("server", "t3-copy", "github.com/ocean-app/ocean"),
+  project("server", "ocean-copy", "github.com/ocean-app/ocean"),
 ];
 const target = {
   environmentId: "laptop",
-  projectId: "t3",
+  projectId: "ocean",
   repository: "ocean-app/ocean",
   host: "github.com",
 };
@@ -35,7 +35,7 @@ describe("pullRequestFallbackEnvironment", () => {
         environment("desktop"),
         environment("server"),
       ]),
-    ).toEqual({ environmentId: "server", projectId: "t3-copy" });
+    ).toEqual({ environmentId: "server", projectId: "ocean-copy" });
   });
 
   it("stays put while the original is connected or nothing else holds the repository", () => {
@@ -52,7 +52,7 @@ describe("pullRequestFallbackEnvironment", () => {
     const { host: _host, ...hostless } = target;
     expect(pullRequestFallbackEnvironment(hostless, projects, [environment("server")])).toEqual({
       environmentId: "server",
-      projectId: "t3-copy",
+      projectId: "ocean-copy",
     });
   });
 });

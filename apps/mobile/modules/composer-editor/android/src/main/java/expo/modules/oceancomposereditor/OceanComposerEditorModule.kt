@@ -11,7 +11,7 @@ import org.json.JSONArray
 internal object OceanComposerClipboard {
   // Pasted thread links become chips in JS; packages/shared/src/threadLinks.ts parses them.
   fun hasThreadLink(text: String): Boolean =
-    text.contains("t3-thread://v2/") || text.contains("https://ocean.invalid/threads/")
+    text.contains("ocean-thread://v2/") || text.contains("https://ocean.invalid/threads/")
 
   // Clipboard bridges can echo our text back without its HTML context metadata.
   private var copiedContext: Pair<String, String>? = null

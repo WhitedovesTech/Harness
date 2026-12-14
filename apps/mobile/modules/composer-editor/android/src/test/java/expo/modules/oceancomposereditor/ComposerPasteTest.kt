@@ -55,7 +55,7 @@ class ComposerPasteTest {
   @Config(sdk = [33, 36])
   fun sentImageCopySurvivesAClipboardBridgeDroppingHtml() {
     val id = "file_sent-image"
-    val copiedText = "Review this image\n ![android-smoke.png](t3-context://v1/image/$id)"
+    val copiedText = "Review this image\n ![android-smoke.png](ocean-context://v1/image/$id)"
     val fragment = """
       {
         "version": 1,
