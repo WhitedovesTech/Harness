@@ -17,6 +17,7 @@ import { afterEach, vi } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
+import * as Invocation from "./invocation.ts";
 import { upsertServiceEnv } from "./service.ts";
 import { statusCommand, upCommand } from "./up.ts";
 
@@ -242,6 +243,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
     },
   ])("keeps service changes and access settings consistent: $label", (input) =>
     Effect.gen(function* () {
+      vi.spyOn(Invocation, "resolveHostCliCommand").mockImplementation((subcommand, args = []) =>
+        Effect.succeed({ command: ["t3", subcommand, ...args].filter(Boolean).join(" "), launcher: false }),
+      );
       const fs = yield* FileSystem.FileSystem;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-test-" });
       yield* fs.writeFileString(`${baseDir}/service.env`, input.env);

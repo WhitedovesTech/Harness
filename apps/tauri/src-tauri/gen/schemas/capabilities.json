@@ -1,15 +1,1 @@
-{
-  "default": {
-    "identifier": "default",
-    "description": "Splash startup capability",
-    "local": true,
-    "windows": ["main"],
-    "permissions": [
-      "allow-get-startup-state",
-      "allow-show-main-window",
-      "allow-retry-start-server",
-      "core:event:allow-listen",
-      "core:webview:deny-internal-toggle-devtools"
-    ]
-  }
-}
+{"default":{"identifier":"default","description":"Splash startup capability","local":true,"windows":["main"],"permissions":["allow-get-startup-state","allow-show-main-window","allow-retry-start-server","core:event:allow-listen","core:webview:deny-internal-toggle-devtools"]}}
