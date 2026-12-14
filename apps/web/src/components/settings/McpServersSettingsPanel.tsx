@@ -86,8 +86,9 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
       upsert({
         environmentId,
         input: s.builtIn
-          ? { name: s.name, enabled: value }
+          ? { mode: "update", name: s.name, enabled: value }
           : {
+              mode: "update",
               name: s.name,
               ...(s.url ? { url: s.url } : { command: s.command! }),
               ...(s.transport === "stdio" ? { args: s.args } : {}),
@@ -105,6 +106,7 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
       upsert({
         environmentId,
         input: {
+          mode: edit ? "update" : "create",
           name,
           ...(type === "http" ? { url } : { command, args: args.split("\n").filter(Boolean) }),
           ...(env.trim()

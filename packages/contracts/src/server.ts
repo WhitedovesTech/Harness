@@ -244,6 +244,8 @@ export const OceanMcpServerListResult = Schema.Struct({
 export type OceanMcpServerListResult = typeof OceanMcpServerListResult.Type;
 
 export const OceanMcpServerUpsertInput = Schema.Struct({
+  /** `create` refuses an existing name; `update` requires one and never inherits another server's env. */
+  mode: Schema.Literals(["create", "update"]),
   name: TrimmedNonEmptyString,
   url: Schema.optionalKey(Schema.String),
   command: Schema.optionalKey(Schema.String),

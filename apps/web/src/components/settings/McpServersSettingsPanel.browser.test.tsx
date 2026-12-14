@@ -120,3 +120,39 @@ it("asks before removing a server and only removes it once confirmed", async () 
     }),
   );
 });
+
+// Pointer clicks on the dialog's Save are intercepted by Base UI's inert layer in this harness, so submit from the keyboard.
+async function submitDialog(title: string) {
+  const save = page.getByRole("dialog", { name: title }).getByRole("button", { name: "Save" });
+  (save.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+}
+
+it("sends create from Add and update from Edit", async () => {
+  setup([figma]);
+  await using _screen = await render(
+    <AppAtomRegistryProvider>
+      <McpServersSettingsPanel environmentId={environmentId} />
+    </AppAtomRegistryProvider>,
+  );
+
+  await userEvent.click(page.getByRole("button", { name: "Add server" }));
+  await userEvent.fill(page.getByLabelText("Name"), "docs");
+  await userEvent.fill(page.getByLabelText("URL"), "https://docs.test/mcp");
+  await submitDialog("Add MCP server");
+  await vi.waitFor(() =>
+    expect(commands.upsert).toHaveBeenCalledWith({
+      environmentId,
+      input: expect.objectContaining({ mode: "create", name: "docs" }),
+    }),
+  );
+
+  await userEvent.click(page.getByRole("button", { name: "Edit figma" }));
+  await submitDialog("Edit MCP server");
+  await vi.waitFor(() =>
+    expect(commands.upsert).toHaveBeenLastCalledWith({
+      environmentId,
+      input: expect.objectContaining({ mode: "update", name: "figma" }),
+    }),
+  );
+});

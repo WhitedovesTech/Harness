@@ -186,6 +186,12 @@ const make = Effect.gen(function* () {
         const message = validationMessage(input);
         if (message !== undefined) return yield* fail(message);
         const existing = state.servers[input.name];
+        if (input.mode === "create" && existing !== undefined) {
+          return yield* fail(`A server named ${input.name} already exists.`);
+        }
+        if (input.mode === "update" && existing === undefined) {
+          return yield* fail("No MCP server is named exactly that.");
+        }
         if (input.name === BUILT_IN_NAME) {
           if (
             input.url !== undefined ||

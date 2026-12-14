@@ -102,6 +102,7 @@ it.effect("upsert creates a server and keeps or clears environment values", () =
     const config = yield* ServerConfig.ServerConfig;
 
     yield* service.upsert({
+      mode: "create",
       name: "docs",
       command: "npx",
       args: ["-y", "docs-server"],
@@ -115,14 +116,20 @@ it.effect("upsert creates a server and keeps or clears environment values", () =
       enabled: true,
     });
 
-    yield* service.upsert({ name: "docs", command: "npx", args: ["-y"], enabled: false });
+    yield* service.upsert({
+      mode: "update",
+      name: "docs",
+      command: "npx",
+      args: ["-y"],
+      enabled: false,
+    });
     expect((yield* Effect.promise(() => readServers(config.baseDir))).docs).toMatchObject({
       args: ["-y"],
       env: { API_TOKEN: "one" },
       enabled: false,
     });
 
-    yield* service.upsert({ name: "docs", command: "npx", env: {}, enabled: true });
+    yield* service.upsert({ mode: "update", name: "docs", command: "npx", env: {}, enabled: true });
     expect((yield* Effect.promise(() => readServers(config.baseDir))).docs).not.toHaveProperty(
       "env",
     );
@@ -133,7 +140,7 @@ it.effect("rejects invalid server input", () => {
   const { layer, syncCalls } = testLayer();
   return Effect.gen(function* () {
     const service = yield* OceanMcpServers.OceanMcpServers;
-    const invalid: ReadonlyArray<OceanMcpServerUpsertInput> = [
+    const invalid: ReadonlyArray<Omit<OceanMcpServerUpsertInput, "mode">> = [
       { name: "has spaces", command: "node", enabled: true },
       { name: "both", url: "https://a.test", command: "node", enabled: true },
       { name: "neither", enabled: true },
@@ -156,7 +163,7 @@ it.effect("rejects invalid server input", () => {
     ];
 
     for (const input of invalid) {
-      const error = yield* Effect.flip(service.upsert(input));
+      const error = yield* Effect.flip(service.upsert({ mode: "create", ...input }));
       expect(error._tag).toBe("OceanMcpServerError");
       expect(error.message.length).toBeGreaterThan(0);
     }
@@ -175,7 +182,7 @@ it.effect("lets obscura be disabled but not edited or removed", () => {
       }),
     );
 
-    yield* service.upsert({ name: "obscura", enabled: false });
+    yield* service.upsert({ mode: "update", name: "obscura", enabled: false });
     expect((yield* Effect.promise(() => readServers(config.baseDir))).obscura).toEqual({
       command: "C:\\tools\\obscura.exe",
       args: ["mcp", "--stealth"],
@@ -183,11 +190,47 @@ it.effect("lets obscura be disabled but not edited or removed", () => {
     });
 
     const edit = yield* Effect.flip(
-      service.upsert({ name: "obscura", url: "https://a.test", enabled: true }),
+      service.upsert({ mode: "update", name: "obscura", url: "https://a.test", enabled: true }),
     );
     expect(edit._tag).toBe("OceanMcpServerError");
     const remove = yield* Effect.flip(service.remove({ name: "obscura" }));
     expect(remove._tag).toBe("OceanMcpServerError");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("creating a name that exists fails and never inherits its saved env", () => {
+  const { layer } = testLayer();
+  return Effect.gen(function* () {
+    const service = yield* OceanMcpServers.OceanMcpServers;
+    const config = yield* ServerConfig.ServerConfig;
+    yield* service.upsert({
+      mode: "create",
+      name: "docs",
+      command: "npx",
+      args: ["-y"],
+      env: { API_TOKEN: "one" },
+      enabled: true,
+    });
+
+    const duplicate = yield* Effect.flip(
+      service.upsert({ mode: "create", name: "docs", command: "node", enabled: true }),
+    );
+    expect(duplicate.message).toBe("A server named docs already exists.");
+    expect((yield* Effect.promise(() => readServers(config.baseDir))).docs).toMatchObject({
+      command: "npx",
+      env: { API_TOKEN: "one" },
+    });
+
+    const ghost = yield* Effect.flip(
+      service.upsert({ mode: "update", name: "ghost", command: "node", enabled: true }),
+    );
+    expect(ghost._tag).toBe("OceanMcpServerError");
+
+    yield* service.remove({ name: "docs" });
+    yield* service.upsert({ mode: "create", name: "docs", command: "node", enabled: true });
+    expect((yield* Effect.promise(() => readServers(config.baseDir))).docs).not.toHaveProperty(
+      "env",
+    );
   }).pipe(Effect.provide(layer));
 });
 
@@ -232,6 +275,7 @@ it.effect("syncs CLI configs after each write, not after a read", () => {
     expect(syncCalls.count).toBe(0);
 
     yield* service.upsert({
+      mode: "create",
       name: "docs",
       url: "https://docs.test/mcp",
       enabled: true,
