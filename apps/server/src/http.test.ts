@@ -287,6 +287,7 @@ describe("desktop readiness proof", () => {
       const proof = yield* Effect.promise(() => response.text());
 
       expect(response.status).toBe(200);
+      expect(proof).toBe("88dbee62045c1ed4d5f3c24b377073e3cb46dc671b9adab836a61fb85af418c6");
       expect(yield* isValidDesktopReadinessProof("launch-secret", "abc123", proof)).toBe(true);
       expect(yield* isValidDesktopReadinessProof("launch-secret", "other", proof)).toBe(false);
       expect(yield* isValidDesktopReadinessProof("another-launch", "abc123", proof)).toBe(false);

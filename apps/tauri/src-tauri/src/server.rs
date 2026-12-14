@@ -13,14 +13,14 @@ use url::Url;
 const MAX_LOG_LINES: usize = 80;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 const READINESS_TIMEOUT: Duration = Duration::from_secs(5);
-const READINESS_PATH: &str = "/.well-known/t3/desktop-readiness";
+const READINESS_PATH: &str = "/.well-known/ocean/desktop-readiness";
 
 type HmacSha256 = Hmac<Sha256>;
 
 #[cfg(test)]
 fn readiness_proof(secret: &str, challenge: &str) -> String {
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
-    mac.update(format!("t3-desktop-readiness:{challenge}").as_bytes());
+    mac.update(format!("ocean-desktop-readiness:{challenge}").as_bytes());
     mac.finalize()
         .into_bytes()
         .iter()
@@ -33,7 +33,7 @@ fn verify_readiness_proof(secret: &str, challenge: &str, proof: &str) -> bool {
         return false;
     }
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
-    mac.update(format!("t3-desktop-readiness:{challenge}").as_bytes());
+    mac.update(format!("ocean-desktop-readiness:{challenge}").as_bytes());
     let Ok(bytes) = hex_decode(proof) else {
         return false;
     };
@@ -622,14 +622,18 @@ mod tests {
 
     #[test]
     fn readiness_proof_matches_only_the_challenge_and_secret() {
-        let proof = readiness_proof("launch-secret", "abcd1234");
-        assert!(verify_readiness_proof("launch-secret", "abcd1234", &proof));
+        let proof = readiness_proof("launch-secret", "abc123");
+        assert_eq!(
+            proof,
+            "88dbee62045c1ed4d5f3c24b377073e3cb46dc671b9adab836a61fb85af418c6"
+        );
+        assert!(verify_readiness_proof("launch-secret", "abc123", &proof));
         assert!(!verify_readiness_proof(
             "launch-secret",
             "different",
             &proof
         ));
-        assert!(!verify_readiness_proof("wrong-secret", "abcd1234", &proof));
+        assert!(!verify_readiness_proof("wrong-secret", "abc123", &proof));
     }
 
     #[test]
