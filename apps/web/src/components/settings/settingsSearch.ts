@@ -27,7 +27,6 @@ export type SettingsPath =
   | "/settings/chat"
   | "/settings/diffs"
   | "/settings/keybindings"
-  | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/mcp"
   | "/settings/threads"
@@ -105,7 +104,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/chat": msg("Chat"),
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
-  "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/mcp": msg("MCP servers"),
   "/settings/threads": msg("Threads"),
@@ -156,7 +154,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/diffs",
       "/settings/keybindings",
       "/settings/voice",
-      "/settings/snap-shot",
     ],
   },
   {
@@ -216,14 +213,9 @@ const TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS = new Set([
 
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  const base = hasSecretProvidersEnvironment
+  return hasSecretProvidersEnvironment
     ? ALL_SETTINGS_NAV_GROUPS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
-  if (!isTauri()) return base;
-  return base.map((group) => ({
-    ...group,
-    paths: group.paths.filter((path) => path !== "/settings/snap-shot"),
-  }));
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -1099,45 +1091,6 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   ...KEYBINDING_SEARCH_ITEMS,
   {
-    id: "snap-shot-enabled",
-    title: msg("SnapShots"),
-    searchTerms: [msg("window capture screenshot")],
-    to: "/settings/snap-shot",
-  },
-  {
-    id: "snap-shot-accessibility",
-    title: msg("Include app text"),
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-    searchTerms: [
-      msg("capture accessibility data text UI structure elements privacy omit agent context"),
-    ],
-  },
-  {
-    id: "snap-shot-shortcut",
-    title: msg("Capture shortcut"),
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-sound",
-    title: msg("Capture sound"),
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-flash",
-    title: msg("Capture flash"),
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-animations",
-    title: msg("Capture animations"),
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
     id: "providers",
     title: msg("Providers"),
     to: "/settings/providers",
@@ -1561,7 +1514,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/appearance": null,
   "/settings/chat": null,
   "/settings/diffs": null,
-  "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/mcp": null,
@@ -1730,9 +1682,7 @@ export function settingsForThisPlatform(
   const tauri = isTauri();
   return items.filter(
     (item) =>
-      (!tauri ||
-        (item.to !== "/settings/snap-shot" &&
-          !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id))) &&
+      (!tauri || !TAURI_HIDDEN_BROWSER_SEARCH_ITEM_IDS.has(item.id)) &&
       (!item.releaseChannelOnly || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),

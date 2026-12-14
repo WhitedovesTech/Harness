@@ -68,7 +68,7 @@ export function groupProcesses(
   const groupOf = (process: ResourceTelemetryProcess): string => {
     if (process.category === "server") return "server";
     if (process.category === "resource-monitor") return "resource-monitor";
-    if (process.category.startsWith("electron-")) return "electron";
+    if (process.category === "desktop-shell") return "desktop-shell";
     let current = process;
     // Bounded by the table size, in case a reused PID makes the parent chain loop.
     for (let step = 0; step < processes.length; step++) {

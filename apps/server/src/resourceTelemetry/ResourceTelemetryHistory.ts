@@ -189,17 +189,11 @@ export function buildResourceTelemetryHistory(
       snapshot.externalProcesses ??
       Option.match(input.desktopSnapshot, {
         onNone: () => [],
-        onSome: (desktopSnapshot) => [
-          {
-            pid: desktopSnapshot.electronPid,
-            startTimeMs: desktopSnapshot.electronProcesses.find(
-              (metric) => metric.pid === desktopSnapshot.electronPid,
-            )?.creationTimeMs,
-          },
-        ],
+        onSome: (desktopSnapshot) =>
+          desktopSnapshot.desktopShell === undefined ? [] : [desktopSnapshot.desktopShell],
       });
-    const electronRootPids = new Set(recordedExternalProcesses.map((process) => process.pid));
-    const electronRootStartTimes = new Map(
+    const desktopShellPids = new Set(recordedExternalProcesses.map((process) => process.pid));
+    const desktopShellStartTimes = new Map(
       recordedExternalProcesses.flatMap((process) =>
         process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
       ),
@@ -210,8 +204,8 @@ export function buildResourceTelemetryHistory(
       fallbackSampledAtMs: snapshot.sampledAtUnixMs,
       nativeSnapshot: Option.some(snapshot),
       desktopSnapshot: Option.none(),
-      electronRootPids,
-      electronRootStartTimes,
+      desktopShellPids,
+      desktopShellStartTimes,
       previous,
       counters,
       updatePrevious: true,

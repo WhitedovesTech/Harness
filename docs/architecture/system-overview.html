@@ -175,8 +175,8 @@
     <main>
       <h1>Ocean system overview</h1>
       <p class="subtitle">
-        Clients, the shared client runtime, the environment server, Ocean Connect, and provider
-        runtimes — execution stays on the server's machine.
+        Clients, the shared client runtime, the environment server, and provider runtimes —
+        execution stays on the server's machine.
       </p>
       <p class="legend">
         <span><i class="sw tone-admin"></i>admin</span>
@@ -227,14 +227,6 @@
           marker-end="url(#arrow)"
         />
         <text class="edge-label" x="484" y="418">bundles / hosts a server</text>
-        <path class="edge" d="M 260 74 C 358.56 74, 609.44 74, 708 74" marker-end="url(#arrow)" />
-        <text class="edge-label" x="484" y="78">control-plane admin</text>
-        <path
-          class="edge"
-          d="M 824 120 C 824 174.56, 824 313.44, 824 368"
-          marker-end="url(#arrow)"
-        />
-        <text class="edge-label" x="824" y="248">link + tunnel management</text>
         <path
           class="edge"
           d="M 940 414 C 984.309114186587 414, 1003.690885813413 244, 1048 244"
@@ -281,14 +273,6 @@
           <text class="box-sub" x="484" y="414">typed wire boundary</text>
           <text class="box-sub" x="484" y="429">packages/contracts</text>
         </g>
-        <g class="node tone-external">
-          <rect x="708" y="28" width="232" height="92" rx="10" />
-          <text class="box-label" x="824" y="44">Ocean Connect relay + tunnel</text>
-          <text class="box-sub" x="824" y="59">links, bootstrap, tunnel</text>
-          <text class="box-sub" x="824" y="74">allocation</text>
-          <text class="box-sub" x="824" y="89">control plane only — not in data</text>
-          <text class="box-sub" x="824" y="104">path</text>
-        </g>
         <g class="node tone-server">
           <rect x="708" y="368" width="232" height="92" rx="10" />
           <text class="box-label" x="824" y="384">Ocean server (environment)</text>
@@ -316,11 +300,6 @@
           <li>
             The server (an environment) owns provider processes, terminals, Git, checkpoints,
             durable state, and project files.
-          </li>
-          <li>
-            Ocean Connect's relay manages links, bootstrap credentials, and tunnel allocations;
-            regular HTTP/WebSocket traffic goes directly to the tunnel hostname, not through the
-            relay.
           </li>
           <li>
             The desktop app bundles a server, but its renderer follows the same client boundary as

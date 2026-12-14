@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { HostPowerSnapshot } from "./background.ts";
+import { HostPowerSnapshot, HostPowerSource } from "./background.ts";
 import { DesktopUpdateChannelSchema, DesktopUpdateStateSchema } from "./ipc.ts";
 
 export const RESOURCE_MONITOR_PROTOCOL_VERSION = 3 as const;
@@ -28,10 +29,7 @@ export const ResourceTelemetryProcessCategory = Schema.Literals([
   "server-child",
   "provider-root",
   "terminal-root",
-  "electron-main",
-  "electron-renderer",
-  "electron-gpu",
-  "electron-utility",
+  "desktop-shell",
   "resource-monitor",
   "unknown-t3",
 ]);
@@ -231,35 +229,20 @@ export const ResourceMonitorEvent = Schema.Union([
 ]);
 export type ResourceMonitorEvent = typeof ResourceMonitorEvent.Type;
 
-export const DesktopElectronProcessType = Schema.Literals([
-  "Browser",
-  "Tab",
-  "Utility",
-  "Zygote",
-  "Sandbox helper",
-  "GPU",
-  "Pepper Plugin",
-  "Pepper Plugin Broker",
-  "Unknown",
-]);
-export type DesktopElectronProcessType = typeof DesktopElectronProcessType.Type;
-
-export const DesktopElectronProcessMetric = Schema.Struct({
-  pid: PositiveInt,
-  creationTimeMs: NonNegativeInt,
-  type: DesktopElectronProcessType,
-  name: Schema.optionalKey(Schema.String),
-  serviceName: Schema.optionalKey(Schema.String),
-  cpuPercent: Schema.Number,
-  cumulativeCpuSeconds: Schema.optionalKey(Schema.Number),
-  idleWakeupsPerSecond: Schema.Number,
-  workingSetBytes: NonNegativeInt,
-  peakWorkingSetBytes: NonNegativeInt,
-});
-export type DesktopElectronProcessMetric = typeof DesktopElectronProcessMetric.Type;
+// Desktop builds from before the Tauri shell reported Electron's power monitor under this source.
+const LegacyElectronPowerSource = Schema.Literal("electron-main").pipe(
+  Schema.decodeTo(
+    HostPowerSource,
+    SchemaTransformation.transform({
+      decode: (): HostPowerSource => "unknown",
+      encode: () => "electron-main",
+    }),
+  ),
+);
 
 const DesktopHostPowerSnapshot = Schema.Struct({
   ...HostPowerSnapshot.fields,
+  source: Schema.Union([HostPowerSource, LegacyElectronPowerSource]),
   updatedAt: Schema.DateTimeUtcFromString,
 });
 
@@ -268,17 +251,16 @@ export const DesktopHostTelemetrySnapshot = Schema.Struct({
   type: Schema.Literal("desktopTelemetry"),
   sequence: NonNegativeInt,
   sampledAtUnixMs: NonNegativeInt,
-  electronPid: PositiveInt,
+  /** The desktop shell process that launched this server; its descendants are classified as desktop-shell. */
+  desktopShell: Schema.optionalKey(ResourceMonitorExternalProcess),
   power: DesktopHostPowerSnapshot,
   speedLimitPercent: Schema.OptionFromNullOr(Schema.Number),
-  electronProcesses: Schema.Array(DesktopElectronProcessMetric),
 });
 export type DesktopHostTelemetrySnapshot = typeof DesktopHostTelemetrySnapshot.Type;
 
 export const DesktopHostTelemetryHello = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("desktopTelemetryHello"),
-  electronPid: PositiveInt,
 });
 export type DesktopHostTelemetryHello = typeof DesktopHostTelemetryHello.Type;
 
@@ -427,8 +409,6 @@ export const ResourceTelemetryProcess = Schema.Struct({
   status: Schema.String,
   category: ResourceTelemetryProcessCategory,
   attribution: Schema.optionalKey(ResourceTelemetryProcessAttribution),
-  electronType: Schema.optionalKey(DesktopElectronProcessType),
-  electronServiceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,
   cpuTimeMs: NonNegativeInt,
   residentBytes: NonNegativeInt,
@@ -439,7 +419,6 @@ export const ResourceTelemetryProcess = Schema.Struct({
   ioReadBytesPerSecond: Schema.Number,
   ioWriteBytesPerSecond: Schema.Number,
   ioSemantics: ResourceTelemetryIoSemantics,
-  idleWakeupsPerSecond: Schema.optionalKey(Schema.Number),
   runTimeMs: NonNegativeInt,
   firstSeenAt: Schema.DateTimeUtc,
   lastSeenAt: Schema.DateTimeUtc,
@@ -463,7 +442,7 @@ export type ResourceTelemetryAggregate = typeof ResourceTelemetryAggregate.Type;
 
 export const ResourceTelemetryGroups = Schema.Struct({
   backend: ResourceTelemetryAggregate,
-  electron: ResourceTelemetryAggregate,
+  desktopShell: ResourceTelemetryAggregate,
   monitor: ResourceTelemetryAggregate,
   allT3: ResourceTelemetryAggregate,
 });
