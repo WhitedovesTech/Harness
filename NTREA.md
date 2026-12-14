@@ -51,7 +51,7 @@ Find every marked spot with `git grep -n "NTREA:"`. Each section lists owning fi
 **What it covers:**
 
 - **Runtime IPC grants.** Static capability files grant only startup commands to `main`. After the child passes readiness, `lib.rs` adds two capabilities bound to `http://127.0.0.1:{port}/*`: `managed-main` for `main` and `managed-popout` for `popout-*`. Pop-outs get only set-always-on-top and close.
-- **Readiness proof.** `server.rs` sends a random challenge to `/.well-known/t3/desktop-readiness` and checks an HMAC-SHA256 keyed by a per-launch secret (`OCEAN_TAURI_READINESS_SECRET`). The pairing URL printed on stdout is trusted only after that check passes.
+- **Readiness proof.** `server.rs` sends a random challenge to `/.well-known/ocean/desktop-readiness` and checks an HMAC-SHA256 over `ocean-desktop-readiness:<challenge>` keyed by a per-launch secret (`OCEAN_TAURI_READINESS_SECRET`). The pairing URL printed on stdout is trusted only after that check passes.
 - **One port per process.** Tauri grants are additive and cannot be removed, so retries reuse the first granted port. If that port cannot bind, startup asks the user to quit and reopen.
 - **No public global.** `withGlobalTauri` is `false`. The splash calls the internals object through its own bundled `startup.js`.
 - **Splash CSP.** `app.security.csp` in `tauri.conf.json` applies to the embedded splash only. It allows no inline script.

@@ -15,7 +15,7 @@ export const DESKTOP_BROWSER_PAIRING_PATH = "/api/desktop/browser-pairing";
  * `required: false` (sign-in is optional); older hosts answered `required: true`
  * while signed out, and clients still honor that so they can point at its sign-in.
  */
-export const ACCOUNT_SIGN_IN_PATH = "/.well-known/t3/account-sign-in";
+export const ACCOUNT_SIGN_IN_PATH = "/.well-known/ocean/account-sign-in";
 
 export const AccountSignInState = Schema.Struct({
   required: Schema.Boolean,

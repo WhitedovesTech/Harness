@@ -21,7 +21,7 @@ describe("fetchAccountSignInRequired", () => {
         Effect.provide(RpcHttp.layerRemoteHttpClient(fetch.fetchFn)),
       );
       expect(required).toBe(true);
-      expect(fetch.calls).toEqual(["http://mac-mini.local:4317/.well-known/t3/account-sign-in"]);
+      expect(fetch.calls).toEqual(["http://mac-mini.local:4317/.well-known/ocean/account-sign-in"]);
     }),
   );
 

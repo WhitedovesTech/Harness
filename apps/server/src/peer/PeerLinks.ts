@@ -227,7 +227,7 @@ const probeFailure = (
     );
   }
   return new PeerLinkError({
-    reason: "not_a_t3_environment",
+    reason: "not_an_ocean_environment",
     message: `${origin} answered, but not as a Ocean environment this version understands.`,
   });
 };
