@@ -74,11 +74,11 @@ export function resolveProviderCompatibility(
   policies: ReadonlyArray<ProviderCompatibilityPolicy> | undefined,
   driver: ProviderDriverKind,
   version: string | null,
-  t3CodeVersion = packageJson.version,
+  oceanCodeVersion = packageJson.version,
 ): ServerProviderCompatibilityAdvisory | undefined {
   const policy = policies?.find(
     (entry) =>
-      entry.driver === driver && satisfiesSemverRange(t3CodeVersion, entry.oceanVersionRange),
+      entry.driver === driver && satisfiesSemverRange(oceanCodeVersion, entry.oceanVersionRange),
   );
   if (!policy) return undefined;
   const unprefixed = version?.replace(/^v/, "");

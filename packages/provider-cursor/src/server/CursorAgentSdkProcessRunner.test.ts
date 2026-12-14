@@ -248,13 +248,13 @@ describe("CursorAgentSdkWorkerProtocol", () => {
 describe("scrubCursorWorkerEnvironment", () => {
   it("removes the AppImage runtime env the worker inherited before agent shells see it", () => {
     const env: NodeJS.ProcessEnv = {
-      APPIMAGE: "/home/ada/T3-Code.AppImage",
-      APPDIR: "/tmp/.mount_T3-test",
-      ARGV0: "T3-Code.AppImage",
+      APPIMAGE: "/home/ada/Ocean-Code.AppImage",
+      APPDIR: "/tmp/.mount_Ocean-test",
+      ARGV0: "Ocean-Code.AppImage",
       OWD: "/home/ada",
       ELECTRON_RUN_AS_NODE: "1",
-      LD_LIBRARY_PATH: "/tmp/.mount_T3-test/usr/lib",
-      PATH: "/tmp/.mount_T3-test/usr/bin:/usr/bin",
+      LD_LIBRARY_PATH: "/tmp/.mount_Ocean-test/usr/lib",
+      PATH: "/tmp/.mount_Ocean-test/usr/bin:/usr/bin",
       CURSOR_API_KEY: "key",
     };
     scrubCursorWorkerEnvironment(env);
@@ -266,7 +266,7 @@ describe("CursorAgentSdkProcessRunner", () => {
   const writeFakeWorker = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cursor-worker-test-" });
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-cursor-worker-test-" });
     const scriptPath = path.join(dir, "fake-worker.cjs");
     yield* fs.writeFileString(scriptPath, FAKE_WORKER_SCRIPT);
     return scriptPath;

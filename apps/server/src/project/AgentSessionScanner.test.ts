@@ -991,7 +991,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
-    it.effect("excludes the home directory, temporary root, and T3 data directory", () =>
+    it.effect("excludes the home directory, temporary root, and Ocean data directory", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("ocean-claude-home-");
@@ -1018,14 +1018,14 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
-    it.effect("excludes T3-managed worktree sandboxes", () =>
+    it.effect("excludes Ocean-managed worktree sandboxes", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const claudeHomePath = yield* makeTempDir("ocean-claude-home-");
         const codexHomePath = yield* makeTempDir("ocean-codex-home-");
         const fileSystem = yield* FileSystem.FileSystem;
 
-        const worktreeCwd = path.join(claudeHomePath, ".t3", "worktrees", "ocean", "wt-1");
+        const worktreeCwd = path.join(claudeHomePath, ".ocean", "worktrees", "ocean", "wt-1");
         yield* fileSystem.makeDirectory(worktreeCwd, { recursive: true });
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-slug", "a.jsonl"),
@@ -1091,10 +1091,8 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         );
 
         // Not offered: the config is unreadable, so the repository could be bare; and
-        // the main checkout is reached through a symlink into T3's own state.
-        const configBaseDir = yield* fileSystem.realPath(
-          yield* makeTempDir("ocean-scanner-base-"),
-        );
+        // the main checkout is reached through a symlink into Ocean's own state.
+        const configBaseDir = yield* fileSystem.realPath(yield* makeTempDir("ocean-scanner-base-"));
         const links = yield* makeTempDir("ocean-workspace-links-");
         const unknown = yield* makeTempDir("ocean-workspace-unknown-");
         yield* fileSystem.makeDirectory(path.join(configBaseDir, "state-repo"));
@@ -1298,26 +1296,28 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
-    it.effect("excludes sandboxes under the configured worktrees dir without .t3 in the path", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const claudeHomePath = yield* makeTempDir("ocean-claude-home-");
-        const codexHomePath = yield* makeTempDir("ocean-codex-home-");
-        const configBaseDir = yield* makeTempDir("ocean-scanner-base-");
-        const fileSystem = yield* FileSystem.FileSystem;
+    it.effect(
+      "excludes sandboxes under the configured worktrees dir without .ocean in the path",
+      () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const claudeHomePath = yield* makeTempDir("ocean-claude-home-");
+          const codexHomePath = yield* makeTempDir("ocean-codex-home-");
+          const configBaseDir = yield* makeTempDir("ocean-scanner-base-");
+          const fileSystem = yield* FileSystem.FileSystem;
 
-        const worktreeCwd = path.join(configBaseDir, "worktrees", "ocean", "wt-2");
-        yield* fileSystem.makeDirectory(worktreeCwd, { recursive: true });
-        yield* writeTranscript({
-          filePath: path.join(claudeHomePath, "projects", "-slug", "a.jsonl"),
-          contents: claudeSessionLine(worktreeCwd),
-          mtimeMs: Date.parse("2026-01-01T00:00:00.000Z"),
-        });
+          const worktreeCwd = path.join(configBaseDir, "worktrees", "ocean", "wt-2");
+          yield* fileSystem.makeDirectory(worktreeCwd, { recursive: true });
+          yield* writeTranscript({
+            filePath: path.join(claudeHomePath, "projects", "-slug", "a.jsonl"),
+            contents: claudeSessionLine(worktreeCwd),
+            mtimeMs: Date.parse("2026-01-01T00:00:00.000Z"),
+          });
 
-        const result = yield* runScan({ claudeHomePath, codexHomePath, configBaseDir });
+          const result = yield* runScan({ claudeHomePath, codexHomePath, configBaseDir });
 
-        expect(result.candidates).toEqual([]);
-      }),
+          expect(result.candidates).toEqual([]);
+        }),
     );
 
     it.effect("excludes sandboxes reached through a symlink into the worktrees dir", () =>
@@ -1353,7 +1353,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const codexHomePath = yield* makeTempDir("ocean-codex-home-");
         const realBaseDir = yield* fileSystem.realPath(yield* makeTempDir("ocean-scanner-base-"));
         const linkParent = yield* makeTempDir("ocean-scanner-links-");
-        const configBaseDir = path.join(linkParent, "t3-home");
+        const configBaseDir = path.join(linkParent, "ocean-home");
         yield* fileSystem.symlink(realBaseDir, configBaseDir);
 
         const worktreeCwd = path.join(realBaseDir, "worktrees", "ocean", "wt-4");
@@ -1376,12 +1376,10 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const claudeHomePath = yield* makeTempDir("ocean-claude-home-");
         const codexHomePath = yield* makeTempDir("ocean-codex-home-");
-        const projectDir = yield* fileSystem.realPath(
-          yield* makeTempDir("ocean-scanner-project-"),
-        );
+        const projectDir = yield* fileSystem.realPath(yield* makeTempDir("ocean-scanner-project-"));
         const realBaseDir = yield* fileSystem.realPath(yield* makeTempDir("ocean-scanner-base-"));
         const linkParent = yield* makeTempDir("ocean-scanner-links-");
-        const configBaseDir = path.join(linkParent, "t3-home");
+        const configBaseDir = path.join(linkParent, "ocean-home");
         yield* fileSystem.symlink(realBaseDir, configBaseDir);
         const projectLink = path.join(realBaseDir, "project-link");
         yield* fileSystem.symlink(projectDir, projectLink);
@@ -2098,7 +2096,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
     );
 
     it.effect.each([{ layout: "plain" }, { layout: "symlinked into Downloads" }] as const)(
-      "does not file T3 sandbox chats under the Codex project they were moved into ($layout base dir)",
+      "does not file Ocean sandbox chats under the Codex project they were moved into ($layout base dir)",
       ({ layout }) =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
@@ -2112,9 +2110,9 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           let realBaseDir = configBaseDir;
           if (layout === "symlinked into Downloads") {
             // A Downloads folder is scratch, so only the base's real spelling tells the sandbox apart.
-            realBaseDir = path.join(homeDir, "Downloads", "t3-data");
+            realBaseDir = path.join(homeDir, "Downloads", "ocean-data");
             yield* fileSystem.makeDirectory(realBaseDir, { recursive: true });
-            configBaseDir = path.join(homeDir, "t3-link");
+            configBaseDir = path.join(homeDir, "ocean-link");
             yield* fileSystem.symlink(realBaseDir, configBaseDir);
           }
           const projectDir = path.join(homeDir, "code", "my-project");
@@ -2132,7 +2130,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             {
               id: "019a5f00-0000-7000-8000-00000000010b",
               cwd: sandboxDir,
-              message: "Started in a T3 worktree",
+              message: "Started in a Ocean worktree",
             },
           ];
           const rolloutPaths: Array<string> = [];

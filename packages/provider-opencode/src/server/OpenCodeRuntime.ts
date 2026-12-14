@@ -39,10 +39,7 @@ import { collectStreamAsString } from "@ocean/provider-core/server/snapshotProbe
 import * as NetService from "@ocean/shared/Net";
 import { AgentScope } from "@ocean/shared/AgentScope";
 import * as HostProcess from "@ocean/shared/HostProcess";
-import {
-  DEFAULT_VARIANT_CHOICE_ID,
-  getModelSelectionStringOptionValue,
-} from "@ocean/shared/model";
+import { DEFAULT_VARIANT_CHOICE_ID, getModelSelectionStringOptionValue } from "@ocean/shared/model";
 import { parseSemver } from "@ocean/shared/semver";
 import { resolveSpawnCommand } from "@ocean/shared/shell";
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
@@ -623,7 +620,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
       shared: true,
     });
     const spawnCommand = yield* resolveCommand(launch.command, launch.args, input.environment);
-    // A server T3 starts always has a password; without a configured one it is generated and
+    // A server Ocean starts always has a password; without a configured one it is generated and
     // kept in memory.
     const serverPassword =
       resolveOpenCodeServerPassword({

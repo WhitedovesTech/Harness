@@ -130,7 +130,7 @@ describe("AcpClientTerminals", () => {
             : {
                 env: [
                   { name: "OCEAN_TEST_OVERRIDE", value: "first" },
-                  { name: "t3_Test_Override", value: "second" },
+                  { name: "ocean_Test_Override", value: "second" },
                   { name: "OCEAN_TEST_OVERRIDE", value: "request" },
                 ],
               }),
@@ -510,14 +510,14 @@ describe("resolveEmbeddedTerminalContent", () => {
         toolCallId: "call-1",
         content: [
           { type: "content" as const, content: { type: "text" as const, text: "before" } },
-          { type: "terminal" as const, terminalId: "t3-term-1" },
-          { type: "terminal" as const, terminalId: "t3-term-unknown" },
+          { type: "terminal" as const, terminalId: "ocean-term-1" },
+          { type: "terminal" as const, terminalId: "ocean-term-unknown" },
         ],
       },
     };
 
     const resolved = resolveEmbeddedTerminalContent(notification, (sessionId, terminalId) =>
-      sessionId === "session" && terminalId === "t3-term-1"
+      sessionId === "session" && terminalId === "ocean-term-1"
         ? { output: "compiled 3 files", truncated: false, exitStatus: undefined }
         : undefined,
     );
@@ -526,7 +526,7 @@ describe("resolveEmbeddedTerminalContent", () => {
       content: [
         { type: "content", content: { type: "text", text: "before" } },
         { type: "content", content: { type: "text", text: "compiled 3 files" } },
-        { type: "content", content: { type: "text", text: "[terminal t3-term-unknown]" } },
+        { type: "content", content: { type: "text", text: "[terminal ocean-term-unknown]" } },
       ],
     });
   });

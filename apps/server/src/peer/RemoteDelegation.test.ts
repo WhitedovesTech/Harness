@@ -590,7 +590,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
     Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
     Layer.provide(Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({})),
     Layer.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-remote-delegation-box-" }).pipe(
+      ServerConfig.layerTest(process.cwd(), { prefix: "ocean-remote-delegation-box-" }).pipe(
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -1330,7 +1330,7 @@ it.effect.each([
         const a = yield* makeLaptop(database, offers);
         yield* linkTo(a.links, b, access);
         const effort = { id: "reasoningEffort", value: "high" };
-        const mode = { id: "_t3/session-mode", value: "yolo" };
+        const mode = { id: "_ocean/session-mode", value: "yolo" };
         yield* seedParent(a, { ...modelSelection, options: [effort, mode] });
 
         const result = yield* a.call("delegate_task", {

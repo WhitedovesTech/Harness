@@ -10,7 +10,7 @@ import { discoverSshHosts, parseKnownHosts } from "./config.ts";
 function makeTempHomeDir() {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    return yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-test-" });
+    return yield* fs.makeTempDirectoryScoped({ prefix: "ocean-ssh-test-" });
   });
 }
 

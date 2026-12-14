@@ -1,6 +1,6 @@
 import { pruneLocalDeviceTools } from "./deviceToolMaintenance.ts";
 import { deviceToolInstallMessage } from "@ocean/contracts";
-// The hub runs at origin root; T3 strips its prefix and the Device panel derives stream URLs from it.
+// The hub runs at origin root; Ocean strips its prefix and the Device panel derives stream URLs from it.
 import {
   type DeviceHostSummary,
   type DevicePlatform,
@@ -10,10 +10,7 @@ import {
 } from "@ocean/contracts";
 import { waitForHttpReady } from "@ocean/shared/httpReadiness";
 import * as HostProcess from "@ocean/shared/HostProcess";
-import {
-  resolveNodeExecutable,
-  type NodeRuntimeUnavailableError,
-} from "@ocean/shared/nodeRuntime";
+import { resolveNodeExecutable, type NodeRuntimeUnavailableError } from "@ocean/shared/nodeRuntime";
 import * as NetService from "@ocean/shared/Net";
 import { isCommandAvailable } from "@ocean/shared/shell";
 import * as Clock from "effect/Clock";

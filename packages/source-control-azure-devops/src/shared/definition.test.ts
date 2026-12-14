@@ -18,13 +18,13 @@ describe("Azure DevOps change request URLs", () => {
       number: 17,
       repositoryUrl: "https://dev.azure.com/acme/platform/_git/ocean",
     });
-    expect(
-      parse("https://acme.visualstudio.com/platform/_git/ocean/pullrequest/17"),
-    ).toMatchObject({
-      host: "acme.visualstudio.com",
-      repository: "platform/_git/ocean",
-      number: 17,
-    });
+    expect(parse("https://acme.visualstudio.com/platform/_git/ocean/pullrequest/17")).toMatchObject(
+      {
+        host: "acme.visualstudio.com",
+        repository: "platform/_git/ocean",
+        number: 17,
+      },
+    );
   });
 
   it("keeps Azure DevOps Server ports in the authority, on any hostname", () => {
@@ -139,9 +139,9 @@ describe("Azure DevOps repository keys", () => {
 
   it("gives a repository the same key over SSH as over HTTPS", () => {
     for (const remote of [
-      "git@ssh.dev.azure.com:v3/T3Tools/Platform/Ocean",
-      "ssh://git@ssh.dev.azure.com:22/v3/T3Tools/Platform/Ocean",
-      "https://T3Tools@dev.azure.com/T3Tools/Platform/_git/Ocean",
+      "git@ssh.dev.azure.com:v3/OceanTools/Platform/Ocean",
+      "ssh://git@ssh.dev.azure.com:22/v3/OceanTools/Platform/Ocean",
+      "https://OceanTools@dev.azure.com/OceanTools/Platform/_git/Ocean",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
         "dev.azure.com/ocean/platform/_git/ocean",
@@ -210,8 +210,8 @@ describe("Azure DevOps repository keys", () => {
 
   it("keeps the organization in the host for the legacy visualstudio.com remotes", () => {
     for (const remote of [
-      "T3Tools@vs-ssh.visualstudio.com:v3/T3Tools/Platform/Ocean",
-      "https://T3Tools.visualstudio.com/Platform/_git/Ocean",
+      "OceanTools@vs-ssh.visualstudio.com:v3/OceanTools/Platform/Ocean",
+      "https://OceanTools.visualstudio.com/Platform/_git/Ocean",
     ]) {
       expect(registry.repositoryKeyFromRemote(remote), remote).toBe(
         "ocean.visualstudio.com/platform/_git/ocean",

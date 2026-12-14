@@ -15,12 +15,12 @@ it("removes URL credentials, query parameters, and fragments from error transpor
 });
 
 it.each([
-  ["git@github.com:T3Tools/ocean.git", "T3Tools/ocean"],
-  ["github.com:T3Tools/ocean.git", "T3Tools/ocean"],
-  ["gitlab.com:T3Tools/platform/ocean", "T3Tools/platform/ocean"],
-  ["https://github.com/T3Tools/ocean.git", "T3Tools/ocean"],
-  ["https://github.com/T3Tools/ocean.git?view=compact", "T3Tools/ocean"],
-  ["https://github.com/T3Tools/ocean.git#section", "T3Tools/ocean"],
+  ["git@github.com:OceanTools/ocean.git", "OceanTools/ocean"],
+  ["github.com:OceanTools/ocean.git", "OceanTools/ocean"],
+  ["gitlab.com:OceanTools/platform/ocean", "OceanTools/platform/ocean"],
+  ["https://github.com/OceanTools/ocean.git", "OceanTools/ocean"],
+  ["https://github.com/OceanTools/ocean.git?view=compact", "OceanTools/ocean"],
+  ["https://github.com/OceanTools/ocean.git#section", "OceanTools/ocean"],
   ["C:/repos/ocean", null],
 ])("reads the repository path of %s", (remoteUrl, expected) => {
   assert.strictEqual(repositoryPathFromRemoteUrl(remoteUrl), expected);

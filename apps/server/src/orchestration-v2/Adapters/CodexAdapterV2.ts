@@ -919,7 +919,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly codexInput: ReadonlyArray<CodexSchema.V2TurnStartParams__UserInput>;
     readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
     readonly modelSelection: ModelSelection;
-    readonly hasT3Mcp?: boolean;
+    readonly hasOceanMcp?: boolean;
     readonly agentFeedback?: AgentFeedbackMode;
     readonly subagentLimits?: SubagentLimits;
     readonly browserToolsAvailable?: boolean;
@@ -975,8 +975,8 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         { kind: "untrusted" as const, value: entry.text },
       ]),
     );
-    const t3Context =
-      input.hasT3Mcp === true
+    const oceanContext =
+      input.hasOceanMcp === true
         ? buildCodexAdditionalContext(
             {
               model: input.modelSelection.model,
@@ -998,11 +998,11 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
         ? undefined
         : { ocean_workspace: { kind: "application" as const, value: workspaceInstructions } };
     const additionalContext =
-      t3Context === undefined &&
+      oceanContext === undefined &&
       workspaceContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...oceanContext, ...workspaceContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,
@@ -1689,7 +1689,7 @@ const CODEX_OCEAN_MCP_SERVER = "ocean";
 // Holds Ocean tools Codex must call directly, never from Code Mode. Calls arrive as
 // `ocean-direct.<tool>`; oceanMcpToolPresentation.ts keeps resolving that form.
 const CODEX_OCEAN_DIRECT_MCP_SERVER = "ocean-direct";
-// The names this adapter registers T3's MCP server under, and so the ones Codex gives for it.
+// The names this adapter registers Ocean's MCP server under, and so the ones Codex gives for it.
 const CODEX_OCEAN_MCP_SERVERS: ReadonlySet<string> = new Set([
   CODEX_OCEAN_MCP_SERVER,
   CODEX_OCEAN_DIRECT_MCP_SERVER,
@@ -1723,7 +1723,7 @@ export function codexThreadRuntimeParams(input: {
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
-  const t3Server =
+  const oceanServer =
     mcpSession === undefined
       ? undefined
       : {
@@ -1749,18 +1749,18 @@ export function codexThreadRuntimeParams(input: {
               ]),
             ),
           }),
-      ...(t3Server === undefined
+      ...(oceanServer === undefined
         ? {}
         : {
-            // Override only T3's servers so launch-argument MCP servers survive.
+            // Override only Ocean's servers so launch-argument MCP servers survive.
             [`mcp_servers.${CODEX_OCEAN_MCP_SERVER}`]: {
-              ...t3Server,
+              ...oceanServer,
               disabled_tools: CODEX_DIRECT_ONLY_OCEAN_TOOLS,
             },
             // Code Mode runs a blocking wait or delegate wait as a nested call, and the model
             // keeps polling it. A second, direct-only registration makes it a plain tool call.
             [`mcp_servers.${CODEX_OCEAN_DIRECT_MCP_SERVER}`]: {
-              ...t3Server,
+              ...oceanServer,
               enabled_tools: CODEX_DIRECT_ONLY_OCEAN_TOOLS,
               omit_tools_from: ["code_mode", "deferred"],
             },
@@ -1840,7 +1840,7 @@ const CODEX_THREAD_ENV_CONFIG_KEY = `shell_environment_policy.set.${PortScanner.
 
 /**
  * One app-server serves every Codex thread on an instance, so each frame is routed to the
- * T3 thread it belongs to. Frames tied to no thread, such as `initialize`, go to the global log.
+ * Ocean thread it belongs to. Frames tied to no thread, such as `initialize`, go to the global log.
  */
 function makeCodexProtocolThreadRouter() {
   const threadIdsByNativeId = new Map<string, ThreadId>();
@@ -6343,7 +6343,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 payload,
               );
             }
-            // T3's Full access policy is granular, under which Codex still asks before commands it
+            // Ocean's Full access policy is granular, under which Codex still asks before commands it
             // deems dangerous. Managed-network asks enforce the user's allowlist, so they still ask.
             if (
               context.input.runtimePolicy.runtimeMode === "full-access" &&
@@ -6578,8 +6578,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               } satisfies CodexSchema.McpServerElicitationRequestResponse;
             }
 
-            // T3's own tools leave what they ask with the thread's MCP session while they wait.
-            // A request is T3's when it is one of those, whatever a server calls itself.
+            // Ocean's own tools leave what they ask with the thread's MCP session while they wait.
+            // A request is Ocean's when it is one of those, whatever a server calls itself.
             const ownRequest = CODEX_OCEAN_MCP_SERVERS.has(payload.serverName)
               ? yield* mcpSessions.findApprovalRequest(context.input.threadId, payload.message)
               : undefined;
@@ -8111,7 +8111,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               codexInput,
               runtimePolicy: turnInput.runtimePolicy,
               modelSelection: turnInput.modelSelection,
-              hasT3Mcp: mcpSession !== undefined,
+              hasOceanMcp: mcpSession !== undefined,
               agentFeedback: turnInput.agentFeedback ?? "off",
               ...(turnInput.subagentLimits === undefined
                 ? {}

@@ -73,7 +73,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
   // This home's access settings reach no service, so only the service is shown.
   if (service.otherBaseDir !== undefined) {
     return [
-      `  ${"Service".padEnd(15)}installed for another T3 home · ${service.otherBaseDir}`,
+      `  ${"Service".padEnd(15)}installed for another Ocean home · ${service.otherBaseDir}`,
       "",
       `Pass \`${BootService.formatBootServiceBaseDirOption(service.otherBaseDir)}\` to manage it.`,
     ].join("\n");
@@ -84,7 +84,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
       !service.supported
         ? "unavailable"
         : service.installed
-          ? `installed · t3@${service.installedVersion ?? packageJson.version}`
+          ? `installed · ocean@${service.installedVersion ?? packageJson.version}`
           : "not installed",
     ],
     [
@@ -160,7 +160,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     return yield* new CliError.UserError({
       cause: "routes",
       userMessage:
-        "No terminal. Choose access with --lan, or use --yes for the default. See `t3 up --help`.",
+        "No terminal. Choose access with --lan, or use --yes for the default. See `ocean up --help`.",
     });
   }
   if (lan && !current) {
@@ -202,7 +202,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   }
 
   const previousLan = (yield* CliService.readServiceEnv(baseDir)).entries.OCEAN_LAN;
-  // Also with no service manager: the file records the choice that `t3 status` shows.
+  // Also with no service manager: the file records the choice that `ocean status` shows.
   yield* CliService.writeServiceEnv(baseDir, { OCEAN_LAN: String(lan) });
   // When the service step fails, an installed service still runs with the old
   // value, so the file goes back to match it.
@@ -239,7 +239,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     yield* printServeCommand("Background service unavailable.");
   } else {
     if (newer) {
-      yield* Console.log(`Keeping installed service version t3@${installedVersion}.`);
+      yield* Console.log(`Keeping installed service version ocean@${installedVersion}.`);
     }
     if (update && !interactive) {
       yield* Console.log("Updating Ocean. Running agent turns will stop.");
@@ -273,7 +273,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       }
       if (outcome === "skipped") {
         yield* Console.log(
-          "The installed service was not restarted. Run `t3 service status` to see why.",
+          "The installed service was not restarted. Run `ocean service status` to see why.",
         );
       }
     }
@@ -310,11 +310,11 @@ export const upCommand = Command.make("up", {
     "Set up local network access and the Ocean background service. The access flag skips the question. Without a terminal, pass --lan or --no-lan, or --yes for the defaults.",
   ),
   Command.withExamples([
-    { command: "t3 up", description: "Choose local network access." },
-    { command: "t3 up --lan", description: "Allow LAN access with pairing codes." },
-    { command: "t3 up --no-lan", description: "Stop LAN access." },
-    { command: "t3 up --yes", description: "Take the defaults with no questions." },
-    { command: "t3 status --json", description: "Read the settings from a script." },
+    { command: "ocean up", description: "Choose local network access." },
+    { command: "ocean up --lan", description: "Allow LAN access with pairing codes." },
+    { command: "ocean up --no-lan", description: "Stop LAN access." },
+    { command: "ocean up --yes", description: "Take the defaults with no questions." },
+    { command: "ocean status --json", description: "Read the settings from a script." },
   ]),
   Command.withHandler(
     Effect.fn("cli.up.run")(function* (flags) {
@@ -338,7 +338,7 @@ export const upCommand = Command.make("up", {
   ),
 );
 
-/** `t3 status --json`, for scripts and agents. */
+/** `ocean status --json`, for scripts and agents. */
 const setupJson = (setup: Setup) =>
   JSON.stringify(
     {
@@ -367,8 +367,8 @@ export const statusCommand = Command.make("status", {
 }).pipe(
   Command.withDescription("Show service setup and local network access settings."),
   Command.withExamples([
-    { command: "t3 status", description: "Show the settings." },
-    { command: "t3 status --json", description: "Print them for scripts and agents." },
+    { command: "ocean status", description: "Show the settings." },
+    { command: "ocean status --json", description: "Print them for scripts and agents." },
   ]),
   Command.withHandler(
     Effect.fn("cli.status")(function* (flags) {

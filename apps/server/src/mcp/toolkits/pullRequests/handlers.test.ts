@@ -282,13 +282,13 @@ describe("pull request toolkit handlers", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness();
       const result = yield* harness.call("link_pull_request", {
-        url: "https://github.com/T3Tools/Ocean/pull/123/files",
+        url: "https://github.com/OceanTools/Ocean/pull/123/files",
       });
       expect(result).toEqual({
         host: "github.com",
-        repository: "t3tools/ocean",
+        repository: "oceantools/ocean",
         number: 123,
-        url: "https://github.com/T3Tools/Ocean/pull/123/files",
+        url: "https://github.com/OceanTools/Ocean/pull/123/files",
         alreadyLinked: false,
       });
       expect(yield* Ref.get(harness.commands)).toMatchObject([
@@ -296,7 +296,7 @@ describe("pull request toolkit handlers", () => {
           type: "thread.pull-request.link",
           threadId: THREAD_ID,
           host: "github.com",
-          repository: "t3tools/ocean",
+          repository: "oceantools/ocean",
           number: 123,
           source: "agent",
         },
