@@ -10,12 +10,7 @@ import {
 } from "@ocean/client-runtime/workflows";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { resolveLinkedThreadOpen } from "@ocean/client-runtime/linked-thread";
-import {
-  EnvironmentId,
-  ThreadId,
-  type ScopedThreadRef,
-  type WorkflowStep,
-} from "@ocean/contracts";
+import { EnvironmentId, ThreadId, type ScopedThreadRef, type WorkflowStep } from "@ocean/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
