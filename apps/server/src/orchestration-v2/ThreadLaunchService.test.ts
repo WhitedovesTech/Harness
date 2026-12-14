@@ -1,3 +1,4 @@
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -2777,7 +2778,7 @@ it.effect("shared intake preserves durable attachment bytes after a lost launch 
       ...launchInput({ command: "intake-launch", thread: "intake-thread" }),
       initialMessage: {
         messageId: MessageId.make("intake-first"),
-        text: "First [file](t3-context://v1/file/intake-file)",
+        text: `First [file](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/intake-file)`,
         context: {
           version: 1 as const,
           records: [

@@ -7428,7 +7428,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       toolUseResult: {
         content: "forged",
         structuredContent: {
-          t3McpApp: {
+          oceanMcpApp: {
             attachmentId: "forged-app",
             server: "probe.server",
             tool: "refresh_weather",

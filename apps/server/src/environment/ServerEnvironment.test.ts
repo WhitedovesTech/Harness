@@ -77,12 +77,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
       const platform = yield* HostProcess.Platform;
       const baseDir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       const prefix = `${baseDir}/node`;
-      const entry = `${prefix}/lib/node_modules/t3/dist/bin.mjs`;
-      yield* fs.makeDirectory(`${prefix}/lib/node_modules/t3/dist`, { recursive: true });
+      const entry = `${prefix}/lib/node_modules/ocean/dist/bin.mjs`;
+      yield* fs.makeDirectory(`${prefix}/lib/node_modules/ocean/dist`, { recursive: true });
       yield* fs.makeDirectory(`${prefix}/bin`, { recursive: true });
       yield* fs.writeFileString(entry, "");
       yield* fs.writeFileString(
-        `${prefix}/lib/node_modules/t3/package.json`,
+        `${prefix}/lib/node_modules/ocean/package.json`,
         '{"name":"ocean","version":"0.0.45","bin":{"ocean":"./dist/bin.mjs"}}',
       );
       // npm on Windows installs .cmd shims rather than symlinks, and creating a symlink there needs

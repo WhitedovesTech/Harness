@@ -21,27 +21,26 @@ const RUNS_EVERYTHING = [
 // Includes cross-package reads absent from package.json dependencies.
 const EXTRA_OWNERS = [
   // Vite configs and tsconfigs of these apps import scripts/lib directly.
-  [/^scripts\/lib\//, ["@ocean/mobile", "@ocean/web", "t3"]],
+  [/^scripts\/lib\//, ["@ocean/mobile", "@ocean/web", "ocean"]],
   [/^native\/libghostty-vt\//, ["@ocean/web"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
-  [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
 ];
 const RUST = /^native\/resource-monitor\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
   // Evals import the server's source to test its real model-facing text.
-  "@ocean/evals": ["t3"],
+  "@ocean/evals": ["ocean"],
   "@ocean/provider-pi": ["@ocean/client-runtime"],
-  "@ocean/scripts": ["@ocean/mobile", "@ocean/web", "t3", "@ocean/provider-cursor"],
+  "@ocean/scripts": ["@ocean/mobile", "@ocean/web", "ocean", "@ocean/provider-cursor"],
 };
 // The server bundles the web build without importing it.
-const BUILD_ONLY_DEPS = { t3: ["@ocean/web"] };
+const BUILD_ONLY_DEPS = { ocean: ["@ocean/web"] };
 
 const MOBILE_NATIVE =
   /^apps\/mobile\/.*\.(swift|kt|kts)$|^apps\/mobile\/(\.swiftlint\.yml|detekt\.yml|\.editorconfig|Brewfile)$|^scripts\/mobile-native-static-check\.ts$|^package\.json$|^\.github\/workflows\/ci\.yml$|^\.github\/scripts\/ci-changes\.cjs$|^\.github\/actions\/ci-changes\//;
 
-const OWN_TEST_JOB = new Set(["t3", "@ocean/web", "@ocean/monorepo"]);
+const OWN_TEST_JOB = new Set(["ocean", "@ocean/web", "@ocean/monorepo"]);
 
 function readWorkspace() {
   const patterns = [];
@@ -145,12 +144,12 @@ function decide(files, packages, full) {
     affected: [...affected].sort(),
     outputs: {
       typecheck: affected.size > 0,
-      build: has("t3") || has("@ocean/web"),
+      build: has("ocean") || has("@ocean/web"),
       test: tested.length > 0,
       // Empty means every package the Test job covers.
       test_packages: everything ? "" : tested.map((pkg) => pkg.name).join(" "),
       test_web: has("@ocean/web"),
-      test_server: has("t3"),
+      test_server: has("ocean"),
       rust: everything || rust,
       release_smoke: scriptsChanged,
       mobile_native: files === null || files.some((file) => MOBILE_NATIVE.test(file)),
