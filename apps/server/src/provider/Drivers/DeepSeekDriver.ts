@@ -330,7 +330,7 @@ const probeDeepSeekAcpSession = Effect.fn("DeepSeekDriver.probeDeepSeekAcpSessio
     AcpSessionRuntime.layer({
       spawn: isolatedSpawn,
       cwd,
-      clientInfo: { name: "t3-code-provider-probe", version: "0.0.0" },
+      clientInfo: { name: "ocean-provider-probe", version: "0.0.0" },
       authenticateOnAuthRequired: false,
     }),
   );

@@ -148,7 +148,7 @@ describe("Antigravity Auto", () => {
         options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
       });
       for (const t3Call of [
-        request("Run mcp_t3-code_t3_thread_list?"),
+        request("Run mcp_ocean_t3_thread_list?"),
         request("MCP Tool delegate_task", { ServerName: "ocean", ToolName: "delegate_task" }),
       ]) {
         expect(antigravityPermissionDisposition(policy, t3Call)).toBe("allow");
@@ -167,8 +167,8 @@ describe("Antigravity Auto", () => {
         request("Running preview_status"),
         request("Run mcp_github_create_issue"),
         request("MCP Tool preview_status", { ServerName: "other", ToolName: "preview_status" }),
-        request("Run mcp_t3-code_preview_status", {
-          CommandLine: "Run mcp_t3-code_preview_status",
+        request("Run mcp_ocean_preview_status", {
+          CommandLine: "Run mcp_ocean_preview_status",
         }),
         // A directly called tool's rawInput is its own arguments, whatever their names.
         request("Run mcp_github_create_issue", {

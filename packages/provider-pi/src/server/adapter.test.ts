@@ -3511,7 +3511,7 @@ describe("PiAdapterV2", () => {
             expected: { content, structuredContent: structured },
           },
           {
-            toolName: "mcp__t3-code__preview_snapshot",
+            toolName: "mcp__ocean__preview_snapshot",
             result: {
               content,
               structuredContent: scriptResult,
@@ -3530,7 +3530,7 @@ describe("PiAdapterV2", () => {
             expected: { content, structuredContent: { content: ["domain content"], ready: true } },
           },
           {
-            toolName: "mcp__t3-code__preview_snapshot",
+            toolName: "mcp__ocean__preview_snapshot",
             result: {
               content: [
                 { type: "text", text: "first" },

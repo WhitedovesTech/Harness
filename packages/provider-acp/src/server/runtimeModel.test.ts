@@ -1626,7 +1626,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "exec-f4591587-0754-4bb4-990b-f2767894ba93",
       kind: "execute",
-      title: "mcp.t3-code.orchestrator_capabilities",
+      title: "mcp.ocean.orchestrator_capabilities",
       status: "in_progress",
       rawInput: { server: "ocean", tool: "orchestrator_capabilities", arguments: {} },
       _meta: { is_mcp_tool_call: true },
@@ -1708,7 +1708,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "chatcmpl-tool-b2a6142ee1a510a5",
       kind: "other",
-      title: "t3-code_orchestrator_capabilities",
+      title: "ocean_orchestrator_capabilities",
       status: "pending",
       locations: [],
       rawInput: {},
@@ -1730,12 +1730,12 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("recovers T3 identity across the registry agents' naming conventions", () => {
     for (const title of [
-      "t3-code___delegate_task",
-      "t3-code-delegate_task",
-      'mcp__t3_code__delegate_task: {"mode":"async"}',
-      't3-code__delegate_task: {"mode":"async"}',
-      "delegate_task_t3-code",
-      "t3-code/delegate_task",
+      "ocean___delegate_task",
+      "ocean-delegate_task",
+      'mcp__ocean__delegate_task: {"mode":"async"}',
+      'ocean__delegate_task: {"mode":"async"}',
+      "delegate_task_ocean",
+      "ocean/delegate_task",
       "delegate_task",
       'delegate_task: {"mode":"async"}',
       // Kimi retitles with partial JSON and middle-truncates args over 50 characters.
@@ -1743,8 +1743,8 @@ describe("extractMcpToolCallIdentity", () => {
       'delegate_task: {"mode":"async","task":"Ru...cho child-result-42\'"}',
       // Antigravity: "Running <tool>" before agy 1.5.8, "Run mcp_<server>_<tool>" since, "?" on prompts.
       "Running delegate_task",
-      "Run mcp_t3-code_delegate_task",
-      "Run mcp_t3-code_delegate_task?",
+      "Run mcp_ocean_delegate_task",
+      "Run mcp_ocean_delegate_task?",
     ]) {
       const toolCall = toolCallFromUpdate({
         sessionUpdate: "tool_call",
@@ -1773,7 +1773,7 @@ describe("extractMcpToolCallIdentity", () => {
         }),
       );
 
-    expect(identityFor("mcp__editor_t3_code_f6129534__html_render")).toEqual({
+    expect(identityFor("mcp__editor_ocean_f6129534__html_render")).toEqual({
       server: "ocean",
       tool: "html_render",
     });
@@ -1789,9 +1789,9 @@ describe("extractMcpToolCallIdentity", () => {
         sessionUpdate: "tool_call",
         toolCallId: "kiro-1",
         kind: "other",
-        title: `@t3-code/${tool}`,
+        title: `@ocean/${tool}`,
         status: "pending",
-        rawInput: { tool_id: `t3-code::${tool}`, arguments: { threadId: "thread-1" } },
+        rawInput: { tool_id: `ocean::${tool}`, arguments: { threadId: "thread-1" } },
       });
       expect(extractMcpToolCallIdentity(toolCall), tool).toEqual({ server: "ocean", tool });
     }
@@ -1814,7 +1814,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Rendering static SVG",
       kind: "execute",
       status: "pending",
-      rawInput: { path: "xd://mcp__t3_code_html_render", content: JSON.stringify(args) },
+      rawInput: { path: "xd://mcp__ocean_html_render", content: JSON.stringify(args) },
     });
     const completed = mergeToolCallState(
       created,
@@ -1826,7 +1826,7 @@ describe("extractMcpToolCallIdentity", () => {
           content: [{ type: "text", text }],
           details: {
             xdev: {
-              tool: "mcp__t3_code_html_render",
+              tool: "mcp__ocean_html_render",
               mode: "execute",
               args,
               tier: "write",
@@ -1850,7 +1850,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Reading html_render schema",
       kind: "read",
       status: "pending",
-      rawInput: { path: "xd://mcp__t3_code_html_render" },
+      rawInput: { path: "xd://mcp__ocean_html_render" },
     });
 
     const expected = { server: "ocean", tool: "html_render", input: args };
@@ -1879,7 +1879,7 @@ describe("extractMcpToolCallIdentity", () => {
       status: "in_progress",
       _meta: {
         goose: {
-          toolCall: { toolName: "t3-code__task_status", extensionName: "ocean" },
+          toolCall: { toolName: "ocean__task_status", extensionName: "ocean" },
           messageId: "message-1",
         },
       },
@@ -1899,7 +1899,7 @@ describe("extractMcpToolCallIdentity", () => {
       kind: "other",
       title: "unrelated display title",
       status: "pending",
-      _meta: { toolName: "mcp::t3-code::ocean_thread_send", serverId: "ocean", provenance: "mcp" },
+      _meta: { toolName: "mcp::ocean::ocean_thread_send", serverId: "ocean", provenance: "mcp" },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
@@ -1950,7 +1950,7 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "foreign-1",
       kind: "other",
-      title: "t3-code_delegate_task",
+      title: "ocean_delegate_task",
       status: "pending",
       _meta: { toolName: "delegate_task", serverId: "other-orchestrator" },
     });
@@ -1963,9 +1963,9 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("does not brand path-like or unknown-tool titles", () => {
     for (const title of [
-      "t3-code/README.md",
-      "t3-code_not_a_real_tool",
-      "Run mcp_t3-code_not_a_real_tool",
+      "ocean/README.md",
+      "ocean_not_a_real_tool",
+      "Run mcp_ocean_not_a_real_tool",
       "Run manage_task",
     ]) {
       const toolCall = toolCallFromUpdate({

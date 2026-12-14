@@ -996,7 +996,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const workspaceContext =
       workspaceInstructions === ""
         ? undefined
-        : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+        : { ocean_workspace: { kind: "application" as const, value: workspaceInstructions } };
     const additionalContext =
       t3Context === undefined &&
       workspaceContext === undefined &&
@@ -1684,17 +1684,17 @@ export const CODEX_THREAD_CONFIG = {
 } as const;
 
 // request_secret can wait an hour; keep Codex's MCP timeout above that.
-const CODEX_T3_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
-const CODEX_T3_MCP_SERVER = "ocean";
+const CODEX_OCEAN_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
+const CODEX_OCEAN_MCP_SERVER = "ocean";
 // Holds Ocean tools Codex must call directly, never from Code Mode. Calls arrive as
 // `ocean-direct.<tool>`; oceanMcpToolPresentation.ts keeps resolving that form.
-const CODEX_T3_DIRECT_MCP_SERVER = "ocean-direct";
+const CODEX_OCEAN_DIRECT_MCP_SERVER = "ocean-direct";
 // The names this adapter registers T3's MCP server under, and so the ones Codex gives for it.
-const CODEX_T3_MCP_SERVERS: ReadonlySet<string> = new Set([
-  CODEX_T3_MCP_SERVER,
-  CODEX_T3_DIRECT_MCP_SERVER,
+const CODEX_OCEAN_MCP_SERVERS: ReadonlySet<string> = new Set([
+  CODEX_OCEAN_MCP_SERVER,
+  CODEX_OCEAN_DIRECT_MCP_SERVER,
 ]);
-const CODEX_DIRECT_ONLY_T3_TOOLS = ["ocean_thread_wait", "delegate_task"];
+const CODEX_DIRECT_ONLY_OCEAN_TOOLS = ["ocean_thread_wait", "delegate_task"];
 
 /** Names of the stdio MCP servers in a `config/read` config, the ones Codex starts per thread. */
 function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
@@ -1728,7 +1728,7 @@ export function codexThreadRuntimeParams(input: {
       ? undefined
       : {
           url: mcpSession.endpoint,
-          tool_timeout_sec: CODEX_T3_MCP_TOOL_TIMEOUT_SEC,
+          tool_timeout_sec: CODEX_OCEAN_MCP_TOOL_TIMEOUT_SEC,
           http_headers: { Authorization: mcpSession.authorizationHeader },
         };
   return {
@@ -1753,15 +1753,15 @@ export function codexThreadRuntimeParams(input: {
         ? {}
         : {
             // Override only T3's servers so launch-argument MCP servers survive.
-            [`mcp_servers.${CODEX_T3_MCP_SERVER}`]: {
+            [`mcp_servers.${CODEX_OCEAN_MCP_SERVER}`]: {
               ...t3Server,
-              disabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,
+              disabled_tools: CODEX_DIRECT_ONLY_OCEAN_TOOLS,
             },
             // Code Mode runs a blocking wait or delegate wait as a nested call, and the model
             // keeps polling it. A second, direct-only registration makes it a plain tool call.
-            [`mcp_servers.${CODEX_T3_DIRECT_MCP_SERVER}`]: {
+            [`mcp_servers.${CODEX_OCEAN_DIRECT_MCP_SERVER}`]: {
               ...t3Server,
-              enabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,
+              enabled_tools: CODEX_DIRECT_ONLY_OCEAN_TOOLS,
               omit_tools_from: ["code_mode", "deferred"],
             },
           }),
@@ -6580,7 +6580,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
             // T3's own tools leave what they ask with the thread's MCP session while they wait.
             // A request is T3's when it is one of those, whatever a server calls itself.
-            const ownRequest = CODEX_T3_MCP_SERVERS.has(payload.serverName)
+            const ownRequest = CODEX_OCEAN_MCP_SERVERS.has(payload.serverName)
               ? yield* mcpSessions.findApprovalRequest(context.input.threadId, payload.message)
               : undefined;
             // Ocean asks only when a person has to answer, so its own request is never

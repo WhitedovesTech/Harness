@@ -25,13 +25,13 @@ import { classifyToolActivity } from "@ocean/shared/toolActivity";
 import { toolOutputIndicatesFailure } from "@ocean/shared/toolOutput";
 
 import {
-  summarizeT3ToolCalls,
+  summarizeOceanToolCalls,
   t3ToolOutcomeLabel,
   t3ToolResultIndicatesFailure,
-  type T3ToolSummaryCall,
-} from "@ocean/client-runtime/t3ToolSummary";
+  type OceanToolSummaryCall,
+} from "@ocean/client-runtime/oceanToolSummary";
 import { mFallback, msg } from "gt-i18n";
-import { t3ToolSentence } from "./t3ToolSentences.ts";
+import { oceanToolSentence } from "./oceanToolSentences.ts";
 import type { MFunctionType } from "gt-i18n/types";
 
 export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
@@ -215,9 +215,9 @@ function resolveOceanMcpToolPresentation(
     number > 0
       ? number
       : null;
-  const sentence = t3ToolSentence(definition.labels);
+  const sentence = oceanToolSentence(definition.labels);
   const statusKey = t3ToolStatusKey(status);
-  // A tool added to the shared table after `t3ToolSentences.ts` was generated.
+  // A tool added to the shared table after `oceanToolSentences.ts` was generated.
   const [action, running, completed] = definition.labels;
   const fallbackVerb =
     status === "inProgress"
@@ -697,7 +697,7 @@ function joinClauses(items: ReadonlyArray<string>, resolve: MFunctionType): stri
   );
 }
 
-function t3ToolSummaryCall(entry: WorkLogPresentationEntry): T3ToolSummaryCall {
+function oceanToolSummaryCall(entry: WorkLogPresentationEntry): OceanToolSummaryCall {
   return {
     input: workEntryToolInput(entry),
     output: workEntryToolOutput(entry),
@@ -786,7 +786,7 @@ export function summarizeToolGroup(
   for (const entry of entries) {
     const t3Action = resolveOceanMcpSummaryAction(
       workEntryToolName(entry),
-      t3ToolSummaryCall(entry).input,
+      oceanToolSummaryCall(entry).input,
     );
     if (entry.toolSource && t3Action === null) {
       sources.set(entry.toolSource.key, entry.toolSource);
@@ -803,7 +803,7 @@ export function summarizeToolGroup(
     count: group.entries.length,
     priority: summaryActionPriority(action),
     ...(group.t3Action
-      ? summarizeT3ToolCalls(group.t3Action, group.entries.map(t3ToolSummaryCall), resolve)
+      ? summarizeOceanToolCalls(group.t3Action, group.entries.map(oceanToolSummaryCall), resolve)
       : {
           label: toolGroupActionLabel(
             group.action,

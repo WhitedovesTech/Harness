@@ -204,11 +204,11 @@ export const FEEDBACK_SUBJECT_MESSAGE =
 
 // The shared resolver knows the presented tools; the prefix covers the rest, such as these.
 // Codex also registers `ocean-direct` for Ocean tools it keeps out of Code Mode.
-const T3_PREFIX = /^(?:mcp__ocean(?:[-_]direct)?__|ocean(?:[-_]direct)?[.:/])/iu;
+const OCEAN_PREFIX = /^(?:mcp__ocean(?:[-_]direct)?__|ocean(?:[-_]direct)?[.:/])/iu;
 
 /** The bare name of a registered Ocean tool however a provider prefixed it, else undefined. */
 export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
-  const tool = resolveOceanMcpToolId(name) ?? name.replace(T3_PREFIX, "");
+  const tool = resolveOceanMcpToolId(name) ?? name.replace(OCEAN_PREFIX, "");
   if (toolNames.includes(tool)) return tool;
   // OpenCode 2 prefixes tools with `ocean-<thread>_`, underscores and all: the longest name wins.
   if (!/^ocean-/iu.test(name)) return undefined;

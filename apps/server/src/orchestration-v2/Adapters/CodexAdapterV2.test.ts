@@ -264,9 +264,9 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
       // The folder list reaches the model without Ocean's MCP tools.
-      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["t3_code_workspace"]);
+      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["ocean_workspace"]);
       assert.include(
-        autoAcceptEdits.additionalContext?.["t3_code_workspace"]?.value,
+        autoAcceptEdits.additionalContext?.["ocean_workspace"]?.value,
         "- api (Git repository): /work/api",
       );
     }),
@@ -327,7 +327,7 @@ describe("CodexAdapterV2 runtime policy", () => {
         kind: "untrusted",
         value: "Filtered to overdue",
       });
-      assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
+      assert.isDefined(withT3.additionalContext?.["ocean_runtime"]);
     }),
   );
 });
@@ -354,14 +354,14 @@ describe("CodexAdapterV2 context level", () => {
     Effect.gen(function* () {
       for (const level of [undefined, "guided"] as const) {
         const context = yield* contextKeys(level);
-        assert.isDefined(context["t3_code_orchestration_01"]);
-        assert.isDefined(context["t3_code_tools"]);
-        assert.include(context["t3_code_runtime"]?.value ?? "", "<pull_request_linking>");
+        assert.isDefined(context["ocean_orchestration_01"]);
+        assert.isDefined(context["ocean_tools"]);
+        assert.include(context["ocean_runtime"]?.value ?? "", "<pull_request_linking>");
       }
       const lean = yield* contextKeys("lean");
-      assert.deepEqual(Object.keys(lean), ["t3_code_runtime"]);
-      assert.include(lean["t3_code_runtime"]?.value ?? "", "<runtime_info>");
-      assert.notInclude(lean["t3_code_runtime"]?.value ?? "", "<pull_request_linking>");
+      assert.deepEqual(Object.keys(lean), ["ocean_runtime"]);
+      assert.include(lean["ocean_runtime"]?.value ?? "", "<runtime_info>");
+      assert.notInclude(lean["ocean_runtime"]?.value ?? "", "<pull_request_linking>");
     }),
   );
 
@@ -652,10 +652,11 @@ const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy
   interactionMode: "default",
   cwd: "/workspace",
 });
-const T3_THREAD_ENV_KEY = "shell_environment_policy.set.OCEAN_THREAD_ID";
+const OCEAN_THREAD_ENV_KEY = "shell_environment_policy.set.OCEAN_THREAD_ID";
 const threadEnvOf = (params: unknown) =>
-  Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, T3_THREAD_ENV_KEY)
-    ? params.config[T3_THREAD_ENV_KEY]
+  Predicate.hasProperty(params, "config") &&
+  Predicate.hasProperty(params.config, OCEAN_THREAD_ENV_KEY)
+    ? params.config[OCEAN_THREAD_ENV_KEY]
     : undefined;
 
 const CODEX_TEST_THREAD_TITLE = "Codex continuation test";
@@ -3067,7 +3068,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             "features.concurrent_reasoning_summaries": true,
             "shell_environment_policy.set.OCEAN_THREAD_ID": `thread-${scenario}`,
             "mcp_servers.envprobe.env.OCEAN_THREAD_ID": `thread-${scenario}`,
-            "mcp_servers.t3-code": {
+            "mcp_servers.ocean": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
@@ -3158,7 +3159,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  // regression: #15839 launch-arg MCP servers survive the thread's t3-code server
+  // regression: #15839 launch-arg MCP servers survive the thread's ocean server
   it.effect("replays historical and dotted MCP config while enforcing other thread config", () =>
     Effect.gen(function* () {
       const recordedServer = {
@@ -3167,7 +3168,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       };
       const currentConfig = {
         "tools.update_plan.enabled": true,
-        "mcp_servers.t3-code": {
+        "mcp_servers.ocean": {
           url: "http://127.0.0.1:42000/mcp",
           http_headers: { Authorization: "Bearer current-token" },
         },
@@ -3175,7 +3176,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       };
       for (const recordedMcp of [
         { mcp_servers: { ocean: recordedServer } },
-        { "mcp_servers.t3-code": recordedServer, "mcp_servers.extra.command": "echo" },
+        { "mcp_servers.ocean": recordedServer, "mcp_servers.extra.command": "echo" },
       ]) {
         const entries = codexReplayPreamble({
           nativeThreadId: "replayed-mcp-thread",
@@ -4701,7 +4702,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         cyberAccess: { defaultProgram: "daybreakBlue" },
       });
       assert.include(
-        params.additionalContext?.t3_code_orchestration_01?.value ?? "",
+        params.additionalContext?.ocean_orchestration_01?.value ?? "",
         "delegate_task",
       );
       const entries = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });

@@ -423,11 +423,11 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     withFakeCodexEnv(
       {
         output: JSON.stringify({ title: "Remove default shapes" }),
-        launchArgs: `-c 'mcp_servers.t3-code.url="http://127.0.0.1:1/mcp"' -c 'mcp_servers.t3-code.enabled=true'`,
+        launchArgs: `-c 'mcp_servers.ocean.url="http://127.0.0.1:1/mcp"' -c 'mcp_servers.ocean.enabled=true'`,
         mcpServers: [{ name: "ocean", enabled: true }],
         requireMcpServersOff: ["ocean"],
         requireArg:
-          "--config features.apps=false --config mcp_servers.t3-code.enabled=false --ephemeral",
+          "--config features.apps=false --config mcp_servers.ocean.enabled=false --ephemeral",
       },
       (textGeneration) =>
         Effect.gen(function* () {

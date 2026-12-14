@@ -673,7 +673,7 @@ const codexTemplate = {
     {
       type: "message",
       role: "developer",
-      content: [{ type: "input_text", text: "<t3_code_runtime>old</t3_code_runtime>" }],
+      content: [{ type: "input_text", text: "<ocean_runtime>old</ocean_runtime>" }],
     },
     {
       type: "additional_tools",
@@ -1669,9 +1669,9 @@ it("the lean context level drops Ocean's prose but keeps its tools, on both harn
     contextLevel: "lean",
   });
   const texts = (base: typeof codexGuided) => JSON.stringify(base.codex?.input ?? []);
-  assert.include(texts(codexGuided), "<t3_code_orchestration_01>");
-  assert.include(texts(codexLean), "<t3_code_runtime>");
-  assert.notInclude(texts(codexLean), "<t3_code_orchestration_");
+  assert.include(texts(codexGuided), "<ocean_orchestration_01>");
+  assert.include(texts(codexLean), "<ocean_runtime>");
+  assert.notInclude(texts(codexLean), "<ocean_orchestration_");
   assert.notInclude(texts(codexLean), "<pull_request_linking>");
   assert.deepEqual(
     codexLean.t3.map((tool) => tool.name),

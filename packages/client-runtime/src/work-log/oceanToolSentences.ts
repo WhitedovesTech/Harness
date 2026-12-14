@@ -5,16 +5,19 @@ import { msg } from "gt-i18n";
  * `@ocean/shared/oceanMcpToolPresentation`. Resolve with `{ status }`, and for
  * `changeRequest` also `{ changeRequest, number }`.
  */
-export interface T3ToolSentence {
+export interface OceanToolSentence {
   readonly detail: string;
   readonly changeRequest?: string;
 }
 
-export function t3ToolSentence(labels: ReadonlyArray<string>): T3ToolSentence | undefined {
-  return T3_TOOL_SENTENCES.get(labels.join("\n"));
+export function oceanToolSentence(labels: ReadonlyArray<string>): OceanToolSentence | undefined {
+  return OCEAN_TOOL_SENTENCES.get(labels.join("\n"));
 }
 
-const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T3ToolSentence>([
+const OCEAN_TOOL_SENTENCES: ReadonlyMap<string, OceanToolSentence> = new Map<
+  string,
+  OceanToolSentence
+>([
   [
     "Link\nLinking\nLinked\na pull request",
     {
