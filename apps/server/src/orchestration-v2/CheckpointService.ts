@@ -297,6 +297,19 @@ export const checkpointRefForScopeOrdinal = Effect.fn("checkpointRefForScopeOrdi
     scopeRef(input.scopeId, `ordinal/${input.ordinalWithinScope}`),
 );
 
+/** A thread that began before the rename keeps its baselines under the legacy namespace. */
+export const resolveComputedCheckpointRef = Effect.fnUntraced(function* (
+  checkpointStore: CheckpointStore.CheckpointStore["Service"],
+  cwd: string,
+  ref: CheckpointRef,
+) {
+  if (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: ref })) return ref;
+  const legacy = CheckpointRef.make(
+    `${LEGACY_CHECKPOINT_REF_PREFIX}${ref.slice("refs/ocean/".length)}`,
+  );
+  return (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: legacy })) ? legacy : ref;
+});
+
 function checkpointIdForScopeOrdinal(
   idAllocator: IdAllocator.IdAllocatorV2["Service"],
   input: {
@@ -386,15 +399,8 @@ export const layer: Layer.Layer<
     const crypto = yield* Digest.Digest;
     const checkpointRefFor = (input: Parameters<typeof checkpointRefForScopeOrdinal>[0]) =>
       checkpointRefForScopeOrdinal(input).pipe(Effect.provideService(Digest.Digest, crypto));
-    const readComputedRef = Effect.fnUntraced(function* (cwd: string, ref: CheckpointRef) {
-      if (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: ref })) return ref;
-      const legacy = CheckpointRef.make(
-        `${LEGACY_CHECKPOINT_REF_PREFIX}${ref.slice("refs/ocean/".length)}`,
-      );
-      return (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: legacy }))
-        ? legacy
-        : ref;
-    });
+    const readComputedRef = (cwd: string, ref: CheckpointRef) =>
+      resolveComputedCheckpointRef(checkpointStore, cwd, ref);
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const workspaceLocks = yield* KeyedLock.make<string>();
     const withWorkspaceLock = <A, E, R>(cwd: string, effect: Effect.Effect<A, E, R>) =>
