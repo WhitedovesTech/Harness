@@ -1,3 +1,4 @@
+import { normalizeMcpAppTurnItem } from "@ocean/shared/mcpApp";
 import {
   ApplicationEventMetadata,
   ApplicationProjectEvent,
@@ -221,7 +222,7 @@ const rowToV2StoredEvent = Effect.fnUntraced(function* (row: ApplicationEventRow
     threadId: row.stream_id,
     type: row.event_type,
     occurredAt: row.occurred_at,
-    payload,
+    payload: row.event_type === "turn-item.updated" ? normalizeMcpAppTurnItem(payload) : payload,
     ...(values.runId === undefined ? {} : { runId: values.runId }),
     ...(values.nodeId === undefined ? {} : { nodeId: values.nodeId }),
     ...(values.driver === undefined ? {} : { driver: values.driver }),
@@ -248,7 +249,11 @@ const rowToProjectEvent = Effect.fnUntraced(function* (row: ApplicationEventRow)
     commandId: row.command_id,
     causationEventId: row.causation_event_id,
     correlationId: row.correlation_id,
-    payload: yield* parseJson(row.payload_json),
+    payload: yield* parseJson(row.payload_json).pipe(
+      Effect.map((payload) =>
+        row.event_type === "turn-item.updated" ? normalizeMcpAppTurnItem(payload) : payload,
+      ),
+    ),
     metadata: yield* parseJson(row.metadata_json),
   });
 });

@@ -3,6 +3,7 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@ocean/contracts";
 import * as Predicate from "effect/Predicate";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 
 import {
   HTML_RENDER_TOOL_NAME,
@@ -189,7 +190,9 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
     }
     const htmlRender = readHtmlRenderReference(data.htmlRender);
     if (htmlRender !== undefined) output.htmlRender = htmlRender;
-    const mcpApp = readMcpAppReference(data[MCP_APP_OUTPUT_KEY]);
+    const mcpApp = readMcpAppReference(
+      MCP_APP_OUTPUT_KEY in data ? data[MCP_APP_OUTPUT_KEY] : data[LEGACY_MCP_APP_OUTPUT_KEY],
+    );
     if (mcpApp !== undefined) output[MCP_APP_OUTPUT_KEY] = mcpApp;
     const nestedThreadId = Predicate.isObject(data.thread)
       ? boundedId(data.thread.threadId)

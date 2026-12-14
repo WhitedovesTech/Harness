@@ -15,7 +15,11 @@ import {
   dedupeSubagentBodies,
   dedupeTurnItemBodies,
 } from "@ocean/shared/orchestrationV2DedupedBodies";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@ocean/shared/mcpApp";
+import {
+  MCP_APP_OUTPUT_KEY,
+  normalizeMcpAppOutput,
+  readMcpAppReference,
+} from "@ocean/shared/mcpApp";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
@@ -238,6 +242,7 @@ function boundToolResult(output: unknown): unknown {
 }
 
 function boundToolOutput(output: unknown): unknown {
+  output = normalizeMcpAppOutput(output);
   if (typeof output !== "object" || output === null || !("result" in output)) {
     return boundToolResult(output);
   }

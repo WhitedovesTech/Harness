@@ -17,6 +17,7 @@ import * as Stream from "effect/Stream";
 import { SCAN_CACHE_FILE_NAME } from "./usage/usageScanCache.ts";
 import { TestClock } from "effect/testing";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LEGACY_CHECKPOINT_REF_PREFIX } from "@ocean/contracts/legacyNames";
 import * as Sqlite from "./persistence/Sqlite.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
 import {
@@ -761,7 +762,7 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
       .execute({
         operation: "cleanup-test.list-checkpoints",
         cwd: repo,
-        args: ["for-each-ref", "--format=%(refname)", "refs/t3/"],
+        args: ["for-each-ref", "--format=%(refname)", "refs/t3/", "refs/ocean/"],
         maxOutputBytes: 16 * 1024 * 1024,
       })
       .pipe(Effect.map(({ stdout }) => stdout.trim().split("\n").filter(Boolean).sort()));
@@ -769,6 +770,30 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
 });
 
 describe("checkpoint ref cleanup", () => {
+  it.live("retains an old ref owned by a deleted scope when a live checkpoint names it", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const { service, sql, repo, command, addThread, listRefs } =
+          yield* checkpointCleanupFixture();
+        const deleted = yield* addThread("old-owner", { deleted: true });
+        yield* addThread("live-holder");
+        const legacy = `${LEGACY_CHECKPOINT_REF_PREFIX}${deleted[0]!.slice("refs/ocean/".length)}`;
+        yield* command(repo, ["update-ref", legacy, "HEAD"]);
+        yield* sql`INSERT INTO orchestration_v2_projection_checkpoints ${sql.insert({
+          checkpoint_id: "live-checkpoint",
+          thread_id: "live-holder",
+          scope_id: "scope:live-holder",
+          node_id: "node:live-holder",
+          ordinal_within_scope: 0,
+          status: "ready",
+          captured_at: "2026-01-01",
+          payload_json: JSON.stringify({ ref: legacy }),
+        })}`;
+        yield* service.runNow;
+        expect(yield* listRefs()).toContain(legacy);
+      }).pipe(Effect.provide(Sqlite.layerMemory)),
+    ),
+  );
   it.live("prunes refs owned by deleted threads after their worktree is removed", () =>
     runCleanupTest(
       Effect.gen(function* () {

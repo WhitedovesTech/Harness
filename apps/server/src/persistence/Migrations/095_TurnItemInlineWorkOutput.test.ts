@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 import * as NodeSqliteClient from "@ocean/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -15,7 +16,13 @@ layer("095_TurnItemInlineWorkOutput", (it) => {
       const rows: ReadonlyArray<readonly [string, string, object, number]> = [
         ["delegate", "dynamic_tool", { toolName: "mcp__t3_code__delegate_task" }, 1],
         ["html", "dynamic_tool", { toolName: "x", output: { htmlRender: {} } }, 1],
-        ["mcp-app", "dynamic_tool", { toolName: "x", output: { t3McpApp: {} } }, 1],
+        [
+          "mcp-app",
+          "dynamic_tool",
+          { toolName: "x", output: { [LEGACY_MCP_APP_OUTPUT_KEY]: {} } },
+          1,
+        ],
+        ["ocean-mcp-app", "dynamic_tool", { toolName: "x", output: { oceanMcpApp: {} } }, 1],
         ["image", "dynamic_tool", { toolName: "view_image", viewedImagePath: "/a.png" }, 1],
         ["send", "dynamic_tool", { toolName: "mcp__t3-code__send_to_user" }, 1],
         ["sent", "dynamic_tool", { toolName: "execute", output: '{"sentMessage":"Hi"}' }, 1],

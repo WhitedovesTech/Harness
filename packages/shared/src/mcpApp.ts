@@ -1,10 +1,27 @@
 import * as Predicate from "effect/Predicate";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 
 export const MCP_APP_PROTOCOL_VERSION = "2026-01-26";
 export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 export const MCP_APP_EXTENSION_ID = "io.modelcontextprotocol/ui";
 export const MCP_APP_RESOURCE_SCHEME = "ui://";
-export const MCP_APP_OUTPUT_KEY = "t3McpApp";
+export const MCP_APP_OUTPUT_KEY = "oceanMcpApp";
+
+export function normalizeMcpAppOutput(value: unknown): unknown {
+  if (!Predicate.isObject(value) || !(LEGACY_MCP_APP_OUTPUT_KEY in value)) return value;
+  const { [LEGACY_MCP_APP_OUTPUT_KEY]: legacy, ...rest } = value;
+  return {
+    ...rest,
+    [MCP_APP_OUTPUT_KEY]: MCP_APP_OUTPUT_KEY in value ? value[MCP_APP_OUTPUT_KEY] : legacy,
+  };
+}
+
+export function normalizeMcpAppTurnItem(value: unknown): unknown {
+  if (!Predicate.isObject(value) || value.type !== "dynamic_tool" || !("output" in value))
+    return value;
+  const output = normalizeMcpAppOutput(value.output);
+  return output === value.output ? value : { ...value, output };
+}
 /** Frame URL query parameter carrying the host's color scheme before `ui/initialize`. */
 export const MCP_APP_COLOR_SCHEME_PARAM = "t3-color-scheme";
 

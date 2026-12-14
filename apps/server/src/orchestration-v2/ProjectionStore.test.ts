@@ -42,6 +42,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 import * as Statement from "effect/sql/Statement";
 import { projectThreadAwarenessV2 } from "@ocean/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@ocean/shared/mcpApp";
@@ -3872,6 +3873,46 @@ it.effect("lists every thread in the shell snapshot past SQLite's bound variable
 );
 
 it.layer(layerTest)("ProjectionStoreV2", (it) => {
+  it.effect("normalizes legacy MCP app output in stored projections", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:legacy-app");
+      const itemId = TurnItemId.make("item:legacy-app");
+      yield* store.apply({
+        id: EventId.make("event:legacy-app"),
+        type: "turn-item.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: itemId,
+          threadId,
+          type: "dynamic_tool",
+          runId: null,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "completed",
+          title: "Chart",
+          toolName: "weather.chart",
+          input: {},
+          output: { oceanMcpApp: { uri: "ui://chart" } },
+          startedAt: now,
+          completedAt: now,
+          updatedAt: now,
+        },
+      });
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET payload_json = replace(payload_json, ${MCP_APP_OUTPUT_KEY}, ${LEGACY_MCP_APP_OUTPUT_KEY}) WHERE thread_id = ${threadId} AND turn_item_id = ${itemId}`;
+      const item = yield* store.getTurnItem({ threadId, itemId });
+      assert.strictEqual(item?.type, "dynamic_tool");
+      if (item?.type === "dynamic_tool")
+        assert.deepEqual(item.output, { oceanMcpApp: { uri: "ui://chart" } });
+    }),
+  );
   // regression: #21969 keep corrupt plan JSON in the typed read error
   it.effect("returns a typed read error for malformed stored plan JSON", () =>
     Effect.gen(function* () {
