@@ -877,3 +877,80 @@ it.effect("keeps the pre-rewind snapshot of a folder a failed rewind could not p
     assert.deepEqual(captured, ["/repo/first", "/repo/second", "/repo/second"]);
   }).pipe(Effect.provide(layerTest));
 });
+
+it.effect(
+  "a rollback drops a pre-rename nested repository snapshot before its ordinal is reused",
+  () => {
+    const scope: OrchestrationV2CheckpointScope = {
+      id: CheckpointScopeId.make("scope:discard-legacy"),
+      threadId: ThreadId.make("thread:discard-legacy"),
+      runId: RunId.make("run:discard-legacy"),
+      nodeId: NodeId.make("node:discard-legacy"),
+      parentScopeId: null,
+      providerThreadId: ProviderThreadId.make("provider:discard-legacy"),
+      kind: "root_run",
+      ordinalWithinParent: 0,
+      advancesAppRunCount: true,
+      cwd: "/repo",
+      createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+    };
+    const projectId = ProjectId.make("project:discard-legacy");
+    const existing = new Set<string>();
+    const layerTest = CheckpointService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+            forThread: () =>
+              Effect.succeed({
+                folders: [{ name: "nested", path: "/repo/nested", isGitRepository: true }],
+                extraRoots: [],
+              }),
+            submodules: () => Effect.succeed([]),
+          }),
+          Layer.mock(CheckpointStore.CheckpointStore)({
+            isGitRepository: () => Effect.succeed(true),
+            hasCheckpointRef: ({ checkpointRef }) => Effect.succeed(existing.has(checkpointRef)),
+            deleteCheckpointRefs: (input) =>
+              Effect.sync(() => {
+                for (const ref of input.checkpointRefs) existing.delete(ref);
+              }),
+          }),
+          NodeServices.layer,
+        ),
+      ),
+      Layer.provideMerge(NodeCrypto.layer),
+    );
+    return Effect.gen(function* () {
+      const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+      const [repository] = yield* checkpoints.repositoryScopes({
+        rootScope: scope,
+        projectId,
+        worktreePath: "/repo",
+      });
+      const canonical = yield* CheckpointService.checkpointRefForScopeOrdinal({
+        scopeId: repository!.id,
+        ordinalWithinScope: 1,
+      });
+      const legacy = `${LEGACY_CHECKPOINT_REF_PREFIX}${canonical.slice("refs/ocean/".length)}`;
+      // Left behind by the rollback that rewound this ordinal, before the rename.
+      existing.add(legacy);
+
+      yield* checkpoints.discardRepositorySnapshots({
+        rootScope: scope,
+        thread: { projectId, worktreePath: "/repo" },
+        ordinals: [1],
+      });
+      assert.isFalse(existing.has(legacy));
+
+      // New work on the reused ordinal must not adopt the discarded snapshot as its baseline.
+      const baseline = yield* checkpoints.materializeBaselineCheckpoint({
+        scope: repository!,
+        ordinalWithinScope: 1,
+        nodeId: scope.nodeId,
+        capturedAt: scope.createdAt,
+      });
+      assert.strictEqual(baseline.ref, canonical);
+    }).pipe(Effect.provide(layerTest));
+  },
+);

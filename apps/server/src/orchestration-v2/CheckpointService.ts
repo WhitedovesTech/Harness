@@ -297,6 +297,10 @@ export const checkpointRefForScopeOrdinal = Effect.fn("checkpointRefForScopeOrdi
     scopeRef(input.scopeId, `ordinal/${input.ordinalWithinScope}`),
 );
 
+/** The same checkpoint ref as a thread recorded before the rename. */
+const legacyCheckpointRef = (ref: CheckpointRef) =>
+  CheckpointRef.make(`${LEGACY_CHECKPOINT_REF_PREFIX}${ref.slice("refs/ocean/".length)}`);
+
 /** A thread that began before the rename keeps its baselines under the legacy namespace. */
 export const resolveComputedCheckpointRef = Effect.fnUntraced(function* (
   checkpointStore: CheckpointStore.CheckpointStore["Service"],
@@ -304,9 +308,7 @@ export const resolveComputedCheckpointRef = Effect.fnUntraced(function* (
   ref: CheckpointRef,
 ) {
   if (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: ref })) return ref;
-  const legacy = CheckpointRef.make(
-    `${LEGACY_CHECKPOINT_REF_PREFIX}${ref.slice("refs/ocean/".length)}`,
-  );
+  const legacy = legacyCheckpointRef(ref);
   return (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: legacy })) ? legacy : ref;
 });
 
@@ -1151,9 +1153,12 @@ export const layer: Layer.Layer<
                 repositoryStates.delete(scope.id);
                 yield* checkpointStore.deleteCheckpointRefs({
                   cwd: scope.cwd,
+                  // A snapshot taken before the rename would otherwise pass for a later baseline.
                   checkpointRefs: yield* Effect.forEach(input.ordinals, (ordinalWithinScope) =>
-                    checkpointRefFor({ scopeId: scope.id, ordinalWithinScope }),
-                  ),
+                    checkpointRefFor({ scopeId: scope.id, ordinalWithinScope }).pipe(
+                      Effect.map((ref) => [ref, legacyCheckpointRef(ref)]),
+                    ),
+                  ).pipe(Effect.map((refs) => refs.flat())),
                 });
               }),
             ).pipe(
