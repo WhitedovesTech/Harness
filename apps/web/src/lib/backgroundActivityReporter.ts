@@ -4,6 +4,7 @@ import {
   request,
   type EnvironmentRpcSubscriptionObservation,
 } from "@ocean/client-runtime/rpc";
+import { LEGACY_BACKGROUND_CLIENT_ID_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 import {
   type BackgroundScope,
   type ClientActivityReportInput,
@@ -21,7 +22,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { randomUUID } from "./utils";
 
-const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
+const CLIENT_ID_STORAGE_KEY = "ocean.backgroundActivity.clientId";
 const REPORT_INTERVAL_MS = 25_000;
 // Shorter than the interval, so a report that never settles cannot hold up the next one.
 const REPORT_TIMEOUT_MS = 15_000;
@@ -63,8 +64,14 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
 
 function getClientId(): string {
   try {
-    const existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
-    if (existing) return existing;
+    const existing =
+      window.localStorage.getItem(CLIENT_ID_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_BACKGROUND_CLIENT_ID_STORAGE_KEY);
+    if (existing) {
+      // Kept under the current key from now on, so the same client keeps its identifier.
+      window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, existing);
+      return existing;
+    }
     const next = randomUUID();
     window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, next);
     return next;

@@ -56,8 +56,13 @@ const encode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: T) => {
   }
 };
 
-export const getLocalStorageItem = <T, E>(key: string, schema: Schema.Codec<T, E>): T | null => {
-  const item = read(key);
+// A legacy key is read only while the current key is absent; writes always go to the current key.
+export const getLocalStorageItem = <T, E>(
+  key: string,
+  schema: Schema.Codec<T, E>,
+  legacyKey?: string,
+): T | null => {
+  const item = read(key) ?? (legacyKey === undefined ? null : read(legacyKey));
   return item === null ? null : decode(key, schema, item);
 };
 
@@ -97,9 +102,9 @@ function dispatchLocalStorageChange(key: string) {
   }
 }
 
-function readSerializedValue(key: string): string | null {
+function readSerializedValue(key: string, legacyKey?: string): string | null {
   try {
-    return read(key);
+    return read(key) ?? (legacyKey === undefined ? null : read(legacyKey));
   } catch (error) {
     console.error("[LOCALSTORAGE] Could not read stored value.", error);
     return null;
@@ -127,8 +132,9 @@ export function readLocalStorageValue<T, E>(
   key: string,
   initialValue: T,
   schema: Schema.Codec<T, E>,
+  legacyKey?: string,
 ): T {
-  return decodeOrInitial(key, schema, readSerializedValue(key), initialValue);
+  return decodeOrInitial(key, schema, readSerializedValue(key, legacyKey), initialValue);
 }
 
 /** Fires on writes from this tab and from other tabs. */
@@ -157,6 +163,7 @@ export function writeLocalStorageValue<T, E>(
   value: T | ((val: T) => T),
   initialValue: T,
   schema: Schema.Codec<T, E>,
+  legacyKey?: string,
 ): void {
   try {
     let valueToStore: T;
@@ -164,7 +171,7 @@ export function writeLocalStorageValue<T, E>(
       // Fall back to the initial value so corrupt storage cannot block later writes.
       let currentValue = initialValue;
       try {
-        currentValue = getLocalStorageItem(key, schema) ?? initialValue;
+        currentValue = getLocalStorageItem(key, schema, legacyKey) ?? initialValue;
       } catch (error) {
         console.error("[LOCALSTORAGE] Could not read stored value.", error);
       }
@@ -195,8 +202,9 @@ export function useLocalStorage<T, E>(
   key: string,
   initialValue: T,
   schema: Schema.Codec<T, E>,
+  legacyKey?: string,
 ): [T, (value: T | ((val: T) => T)) => void] {
-  const getSnapshot = () => readSerializedValue(key);
+  const getSnapshot = () => readSerializedValue(key, legacyKey);
 
   const subscribe = (onStoreChange: () => void) => subscribeLocalStorageKey(key, onStoreChange);
 
@@ -204,7 +212,7 @@ export function useLocalStorage<T, E>(
   const storedValue = decodeOrInitial(key, schema, serializedValue, initialValue);
 
   const setValue = (value: T | ((val: T) => T)) => {
-    writeLocalStorageValue(key, value, initialValue, schema);
+    writeLocalStorageValue(key, value, initialValue, schema, legacyKey);
   };
 
   return [storedValue, setValue];

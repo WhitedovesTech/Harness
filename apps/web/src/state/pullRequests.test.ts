@@ -1,5 +1,10 @@
 import { SourceControlProviderKind } from "@ocean/contracts";
 import {
+  LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX,
+  LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY,
+  LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX,
+} from "@ocean/contracts/legacyNames";
+import {
   EnvironmentId,
   ProjectId,
   type PullRequestListEntry,
@@ -25,8 +30,7 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
 }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: registry }));
 vi.mock("@ocean/client-runtime/state/pull-requests", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@ocean/client-runtime/state/pull-requests")>();
+  const actual = await importOriginal<typeof import("@ocean/client-runtime/state/pull-requests")>();
   return {
     ...actual,
     createPullRequestEnvironmentAtoms: (
@@ -594,13 +598,20 @@ describe("pull request list answers across a reload", () => {
 
   it("removes the composite snapshots it replaced", () => {
     const storage = makeStorage();
-    storage.held.set("t3.pullRequests.list:env-local,env-remote", "{}");
-    storage.held.set("t3.pullRequests.list:env-local", "{}");
-    storage.held.set("t3.other", "kept");
+    storage.held.set(`${LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX}env-local,env-remote`, "{}");
+    storage.held.set(`${LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX}env-local`, "{}");
+    storage.held.set(`${LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX}env-1`, "{}");
+    storage.held.set(LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY, "[]");
+    storage.held.set("ocean.other", "kept");
     rememberPullRequestListAnswer(storage, { environmentId: local, input }, answer([]));
     expect(
-      [...storage.held.keys()].filter((key) => key.startsWith("t3.pullRequests.list:")),
+      [...storage.held.keys()].filter(
+        (key) =>
+          key.startsWith(LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX) ||
+          key.startsWith(LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX) ||
+          key === LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY,
+      ),
     ).toEqual([]);
-    expect(storage.held.get("t3.other")).toBe("kept");
+    expect(storage.held.get("ocean.other")).toBe("kept");
   });
 });

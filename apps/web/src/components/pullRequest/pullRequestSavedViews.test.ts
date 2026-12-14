@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId } from "@ocean/contracts";
+import { LEGACY_PULL_REQUEST_SAVED_VIEWS_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 import { savedViewNameError } from "@ocean/client-runtime/saved-views";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -6,7 +7,11 @@ import {
   pullRequestListPreferences,
   type PullRequestListPreferences,
 } from "./pullRequestListPreferences";
-import { pullRequestSavedViewPatch, pullRequestViewMatches } from "./pullRequestSavedViews";
+import {
+  PULL_REQUEST_SAVED_VIEWS,
+  pullRequestSavedViewPatch,
+  pullRequestViewMatches,
+} from "./pullRequestSavedViews";
 
 const preferences = {
   involvement: "reviewing",
@@ -83,5 +88,14 @@ describe("saved PR views", () => {
     expect(savedViewNameError("  PRS REQUESTING MY REVIEW  ", [view])).toBeTruthy();
     expect(savedViewNameError(view.name, [view], view.id)).toBeNull();
     expect(savedViewNameError("  My PRs  ", [view])).toBeNull();
+  });
+});
+
+describe("saved PR view storage", () => {
+  it("writes the current key and reads the pre-rename key only as a fallback", () => {
+    expect(PULL_REQUEST_SAVED_VIEWS.storageKey).toBe("ocean.pullRequests.savedViews");
+    expect(PULL_REQUEST_SAVED_VIEWS.legacyStorageKey).toBe(
+      LEGACY_PULL_REQUEST_SAVED_VIEWS_STORAGE_KEY,
+    );
   });
 });
