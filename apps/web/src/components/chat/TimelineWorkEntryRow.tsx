@@ -20,7 +20,7 @@ import {
   toolGroupAction,
   workEntryViewedImagePath,
 } from "@ocean/client-runtime/work-log/presentation";
-import { t3ToolResultIndicatesFailure } from "@ocean/client-runtime/oceanToolSummary";
+import { oceanToolResultIndicatesFailure } from "@ocean/client-runtime/oceanToolSummary";
 import {
   turnItemHasDetail,
   turnItemNeedsDetailFetch,
@@ -102,7 +102,7 @@ function threadReadStatus(
 ): ThreadReadStatus | null {
   const payload = entry.structuredPayload;
   if (payload?.type !== "dynamic_tool") return null;
-  if (t3ToolResultIndicatesFailure(payload.output)) return "failed";
+  if (oceanToolResultIndicatesFailure(payload.output)) return "failed";
   for (const resolver of [resolve, undefined]) {
     for (const status of THREAD_READ_STATUSES) {
       const presentation = resolveWorkEntryToolPresentation(

@@ -100,7 +100,12 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
     readAt,
     sampleIntervalMs: 1000,
     processes: [],
-    groups: { backend: aggregate, desktopShell: aggregate, monitor: aggregate, allT3: aggregate },
+    groups: {
+      backend: aggregate,
+      desktopShell: aggregate,
+      monitor: aggregate,
+      allOcean: aggregate,
+    },
     power: {
       source: "unknown",
       idle: "unknown",

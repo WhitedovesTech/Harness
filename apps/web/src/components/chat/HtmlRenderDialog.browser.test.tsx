@@ -1,5 +1,5 @@
 import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@ocean/shared/htmlRender";
-import { T3_CODE_DARK_THEME_COLORS } from "@ocean/shared/themePalettes";
+import { OCEAN_CODE_DARK_THEME_COLORS } from "@ocean/shared/themePalettes";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -9,7 +9,7 @@ import { act, render } from "../../../test/render";
 vi.mock(import("~/hooks/useHtmlRenderTheme"), async (original) => ({
   ...(await original()),
   useHtmlRenderTheme: () =>
-    htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark", HTML_RENDER_DEFAULT_FONTS),
+    htmlRenderTheme(OCEAN_CODE_DARK_THEME_COLORS, "dark", HTML_RENDER_DEFAULT_FONTS),
 }));
 
 import { HtmlRenderDialog } from "./HtmlRenderDialog";
