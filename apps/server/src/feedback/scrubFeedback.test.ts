@@ -17,9 +17,9 @@ describe("scrubFeedback", () => {
     ],
     [
       "known values only as whole words",
-      "ocean_feedback failed for ocean and Bob, not bobcat",
-      ["ocean", "Bob", "x"],
-      "ocean_feedback failed for ocean and [redacted], not bobcat",
+      "jo_feedback failed for jo and Bob, not bobcat",
+      ["jo", "Bob", "x"],
+      "jo_feedback failed for jo and [redacted], not bobcat",
     ],
     [
       "URLs with credentials before emails inside them",
@@ -142,10 +142,10 @@ describe("scrubFeedback", () => {
       'Opened [redacted]\nand "[redacted]" then',
     ],
     [
-      "a two-letter username such as ocean",
-      "ocean thread send failed for ocean",
-      ["ocean"],
-      "ocean thread send failed for ocean",
+      "a two-letter username such as jo",
+      "jo thread send failed for jo",
+      ["jo"],
+      "jo thread send failed for jo",
     ],
     ["a 1,200-character adversarial path", `/a/b${" x/".repeat(398)}`, [], "[redacted]"],
   ])("scrubs %s", (_, text, sensitive, expected) => {
