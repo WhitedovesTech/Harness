@@ -1,0 +1,20 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["oceanhighlights"],
+  "ios": {
+    "iosModuleName": "OceanHighlightsNative"
+  },
+  "android": {
+    "androidNamespace": ["oceanhighlights"],
+    "androidCxxLibName": "oceanhighlights"
+  },
+  "autolinking": {
+    "OceanHighlights": {
+      "all": {
+        "language": "c++",
+        "implementationClassName": "HybridOceanHighlights"
+      }
+    }
+  },
+  "ignorePaths": ["node_modules", "Vendor"]
+}

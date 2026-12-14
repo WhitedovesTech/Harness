@@ -24,7 +24,7 @@ import {
   snoozeWakeLabel,
 } from "@ocean/client-runtime/state/thread-settled";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
-import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
+import type { ComposerTextPaste } from "../../native/OceanComposerEditor.types";
 import { type EnvironmentConnectionPhase } from "@ocean/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@ocean/client-runtime/state/shell";
 import type { HandoffEndpoints } from "@ocean/client-runtime/handoff";

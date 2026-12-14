@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OceanReviewDiffModule"],
+    "podspecPath": "OceanReviewDiffNative.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.oceanreviewdiff.OceanReviewDiffModule"]
+  }
+}

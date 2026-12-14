@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OceanVoiceTranscriptionModule"],
+    "podspecPath": "ios/OceanVoiceTranscription.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.oceanvoicetranscription.OceanVoiceTranscriptionModule"]
+  }
+}
