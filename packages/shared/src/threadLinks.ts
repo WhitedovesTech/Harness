@@ -13,7 +13,7 @@ const LEGACY_THREAD_PREFIX = `${LEGACY_THREAD_LINK_PROTOCOL}://`;
 const HOSTED_PREFIX = `${DEFAULT_HOSTED_APP_URL}/threads/`;
 const HOSTED_SEGMENT = "[A-Za-z0-9_%-]+";
 const HOSTED_LINK = `${HOSTED_PREFIX.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}${HOSTED_SEGMENT}/${HOSTED_SEGMENT}`;
-const THREAD_HREF = String.raw`(?:ocean-thread|t3-thread):\/\/v[12]\/`;
+const THREAD_HREF = String.raw`(?:ocean-thread|${LEGACY_THREAD_LINK_PROTOCOL}):\/\/v[12]\/`;
 // A label stops at any bracket, so a run of unclosed brackets is scanned once, not once per bracket.
 const LABEL = String.raw`[^[\]\n]*`;
 const LIST_MARKERS = String.raw`(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*`;

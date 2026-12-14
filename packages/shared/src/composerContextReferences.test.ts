@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  LEGACY_CITATION_LINK_PROTOCOL,
   LEGACY_CONTEXT_ENVELOPE_TAG,
   LEGACY_CONTEXT_LINK_PROTOCOL,
 } from "@ocean/contracts/legacyNames";
@@ -253,7 +254,7 @@ describe("provider projection", () => {
       `See ${citation} ok [Preview annotation: Checkout](ocean-context://v1/preview-annotation/ctx_p)`,
     ]) {
       const projected = projectComposerContextForProvider({ text, records: [] });
-      expect(projected).not.toContain("t3-citation:");
+      expect(projected).not.toContain(`${LEGACY_CITATION_LINK_PROTOCOL}:`);
       expect(projected).toContain("See [assistant-quote-1]");
       expect(projected).toContain('"text": "Use a mutex here"');
       expect(projected).toContain('"comment": "Why not a channel?"');
@@ -626,22 +627,22 @@ describe("threadLinkContextReferences", () => {
       [
         "https://ocean.invalid/threads/env-1/t1",
         "<ocean-thread://v2/env-1/t2>",
-        "[Written](https://ocean.invalid/threads/env-2/t3)",
+        "[Written](https://ocean.invalid/threads/env-2/ocean)",
       ].join(" "),
       [],
-      ({ threadId }) => (threadId === "t3" ? undefined : `Title ${threadId}`),
+      ({ threadId }) => (threadId === "ocean" ? undefined : `Title ${threadId}`),
     );
     expect(pasted.text).toBe(
       [
         reference("env-1", "t1", "Title t1"),
         reference("env-1", "t2", "Title t2"),
-        reference("env-2", "t3", "Written"),
+        reference("env-2", "ocean", "Written"),
       ].join(" "),
     );
     expect(pasted.records).toEqual([
       threadContextRecord(thread("env-1", "t1"), "Title t1"),
       threadContextRecord(thread("env-1", "t2"), "Title t2"),
-      threadContextRecord(thread("env-2", "t3"), "Written"),
+      threadContextRecord(thread("env-2", "ocean"), "Written"),
     ]);
   });
 
@@ -682,7 +683,7 @@ describe("threadLinkContextReferences", () => {
     const text = [
       "https://ocean.invalid/threads/elsewhere/t1",
       "[Old](ocean-thread://v1/t2)",
-      "`https://ocean.invalid/threads/env-1/t3`",
+      "`https://ocean.invalid/threads/env-1/ocean`",
     ].join(" ");
     const pasted = threadLinkContextReferences(
       text,
