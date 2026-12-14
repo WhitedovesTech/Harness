@@ -2,11 +2,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 
+import { DpopProof } from "@ocean/client-runtime/authorization";
 import { layerRemoteHttpClient } from "@ocean/client-runtime/rpc";
 
-import * as Dpop from "../features/cloud/dpop";
-import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
-import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
+import * as Dpop from "../connection/dpop";
 import * as Tracing from "../features/observability/tracing";
 import * as NativeWebSocket from "../native/nativeWebSocket";
 import * as Persistence from "../persistence/layer";
@@ -15,24 +14,22 @@ import { whenProtectedDataAvailable } from "./protectedData";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
-function configuredRelayUrl(): string {
-  return resolveCloudPublicConfig().relay.url ?? "http://relay.invalid";
-}
-
 const layerHttpClient = layerRemoteHttpClient(fetch);
 
+const layerDpopSigner = DpopProof.layerSigner({
+  keyStore: "expo-secure-store",
+  loadOrCreateKey: Dpop.loadOrCreateProofKey(),
+}).pipe(Layer.provideMerge(Dpop.layer));
+
 type RuntimeLayerSource =
-  | ReturnType<typeof ManagedRelayLayer.layer>
+  | typeof layerDpopSigner
   | typeof NativeWebSocket.layer
   | typeof Dpop.layer
   | typeof layerHttpClient
   | typeof Persistence.layer
   | typeof Tracing.layer;
 
-const layerRuntime = Layer.merge(
-  ManagedRelayLayer.layer(configuredRelayUrl()),
-  NativeWebSocket.layer,
-).pipe(
+const layerRuntime = Layer.merge(layerDpopSigner, NativeWebSocket.layer).pipe(
   Layer.provideMerge(Dpop.layer),
   Layer.provideMerge(layerHttpClient),
   Layer.provideMerge(Tracing.layer.pipe(Layer.provide(layerHttpClient))),

@@ -334,21 +334,6 @@ export const AuthPairingCredentialResult = Schema.Struct({
 });
 export type AuthPairingCredentialResult = typeof AuthPairingCredentialResult.Type;
 
-const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/**
- * A short code both sides show for a Ocean Connect device, read from its proof key thumbprint.
- * The waiting device and the approver compare it so an approval lands on the device in hand.
- */
-export function connectDeviceVerificationCode(proofKeyThumbprint: string): string {
-  let code = "";
-  for (const character of proofKeyThumbprint.slice(0, 8)) {
-    const value = Math.max(0, BASE64URL_ALPHABET.indexOf(character));
-    code += PAIRING_CODE_ALPHABET[value % PAIRING_CODE_ALPHABET.length]!;
-  }
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
-}
-
 export const AuthClientMetadata = Schema.Struct({
   label: Schema.optionalKey(TrimmedNonEmptyString),
   ipAddress: Schema.optionalKey(TrimmedNonEmptyString),

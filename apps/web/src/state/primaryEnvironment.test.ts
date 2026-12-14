@@ -2,7 +2,7 @@ import { isClientHostEnvironment } from "./clientHostEnvironment";
 import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
-  RelayConnectionTarget,
+  BearerConnectionTarget,
 } from "@ocean/client-runtime/connection";
 import { EnvironmentId } from "@ocean/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -60,7 +60,11 @@ it("recognizes direct browser loopback, excluding remote primaries", () => {
   expect(isClientHostEnvironment(null)).toBe(false);
   for (const target of [
     new SshConnectionTarget({ environmentId: REMOTE, label: "SSH", connectionId: "ssh-1" }),
-    new RelayConnectionTarget({ environmentId: REMOTE, label: "Relay" }),
+    new BearerConnectionTarget({
+      environmentId: REMOTE,
+      label: "Bearer",
+      connectionId: "bearer-1",
+    }),
   ]) {
     expect(isClientHostEnvironment(target)).toBe(false);
   }

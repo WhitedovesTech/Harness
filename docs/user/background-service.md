@@ -22,7 +22,7 @@ Install the `t3` CLI first ([Command line](./install.md#command-line)), then run
 
 ## Local network access
 
-New services bind to localhost only. Run `t3 up --lan` (sets `OCEAN_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `t3 up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `OCEAN_HOST` overrides `OCEAN_LAN`. Hosted `ocean.invalid` always uses Ocean Connect.
+New services bind to localhost only. Run `t3 up --lan` (sets `OCEAN_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `t3 up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `OCEAN_HOST` overrides `OCEAN_LAN`.
 
 ## Configure the service environment
 
@@ -42,7 +42,7 @@ OCEAN_HOST=127.0.0.1
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `t3` path in `~/Library/LaunchAgents/com.ocean.app.service.plist`.
 - **Windows**: Runs windowless via Task Scheduler (`ocean-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
-> Note: Signing out of Ocean Connect does not stop or uninstall the background service.
+> Note: Stopping the background service does not uninstall it.
 
 ## Keep the server responsive under memory pressure (Linux)
 
@@ -65,8 +65,6 @@ Run `t3 service status` on the host to see the log path and health checks:
 | `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                              |
 | `service-disabled` / `service-stopped` | Check the log and `systemctl --user status ocean.service`, then run `t3 service install`.                                                     |
 | `restart-pending`                      | Run `t3 service restart` to switch to the newly installed version.                                                                            |
-
-For Ocean Connect issues, see [Ocean Connect troubleshooting](./t3-connect-troubleshooting.md).
 
 ## Reclaim database space
 

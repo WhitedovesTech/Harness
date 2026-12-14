@@ -52,14 +52,6 @@ export interface FleetEnvironmentInput {
   readonly hasLinkAddress: boolean;
 }
 
-/** A machine on the user's Ocean Connect account that this client has not saved. */
-export interface FleetConnectMachineInput {
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-  readonly machine: EnvironmentMachineKind | null;
-  readonly availability: "checking" | "online" | "offline" | "error";
-}
-
 /**
  * How a route is doing, from what the client knows: which one carries the connection, which the
  * host refused, and the environment's phase. It never probes a route to find out.
@@ -97,14 +89,6 @@ export type FleetNode =
       readonly mintable: boolean;
       readonly canWriteAccess: boolean;
       readonly hasLinkAddress: boolean;
-    }
-  | {
-      readonly id: string;
-      readonly kind: "connect";
-      readonly environmentId: EnvironmentId;
-      readonly label: string;
-      readonly machine: EnvironmentMachineKind | null;
-      readonly availability: FleetConnectMachineInput["availability"];
     }
   /** Seen only as another environment's link target; the client is not connected to it. */
   | {
@@ -181,7 +165,6 @@ function linking(environment: FleetEnvironmentInput): FleetLinking {
 export function buildFleetGraph(input: {
   readonly clientLabel: string;
   readonly environments: ReadonlyArray<FleetEnvironmentInput>;
-  readonly connectMachines?: ReadonlyArray<FleetConnectMachineInput>;
   readonly now: DateTime.Utc;
 }): FleetGraph {
   const nodes = new Map<string, FleetNode>([
@@ -227,27 +210,6 @@ export function buildFleetGraph(input: {
         state: routeState(environment, route.id),
       });
     }
-  }
-  for (const machine of input.connectMachines ?? []) {
-    const id = fleetEnvironmentNodeId(machine.environmentId);
-    if (nodes.has(id)) continue;
-    nodes.set(id, {
-      id,
-      kind: "connect",
-      environmentId: machine.environmentId,
-      label: machine.label,
-      machine: machine.machine,
-      availability: machine.availability,
-    });
-    edges.set(`route:${id}:offer`, {
-      id: `route:${id}:offer`,
-      kind: "route",
-      from: FLEET_CLIENT_NODE_ID,
-      to: id,
-      routeId: "offer",
-      routeKind: "relay",
-      state: "offered",
-    });
   }
   for (const environment of environments) {
     if (environment.outgoing.state !== "loaded") continue;
@@ -427,7 +389,7 @@ export interface FleetStack {
 /** Below this many machines a group of link targets is clearer drawn one by one. */
 const FLEET_STACK_MIN = 5;
 /** Environments fold only once the client knows more than this many. */
-export const FLEET_FOLD_ENVIRONMENTS_OVER = 12;
+const FLEET_FOLD_ENVIRONMENTS_OVER = 12;
 /** A folded group of environments needs at least this many; fewer stay as cards. */
 const FLEET_FOLD_MIN = 3;
 /** An open stack draws this many machines at most, then one card for the rest. */
@@ -436,7 +398,6 @@ export const FLEET_STACK_SHOWN_MAX = 24;
 export const fleetMoreNodeId = (stackId: string) => `more:${stackId}`;
 
 function foldGroup(node: FleetNode): FleetFoldGroup | null {
-  if (node.kind === "connect") return "not-added";
   if (node.kind !== "environment") return null;
   if (node.phase === "unsupported") return "update";
   if (!node.enabled) return "off";
@@ -512,9 +473,7 @@ export function fleetStacks(graph: FleetGraph, expanded: ReadonlySet<string>): F
       ),
     );
   }
-  const hosts = graph.nodes.filter(
-    (node) => node.kind === "environment" || node.kind === "connect",
-  );
+  const hosts = graph.nodes.filter((node) => node.kind === "environment");
   if (hosts.length <= FLEET_FOLD_ENVIRONMENTS_OVER) return stacks;
   const linked = new Set(links.flatMap((link) => [link.from, link.to]));
   const routesOf = new Map<string, string[]>();
@@ -811,7 +770,6 @@ const PILL_OVERHANG = 9;
 const CARD = { height: 56, twoLines: 68, nameLine: 13 };
 /** Routes enter a card as one bundle: this far apart, and never wider than `spread`. */
 const ROUTE_ENTRY = { pitch: 4, spread: 10 };
-const OFFER = { height: 44 };
 const TARGET = { height: 44 };
 /** `partial` is the room a closed stack adds to say how many of its machines answer. */
 const STACK = { height: 50, partial: 20, lift: 8 };
@@ -1104,9 +1062,7 @@ function layoutFleetGraphAt(
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const folds = stacks.filter((stack) => stack.kind === "environments");
   const folded = new Set(folds.flatMap((stack) => stack.memberIds));
-  const hosts = graph.nodes.filter(
-    (node) => (node.kind === "environment" || node.kind === "connect") && !folded.has(node.id),
-  );
+  const hosts = graph.nodes.filter((node) => node.kind === "environment" && !folded.has(node.id));
   const hostIndex = new Map(hosts.map((host, index) => [host.id, index]));
   const indexOf = (hostId: string) => hostIndex.get(hostId) ?? 0;
   const routesOf = new Map<string, FleetRouteEdge[]>();
@@ -1239,11 +1195,7 @@ function layoutFleetGraphAt(
   // A card's size follows its name alone, so what attaches to it never stretches it. The name
   // is measured in characters against the narrowest card, so no height changes with the width.
   const cardHeight = (host: FleetNode) =>
-    host.kind === "connect"
-      ? OFFER.height
-      : host.label.length > CARD.nameLine
-        ? CARD.twoLines
-        : CARD.height;
+    host.label.length > CARD.nameLine ? CARD.twoLines : CARD.height;
   const routeEntryPitch = (hostId: string) =>
     routesInto(hostId) < 2
       ? 0

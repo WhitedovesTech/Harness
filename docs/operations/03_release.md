@@ -17,9 +17,3 @@ The Tauri shell (`apps/tauri`) builds a self-contained Windows x64 NSIS installe
 Installed apps check the feed at launch and from the tray or Settings → About, but only install after the user picks "Restart to update". The bundled server runs in a kill-on-close Windows job so a crash or force-quit cannot leave `node.exe` running and block the installer.
 
 Installed apps refuse to start a server whose bundled files do not match the signed manifest. See [NTREA.md](../../NTREA.md) before changing the staging, signing, or startup checks.
-
-## Ocean Connect relay
-
-The relay deployment workflows are not part of this fork. Deploy the shared Alchemy `prod` stage
-from a machine holding the production credentials; personal non-production stages can use any
-stage name other than `prod`. See [infra/relay/README.md](../../infra/relay/README.md#deployment).

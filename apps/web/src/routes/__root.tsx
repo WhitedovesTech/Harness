@@ -38,7 +38,6 @@ import {
 } from "@ocean/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
 import { resolveInitialServerAuthGateState } from "../environments/primary";
-import { GUEST_PAGE_PATH } from "../guestPage";
 import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
@@ -57,19 +56,9 @@ const CustomSnoozeDialogHost = lazy(() =>
     default: module.CustomSnoozeDialogHost,
   })),
 );
-const GuestShareDialogHost = lazy(() =>
-  import("../components/chat/GuestShareControls").then((module) => ({
-    default: module.GuestShareDialogHost,
-  })),
-);
 const VaultDialogHost = lazy(() =>
   import("../components/chat/VaultDialog").then((module) => ({
     default: module.VaultDialogHost,
-  })),
-);
-const UseInAnotherAppDialogHost = lazy(() =>
-  import("../components/mcp/UseInAnotherAppDialog").then((module) => ({
-    default: module.UseInAnotherAppDialogHost,
   })),
 );
 const AddProjectToMachineDialogHost = lazy(() =>
@@ -87,16 +76,6 @@ const WorktreeLayoutApprovalDialogHost = lazy(() =>
     default: module.WorktreeLayoutApprovalDialogHost,
   })),
 );
-const ConnectOnboardingDialog = lazy(() =>
-  import("../components/cloud/ConnectOnboardingDialog").then((module) => ({
-    default: module.ConnectOnboardingDialog,
-  })),
-);
-const RelayClientInstallDialog = lazy(() =>
-  import("../components/cloud/RelayClientInstallDialog").then((module) => ({
-    default: module.RelayClientInstallDialog,
-  })),
-);
 const SshPasswordPromptDialog = lazy(() =>
   import("../components/desktop/SshPasswordPromptDialog").then((module) => ({
     default: module.SshPasswordPromptDialog,
@@ -112,11 +91,6 @@ const ProjectCloneToastCoordinator = lazy(() =>
     default: module.ProjectCloneToastCoordinator,
   })),
 );
-const ConnectDeviceApprovalCoordinator = lazy(() =>
-  import("../components/ConnectDeviceApprovalCoordinator").then((module) => ({
-    default: module.ConnectDeviceApprovalCoordinator,
-  })),
-);
 const ThemeEditorHost = lazy(() =>
   import("../components/settings/ThemeEditorHost").then((module) => ({
     default: module.ThemeEditorHost,
@@ -125,16 +99,6 @@ const ThemeEditorHost = lazy(() =>
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    // Guest links open on the owner's tunnel host in a browser with no T3 session, and must
-    // not trigger pairing or an environment connection.
-    if (location.pathname === GUEST_PAGE_PATH) {
-      return {
-        authGateState: {
-          status: "guest",
-        } as const,
-      };
-    }
-
     if (location.pathname === "/pair" && hasHostedPairingRequest(new URL(window.location.href))) {
       return {
         authGateState: {
@@ -258,14 +222,7 @@ function RootRouteBranch() {
     authGateState.status === "hosted-static",
   );
 
-  if (pathname === GUEST_PAGE_PATH) return <Outlet />;
-
-  if (
-    pathname === "/pair" ||
-    pathname === "/connect" ||
-    pathname === "/connect-agent" ||
-    pathname === "/approve-agent"
-  ) {
+  if (pathname === "/pair") {
     return <Outlet />;
   }
 
@@ -304,8 +261,6 @@ function RootRouteBranch() {
         </>
       ) : null}
       <Suspense fallback={null}>
-        <RelayClientInstallDialog />
-        <ConnectOnboardingDialog />
         <SshPasswordPromptDialog />
       </Suspense>
       <SnapShotCoordinator />
@@ -314,13 +269,10 @@ function RootRouteBranch() {
         <ConfirmDialogHost />
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
-        <GuestShareDialogHost />
         <VaultDialogHost />
         <ProjectCloneToastCoordinator />
         <BeastModeCoordinator />
-        <ConnectDeviceApprovalCoordinator />
         <AddProjectToMachineDialogHost />
-        <UseInAnotherAppDialogHost />
       </Suspense>
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>

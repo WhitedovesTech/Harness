@@ -1,7 +1,4 @@
-import type {
-  EnvironmentPresentation,
-  PreparedConnection,
-} from "@ocean/client-runtime/connection";
+import type { EnvironmentPresentation, PreparedConnection } from "@ocean/client-runtime/connection";
 import { connectionCatalogDisplayUrl } from "@ocean/client-runtime/connection";
 import type { EnvironmentId, ServerConfig } from "@ocean/contracts";
 import * as Option from "effect/Option";
@@ -52,11 +49,6 @@ export function createRemoteEnvironmentProjectionAtoms(input: {
             : displayUrl.replace(/^http:/, "ws:")
           : new URL(socketUrl).origin;
       const authorization = prepared?.httpAuthorization ?? null;
-      // Credentials follow the route in use, which may not be the preferred one.
-      const relayManaged = prepared
-        ? prepared.target._tag === "RelayConnectionTarget"
-        : presentation.entry.target._tag === "RelayConnectionTarget";
-
       previousEntry = presentation.entry;
       previousPrepared = prepared;
       previous = {
@@ -67,14 +59,8 @@ export function createRemoteEnvironmentProjectionAtoms(input: {
         httpBaseUrl,
         wsBaseUrl,
         bearerToken: authorization?._tag === "Bearer" ? authorization.token : null,
-        ...(relayManaged
-          ? {
-              authenticationMethod: "dpop" as const,
-              relayManaged: true as const,
-              ...(authorization?._tag === "Dpop"
-                ? { dpopAccessToken: authorization.accessToken }
-                : {}),
-            }
+        ...(authorization?._tag === "Dpop"
+          ? { authenticationMethod: "dpop" as const, dpopAccessToken: authorization.accessToken }
           : { authenticationMethod: "bearer" as const }),
       };
       return previous;
