@@ -385,6 +385,25 @@ struct StartupStatePayload {
     logs: Vec<String>,
 }
 
+/// Commands the managed page may call on the main window. The page calls `show_main_window`
+/// after its first render, so it must be granted here or the window stays hidden.
+const MANAGED_MAIN_PERMISSIONS: &[&str] = &[
+    "allow-pick-folder",
+    "allow-open-external-url",
+    "allow-check-for-updates",
+    "allow-set-beast-mode-hotkey",
+    "allow-popout-open",
+    "allow-show-main-window",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:webview:deny-internal-toggle-devtools",
+];
+
 fn authorize_window(
     window: &tauri::WebviewWindow,
     state: &AppState,
@@ -526,23 +545,13 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
                 }
                 let origin = format!("http://127.0.0.1:{port}/*");
                 // NTREA: Runtime grants follow the per-launch readiness proof and bind to one origin.
-                let main = CapabilityBuilder::new("managed-main")
-                    .local(false)
-                    .remote(origin.clone())
-                    .window("main")
-                    .permission("allow-pick-folder")
-                    .permission("allow-open-external-url")
-                    .permission("allow-check-for-updates")
-                    .permission("allow-set-beast-mode-hotkey")
-                    .permission("allow-popout-open")
-                    .permission("core:event:allow-listen")
-                    .permission("core:event:allow-unlisten")
-                    .permission("core:window:allow-is-maximized")
-                    .permission("core:window:allow-close")
-                    .permission("core:window:allow-minimize")
-                    .permission("core:window:allow-toggle-maximize")
-                    .permission("core:window:allow-start-dragging")
-                    .permission("core:webview:deny-internal-toggle-devtools");
+                let main = MANAGED_MAIN_PERMISSIONS.iter().fold(
+                    CapabilityBuilder::new("managed-main")
+                        .local(false)
+                        .remote(origin.clone())
+                        .window("main"),
+                    |builder, permission| builder.permission(*permission),
+                );
                 let popout = CapabilityBuilder::new("managed-popout")
                     .local(false)
                     .remote(origin)
@@ -1177,4 +1186,14 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod managed_main_permission_tests {
+    use super::*;
+
+    #[test]
+    fn managed_page_can_show_the_main_window_it_was_granted() {
+        assert!(MANAGED_MAIN_PERMISSIONS.contains(&"allow-show-main-window"));
+    }
 }
