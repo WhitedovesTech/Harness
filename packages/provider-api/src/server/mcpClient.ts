@@ -29,7 +29,7 @@ export class McpClient {
       authorization: this.#endpoint.authorizationHeader,
       "mcp-protocol-version": PROTOCOL_VERSION,
       ...(this.#sessionId ? { "mcp-session-id": this.#sessionId } : {}),
-      ...(this.#endpoint.deferTools ? { "t3-tool-exposure": "deferred" } : {}),
+      ...(this.#endpoint.deferTools ? { "ocean-tool-exposure": "deferred" } : {}),
     };
   }
 

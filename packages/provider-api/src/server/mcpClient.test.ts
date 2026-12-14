@@ -89,7 +89,7 @@ describe("McpClient", () => {
           const last = server.seen.at(-1)!;
           assert.strictEqual(last.headers.authorization, "Bearer thread-token");
           assert.strictEqual(last.headers["mcp-session-id"], "s-1");
-          assert.strictEqual(last.headers["t3-tool-exposure"], "deferred");
+          assert.strictEqual(last.headers["ocean-tool-exposure"], "deferred");
         }),
       (server) => Effect.promise(server.close),
     ),

@@ -112,7 +112,7 @@ const withAdapter = <A, E, R>(
   Effect.scoped(
     Effect.gen(function* () {
       const dir = yield* Effect.promise(() =>
-        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-api-adapter-")),
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-api-adapter-")),
       );
       const historyDirectory = NodePath.join(dir, ".history");
       const server = yield* Effect.promise(() => startFakeServer(script));
