@@ -35,11 +35,11 @@ function makeProject(
     locator: {
       source: "git-remote",
       remoteName: "origin",
-      remoteUrl: "git@github.com:T3Tools/Ocean.git",
+      remoteUrl: "git@github.com:OceanTools/Ocean.git",
     },
     provider: SourceControlProviderKind.make("github"),
-    displayName: "T3Tools/Ocean",
-    owner: "T3Tools",
+    displayName: "OceanTools/Ocean",
+    owner: "OceanTools",
     name: "Ocean",
   },
 ): OrchestrationProjectShell {
@@ -216,7 +216,7 @@ describe("PullRequestWatchService", () => {
       const missing = new PullRequestUnavailableError({
         reason: "cli-missing",
         provider: SourceControlProviderKind.make("gitlab"),
-        requirement: "Install glab on the T3 server's PATH.",
+        requirement: "Install glab on the Ocean server's PATH.",
       });
       const harness = yield* makeHarness({ readFailure: missing });
       const target = { url: "https://gitlab.example.com/team/project/-/merge_requests/42" };

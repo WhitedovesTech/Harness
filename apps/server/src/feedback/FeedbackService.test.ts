@@ -117,7 +117,7 @@ it("says so when the report asks for more turns than a trace can hold", () => {
       turns,
       withText: true,
       sensitive: [],
-      t3Tools: [],
+      oceanTools: [],
       driverOf: () => undefined,
       submittingRunId: many.at(-1)!.id,
     });
@@ -452,14 +452,14 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       expect(closed.conversationTrace).toBeUndefined();
 
       yield* Ref.set(telemetry, true);
-      const sent = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
+      const sent = yield* feedback.submit({ ...input, subject: "ocean thread show" }, fromThread);
       expect("sent" in sent && sent.sent).toBe(true);
       expect(yield* Ref.get(events)).toEqual([
         [
           "agent.feedback",
           {
             kind: "bug",
-            subject: "t3 thread show",
+            subject: "ocean thread show",
             userRequested: false,
             trace: null,
             source: "mcp",
@@ -480,7 +480,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         },
       ]);
       yield* feedback.submit({ ...input, subject: "mcp__ocean__ocean_thread_read" }, fromThread);
-      // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
+      // Codex's second server, for Ocean tools kept out of Code Mode, in both of its forms.
       for (const subject of [
         "ocean-direct.ocean_thread_read",
         "mcp__ocean-direct__ocean_thread_read",
@@ -498,7 +498,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         { subject: "ocean_thread_read", userRequested: false, sent: true, threadId: null },
         { subject: "ocean_thread_read", userRequested: false, sent: true, threadId },
         { subject: "general", userRequested: false, sent: true, threadId: null },
-        { subject: "t3 thread show", userRequested: false, sent: true, threadId },
+        { subject: "ocean thread show", userRequested: false, sent: true, threadId },
         { subject: "ocean_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }).pipe(Effect.provide(layer));
@@ -518,7 +518,7 @@ it.effect(
         for (const subject of ["", "acme payments roadmap", "mcp__other__ocean_thread_read"]) {
           const error = yield* Effect.flip(feedback.submit({ ...input, subject }, fromThread));
           expect(error.message).toBe(
-            "Set subject to the exact T3 tool name, the t3 command, or `general`.",
+            "Set subject to the exact Ocean tool name, the ocean command, or `general`.",
           );
         }
         const refused = (report: Partial<typeof input>, caller: Feedback.FeedbackCaller) =>
@@ -554,7 +554,7 @@ it.effect(
         expect((yield* Effect.flip(feedback.submit(input, fromThread))).message).toBe(
           "This turn already sent 3 agent feedback reports; nothing was sent.",
         );
-        // Outside a turn, such as `t3 feedback`, 10 an hour.
+        // Outside a turn, such as `ocean feedback`, 10 an hour.
         const fromCli = { source: "cli" as const };
         yield* Effect.replicateEffect(feedback.submit(input, fromCli), 10, { discard: true });
         expect((yield* Effect.flip(feedback.submit(input, fromCli))).message).toBe(

@@ -12,7 +12,9 @@ export const FEEDBACK_TRACE_TURNS = 5;
 
 const reportFields = {
   kind: AgentFeedbackKind,
-  subject: Schema.String.annotate({ description: "T3 tool name, `t3` command, or `general`." }),
+  subject: Schema.String.annotate({
+    description: "Ocean tool name, `ocean` command, or `general`.",
+  }),
   expected: FeedbackText,
   actual: FeedbackText,
   workaround: FeedbackText.annotate({ description: "What you did instead, or empty." }),
@@ -81,7 +83,7 @@ export type FeedbackSource = "mcp" | "cli";
 
 // Requested reports count when their card is shown, unprompted ones when stored.
 export const MAX_REPORTS_PER_TURN = 3;
-// Reports from no turn, such as `t3 feedback`, have no turn to count in.
+// Reports from no turn, such as `ocean feedback`, have no turn to count in.
 export const MAX_REPORTS_OUTSIDE_TURNS_PER_HOUR = 10;
 
 export class FeedbackLimitError extends Schema.TaggedError<FeedbackLimitError>()(
@@ -120,94 +122,94 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
   }
 }
 
-/** The MCP client label `t3 feedback` signs in with, so its reports count as `cli`. */
-export const FEEDBACK_CLI_CLIENT_LABEL = "t3 feedback cli";
+/** The MCP client label `ocean feedback` signs in with, so its reports count as `cli`. */
+export const FEEDBACK_CLI_CLIENT_LABEL = "ocean feedback cli";
 
-/** Listed `t3` command paths a report may name. A CLI test keeps this in step with binCli. */
-export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
-  "t3",
-  "t3 help",
-  "t3 serve",
-  "t3 app",
-  "t3 pair",
-  "t3 auth",
-  "t3 auth pairing",
-  "t3 auth pairing create",
-  "t3 auth pairing list",
-  "t3 auth pairing revoke",
-  "t3 auth session",
-  "t3 auth session issue",
-  "t3 auth session list",
-  "t3 auth session revoke",
-  "t3 environment",
-  "t3 environment link",
-  "t3 environment list",
-  "t3 environment unlink",
-  "t3 browser",
-  "t3 browser setup",
-  "t3 project",
-  "t3 project add",
-  "t3 project remove",
-  "t3 project rename",
-  "t3 thread",
-  "t3 thread list",
-  "t3 thread start",
-  "t3 thread send",
-  "t3 thread show",
-  "t3 feedback",
-  "t3 feedback list",
-  "t3 workflow",
-  "t3 workflow start",
-  "t3 workflow list",
-  "t3 workflow show",
-  "t3 workflow resume",
-  "t3 workflow cancel",
-  "t3 workflow signal",
-  "t3 workflow withdraw",
-  "t3 workflow questions",
-  "t3 workflow hooks",
-  "t3 workflow store",
-  "t3 workflow store list",
-  "t3 workflow store set",
-  "t3 workflow store delete",
-  "t3 up",
-  "t3 status",
-  "t3 service",
-  "t3 service install",
-  "t3 service restart",
-  "t3 service uninstall",
-  "t3 service status",
-  "t3 service protect",
-  "t3 update",
-  "t3 install",
-  "t3 uninstall",
-  "t3 theme",
-  "t3 theme set",
-  "t3 theme clear",
-  "t3 theme show",
-  "t3 trace",
-  "t3 trace summary",
-  "t3 doctor",
-  "t3 policy",
-  "t3 policy show",
-  "t3 policy check",
-  "t3 policy templates",
-  "t3 policy settings",
-  "t3 triage",
+/** Listed `ocean` command paths a report may name. A CLI test keeps this in step with binCli. */
+export const OCEAN_CLI_COMMANDS: ReadonlyArray<string> = [
+  "ocean",
+  "ocean help",
+  "ocean serve",
+  "ocean app",
+  "ocean pair",
+  "ocean auth",
+  "ocean auth pairing",
+  "ocean auth pairing create",
+  "ocean auth pairing list",
+  "ocean auth pairing revoke",
+  "ocean auth session",
+  "ocean auth session issue",
+  "ocean auth session list",
+  "ocean auth session revoke",
+  "ocean environment",
+  "ocean environment link",
+  "ocean environment list",
+  "ocean environment unlink",
+  "ocean browser",
+  "ocean browser setup",
+  "ocean project",
+  "ocean project add",
+  "ocean project remove",
+  "ocean project rename",
+  "ocean thread",
+  "ocean thread list",
+  "ocean thread start",
+  "ocean thread send",
+  "ocean thread show",
+  "ocean feedback",
+  "ocean feedback list",
+  "ocean workflow",
+  "ocean workflow start",
+  "ocean workflow list",
+  "ocean workflow show",
+  "ocean workflow resume",
+  "ocean workflow cancel",
+  "ocean workflow signal",
+  "ocean workflow withdraw",
+  "ocean workflow questions",
+  "ocean workflow hooks",
+  "ocean workflow store",
+  "ocean workflow store list",
+  "ocean workflow store set",
+  "ocean workflow store delete",
+  "ocean up",
+  "ocean status",
+  "ocean service",
+  "ocean service install",
+  "ocean service restart",
+  "ocean service uninstall",
+  "ocean service status",
+  "ocean service protect",
+  "ocean update",
+  "ocean install",
+  "ocean uninstall",
+  "ocean theme",
+  "ocean theme set",
+  "ocean theme clear",
+  "ocean theme show",
+  "ocean trace",
+  "ocean trace summary",
+  "ocean doctor",
+  "ocean policy",
+  "ocean policy show",
+  "ocean policy check",
+  "ocean policy templates",
+  "ocean policy settings",
+  "ocean triage",
 ];
 
 export type FeedbackInput = typeof FeedbackInput.Type;
 export type FeedbackReport = typeof FeedbackReport.Type;
 
 export const FEEDBACK_SUBJECT_MESSAGE =
-  "Set subject to the exact T3 tool name, the t3 command, or `general`.";
+  "Set subject to the exact Ocean tool name, the ocean command, or `general`.";
 
 // The shared resolver knows the presented tools; the prefix covers the rest, such as these.
 // Codex also registers `ocean-direct` for Ocean tools it keeps out of Code Mode.
 const OCEAN_PREFIX = /^(?:mcp__ocean(?:[-_]direct)?__|ocean(?:[-_]direct)?[.:/])/iu;
 
 /** The bare name of a registered Ocean tool however a provider prefixed it, else undefined. */
-export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>) => {
+export const resolveOceanToolName = (name: string, toolNames: ReadonlyArray<string>) => {
   const tool = resolveOceanMcpToolId(name) ?? name.replace(OCEAN_PREFIX, "");
   if (toolNames.includes(tool)) return tool;
   // OpenCode 2 prefixes tools with `ocean-<thread>_`, underscores and all: the longest name wins.
@@ -217,9 +219,9 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
     .toSorted((a, b) => b.length - a.length)[0];
 };
 
-/** The stored subject, or undefined when the value names no T3 tool, `t3` command, or `general`. */
+/** The stored subject, or undefined when the value names no Ocean tool, `ocean` command, or `general`. */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (subject === "general" || T3_CLI_COMMANDS.includes(subject)) return subject;
-  return resolveT3ToolName(subject, toolNames);
+  if (subject === "general" || OCEAN_CLI_COMMANDS.includes(subject)) return subject;
+  return resolveOceanToolName(subject, toolNames);
 };

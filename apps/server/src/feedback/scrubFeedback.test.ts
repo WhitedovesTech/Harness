@@ -17,9 +17,9 @@ describe("scrubFeedback", () => {
     ],
     [
       "known values only as whole words",
-      "ocean_feedback failed for t3 and Bob, not bobcat",
-      ["t3", "Bob", "x"],
-      "ocean_feedback failed for t3 and [redacted], not bobcat",
+      "ocean_feedback failed for ocean and Bob, not bobcat",
+      ["ocean", "Bob", "x"],
+      "ocean_feedback failed for ocean and [redacted], not bobcat",
     ],
     [
       "URLs with credentials before emails inside them",
@@ -59,9 +59,9 @@ describe("scrubFeedback", () => {
     ],
     [
       "nothing that only looks like a path",
-      "See https://github.com/org/repo for t3 thread send and ocean_thread_read: 3/10 and/or a / b /mcp /compact /secret.env",
+      "See https://github.com/org/repo for ocean thread send and ocean_thread_read: 3/10 and/or a / b /mcp /compact /secret.env",
       [],
-      "See https://github.com/org/repo for t3 thread send and ocean_thread_read: 3/10 and/or a / b /mcp /compact /secret.env",
+      "See https://github.com/org/repo for ocean thread send and ocean_thread_read: 3/10 and/or a / b /mcp /compact /secret.env",
     ],
     [
       "quoted paths with spaces",
@@ -142,10 +142,10 @@ describe("scrubFeedback", () => {
       'Opened [redacted]\nand "[redacted]" then',
     ],
     [
-      "a two-letter username such as t3",
-      "t3 thread send failed for t3",
-      ["t3"],
-      "t3 thread send failed for t3",
+      "a two-letter username such as ocean",
+      "ocean thread send failed for ocean",
+      ["ocean"],
+      "ocean thread send failed for ocean",
     ],
     ["a 1,200-character adversarial path", `/a/b${" x/".repeat(398)}`, [], "[redacted]"],
   ])("scrubs %s", (_, text, sensitive, expected) => {

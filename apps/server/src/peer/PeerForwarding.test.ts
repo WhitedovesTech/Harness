@@ -65,7 +65,7 @@ it.effect("retries only an unknown Ocean tool under its legacy name", () =>
         : Effect.succeed("ok");
     });
     expect(result).toBe("ok");
-    expect(calls).toEqual(["ocean_thread_read", "t3_thread_read"]);
+    expect(calls).toEqual(["ocean_thread_read", "ocean_thread_read"]);
     const denied: string[] = [];
     yield* PeerForwarding.callWithLegacyTool("ocean_thread_read", (name) => {
       denied.push(name);
@@ -284,7 +284,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
       Layer.provide(boxProjects(seen)),
       Layer.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-box-" }).pipe(
+        ServerConfig.layerTest(process.cwd(), { prefix: "ocean-peer-forwarding-box-" }).pipe(
           Layer.provide(NodeServices.layer),
         ),
       ),
@@ -345,7 +345,7 @@ const makeLaptop = Effect.gen(function* () {
     Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
     Layer.provide(Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({})),
     Layer.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-peer-forwarding-laptop-" }).pipe(
+      ServerConfig.layerTest(process.cwd(), { prefix: "ocean-peer-forwarding-laptop-" }).pipe(
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -847,7 +847,7 @@ it("recognizes only a validation refusal of beforePosition", () => {
     ],
     [
       refusedRead(
-        `Invalid parameters for tool 't3_thread_read': Unknown argument "beforePosition". Accepted arguments: limit, view.`,
+        `Invalid parameters for tool 'ocean_thread_read': Unknown argument "beforePosition". Accepted arguments: limit, view.`,
       ),
       true,
     ],
