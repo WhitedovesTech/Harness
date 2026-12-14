@@ -44,7 +44,7 @@ it("sends telemetry from a detached flusher that the task runner does not wait f
     );
     vi.stubEnv("HOME", root);
     vi.stubEnv("GITHUB_ACTIONS", undefined);
-    vi.stubEnv("T3_TASK_CACHE_TELEMETRY", undefined);
+    vi.stubEnv("OCEAN_TASK_CACHE_TELEMETRY", undefined);
     vi.stubEnv("VITE_CACHE_PATH", undefined);
     const finish = startRunHook({ root });
     const summary = NodePath.join(root, "node_modules/.vite/task-cache/run/last-summary.json");
@@ -91,9 +91,9 @@ it("rejects invalid setup credentials before installing anything and never print
           env: {
             ...process.env,
             HOME: home,
-            T3_CACHE_SETUP_URL: `http://127.0.0.1:${address.port}/projects/test`,
-            T3_CACHE_SETUP_NAME: "maria",
-            T3_CACHE_SETUP_TOKEN: token,
+            OCEAN_CACHE_SETUP_URL: `http://127.0.0.1:${address.port}/projects/test`,
+            OCEAN_CACHE_SETUP_NAME: "maria",
+            OCEAN_CACHE_SETUP_TOKEN: token,
           },
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -197,9 +197,9 @@ it("installs without masking .profile and configures CI through bash", async () 
         "--non-interactive",
       ],
       {
-        T3_CACHE_SETUP_URL: `http://127.0.0.1:${address.port}/projects/test`,
-        T3_CACHE_SETUP_NAME: "maria",
-        T3_CACHE_SETUP_TOKEN: "test-credential-for-isolated-http-server",
+        OCEAN_CACHE_SETUP_URL: `http://127.0.0.1:${address.port}/projects/test`,
+        OCEAN_CACHE_SETUP_NAME: "maria",
+        OCEAN_CACHE_SETUP_TOKEN: "test-credential-for-isolated-http-server",
       },
     );
     expect(await NodeFSP.readdir(home)).not.toContain(".bash_profile");
@@ -208,7 +208,7 @@ it("installs without masking .profile and configures CI through bash", async () 
     );
     const githubEnv = NodePath.join(home, "github-env");
     await run([process.execPath, NodePath.join(import.meta.dirname, "../scripts/install-ci.ts")], {
-      T3_TASK_CACHE_READ_TOKEN: "read-only-fixture-token-01234567890123456789",
+      OCEAN_TASK_CACHE_READ_TOKEN: "read-only-fixture-token-01234567890123456789",
       GITHUB_REPOSITORY: "ocean-app/ocean",
       GITHUB_ACTIONS: "true",
       GITHUB_ENV: githubEnv,
@@ -318,9 +318,9 @@ it("does not send an old endpoint's token after changing the URL interactively",
             ...process.env,
             HOME: root,
             NODE_OPTIONS: "",
-            T3_CACHE_SETUP_URL: "https://old.example",
-            T3_CACHE_SETUP_NAME: "maria",
-            T3_CACHE_SETUP_TOKEN: "old-endpoint-token-must-not-be-forwarded",
+            OCEAN_CACHE_SETUP_URL: "https://old.example",
+            OCEAN_CACHE_SETUP_NAME: "maria",
+            OCEAN_CACHE_SETUP_TOKEN: "old-endpoint-token-must-not-be-forwarded",
           },
           stdio: ["pipe", "pipe", "pipe"],
         },
@@ -346,7 +346,7 @@ it("does not send an old endpoint's token after changing the URL interactively",
       child.once("close", (code) => resolve({ code, output }));
     });
     expect(result.code).not.toBe(0);
-    expect(result.output).toContain("Use T3_CACHE_SETUP_TOKEN");
+    expect(result.output).toContain("Use OCEAN_CACHE_SETUP_TOKEN");
     expect(requests).toEqual([]);
   } finally {
     await new Promise<void>((resolve, reject) =>
@@ -368,9 +368,9 @@ it("rejects non-loopback HTTP before transmitting a setup credential", async () 
             ...process.env,
             HOME: home,
             NODE_OPTIONS: "",
-            T3_CACHE_SETUP_URL: "http://cache.invalid/projects/test",
-            T3_CACHE_SETUP_NAME: "maria",
-            T3_CACHE_SETUP_TOKEN: "test-credential-that-must-not-be-transmitted",
+            OCEAN_CACHE_SETUP_URL: "http://cache.invalid/projects/test",
+            OCEAN_CACHE_SETUP_NAME: "maria",
+            OCEAN_CACHE_SETUP_TOKEN: "test-credential-that-must-not-be-transmitted",
           },
         },
         (_error, stdout, stderr) => resolve(stdout + stderr),

@@ -27,7 +27,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   GitCommandError,
   type GitCommandFailureReason,
-  T3_PROJECT_FILE_NAME,
+  PROJECT_CONFIG_FILE_NAME,
   type ReviewBranchCommitsInput,
   type ReviewDiffChangeType,
   type ReviewDiffFileContentsInput,
@@ -43,7 +43,7 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import { compactTraceAttributes } from "@ocean/shared/observability";
 import { decodeJsonResult } from "@ocean/shared/schemaJson";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@ocean/shared/shell";
-import { parseT3ProjectFile } from "@ocean/shared/t3ProjectFile";
+import { parseProjectConfig } from "@ocean/shared/projectConfig";
 import { resolveProjectFileBackedSetting } from "@ocean/shared/projectSettings";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
@@ -6449,13 +6449,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const projectFile = yield* executeGit(
       "GitVcsDriver.createWorktree.readProjectFile",
       cwd,
-      ["show", `${ref}:${T3_PROJECT_FILE_NAME}`],
+      ["show", `${ref}:${PROJECT_CONFIG_FILE_NAME}`],
       { allowNonZeroExit: true },
     );
     if (projectFile.exitCode !== 0) return null;
-    const file = parseT3ProjectFile(projectFile.stdout);
+    const file = parseProjectConfig(projectFile.stdout);
     if (file === null) {
-      yield* Effect.logWarning("ocean.json is invalid; checking out the full worktree", { cwd, ref });
+      yield* Effect.logWarning("ocean.json is invalid; checking out the full worktree", {
+        cwd,
+        ref,
+      });
       return null;
     }
     if (file.worktreeSparsePatternsPath === undefined) return null;
@@ -6838,16 +6841,19 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               yield* executeGit(
                 "GitVcsDriver.createWorktree.readProjectFile",
                 worktreePath,
-                ["show", `HEAD:${T3_PROJECT_FILE_NAME}`],
+                ["show", `HEAD:${PROJECT_CONFIG_FILE_NAME}`],
                 { allowNonZeroExit: true },
               ).pipe(
                 Effect.flatMap((result) => {
                   if (result.exitCode !== 0) return Effect.succeed(null);
-                  const file = parseT3ProjectFile(result.stdout);
+                  const file = parseProjectConfig(result.stdout);
                   return file === null
-                    ? Effect.logWarning("ocean.json is invalid; initializing submodules recursively", {
-                        worktreePath,
-                      }).pipe(Effect.as(null))
+                    ? Effect.logWarning(
+                        "ocean.json is invalid; initializing submodules recursively",
+                        {
+                          worktreePath,
+                        },
+                      ).pipe(Effect.as(null))
                     : Effect.succeed(file);
                 }),
                 Effect.orElseSucceed(() => null),

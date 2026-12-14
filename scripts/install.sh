@@ -8,7 +8,7 @@
 #   OCEAN_CHANNEL           release train to follow: stable, nightly, or preview
 #                            (default: stable; preview is a maintainers' test train)
 #   OCEAN_VERSION           exact version to install (overrides OCEAN_CHANNEL)
-#   OCEAN_HOME              T3 home directory (default: ~/.t3)
+#   OCEAN_HOME              T3 home directory (default: ~/.ocean)
 #   OCEAN_INSTALL_BIN_DIR   where the `t3` command goes (default: ~/.local/bin)
 #   OCEAN_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
@@ -19,7 +19,7 @@ set -eu
 
 repo="ocean-app/ocean"
 base_url="${OCEAN_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
-t3_home="${OCEAN_HOME:-$HOME/.t3}"
+t3_home="${OCEAN_HOME:-$HOME/.ocean}"
 case "$t3_home" in
   /*) ;;
   *)
@@ -327,7 +327,7 @@ if [ -e "${bin_dir}/t3" ] || [ -L "${bin_dir}/t3" ]; then
   fi
   "$owned" || fail "another t3 is already at ${bin_dir}/t3. Remove it and run this again, or run ${target_dir}/t3 directly."
 fi
-launcher_tmp="$(mktemp "${bin_dir}/.t3.XXXXXX")"
+launcher_tmp="$(mktemp "${bin_dir}/.ocean.XXXXXX")"
 trap 'rm -f "$launcher_tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM

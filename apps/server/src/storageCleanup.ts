@@ -22,7 +22,7 @@ import type {
 } from "@ocean/contracts";
 import { writeFileStringAtomically } from "@ocean/shared/atomicWrite";
 import { resolveWorktreeCleanup } from "@ocean/shared/projectSettings";
-import { resolveWorktreeT3Home } from "@ocean/shared/devHome";
+import { resolveWorktreeDevHome } from "@ocean/shared/devHome";
 import { makeDrainableWorker } from "@ocean/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -1225,7 +1225,7 @@ const make = Effect.gen(function* () {
     // A git worktree's dev home is seeded from real data, so its threads and any
     // copied settings can point at the developer's real worktrees.
     const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
+      (yield* resolveWorktreeDevHome(config.baseDir)) === path.resolve(config.baseDir);
     for (const directory of isWorktreeDevHome
       ? [config.worktreesDir]
       : managedWorktreesDirectories(

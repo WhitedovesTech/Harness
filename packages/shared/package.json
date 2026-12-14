@@ -203,9 +203,9 @@
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"
     },
-    "./t3ProjectFile": {
-      "types": "./src/t3ProjectFile.ts",
-      "import": "./src/t3ProjectFile.ts"
+    "./projectConfig": {
+      "types": "./src/projectConfig.ts",
+      "import": "./src/projectConfig.ts"
     },
     "./orchestrationTiming": {
       "types": "./src/orchestrationTiming.ts",

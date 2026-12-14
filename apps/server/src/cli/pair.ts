@@ -5,7 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
 } from "@ocean/contracts";
-import { resolveWorktreeT3Home } from "@ocean/shared/devHome";
+import { resolveWorktreeDevHome } from "@ocean/shared/devHome";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@ocean/shared/hostClassification";
 import { DEFAULT_SIGNAL_EXPORT } from "@ocean/shared/observability";
@@ -279,10 +279,10 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
     bases.push(yield* resolveBaseDir(explicitBaseDir));
   } else {
     // Same precedence as dev-runner: inside a linked worktree only its own
-    // `.t3` counts. Minting opens the target database with this checkout's
+    // `.ocean` counts. Minting opens the target database with this checkout's
     // migrations, so falling back to the shared home could migrate the live
     // install with unreleased schema.
-    const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+    const worktreeHome = yield* resolveWorktreeDevHome(yield* HostProcess.WorkingDirectory);
     if (worktreeHome !== undefined) {
       bases.push(worktreeHome);
       inLinkedWorktree = true;

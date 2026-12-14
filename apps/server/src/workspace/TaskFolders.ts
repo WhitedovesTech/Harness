@@ -18,14 +18,14 @@ import {
   type VcsCreateWorktreeResult,
   type WorkspaceLayoutCommandsResult,
   type WorktreeLayoutCommandKind,
-  T3_PROJECT_FILE_NAME,
+  PROJECT_CONFIG_FILE_NAME,
 } from "@ocean/contracts";
 import { resolveProjectSettings } from "@ocean/shared/projectSettings";
 import { flattenTemporaryWorktreeBranchName, isTemporaryWorktreeBranch } from "@ocean/shared/git";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { windowsSystem32Path } from "@ocean/shared/windowsSystem";
 import * as KeyedLock from "@ocean/shared/KeyedLock";
-import { parseT3ProjectFile } from "@ocean/shared/t3ProjectFile";
+import { parseProjectConfig } from "@ocean/shared/projectConfig";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -268,7 +268,7 @@ interface ClearedLayoutCommand {
 }
 
 const layoutRefusedDetail = (refusal: string) =>
-  `This project lays out its worktrees with its own command (worktreeLayout in ${T3_PROJECT_FILE_NAME}), ${refusal}`;
+  `This project lays out its worktrees with its own command (worktreeLayout in ${PROJECT_CONFIG_FILE_NAME}), ${refusal}`;
 
 const failureDetail = (cause: unknown) =>
   typeof cause === "object" &&
@@ -382,8 +382,8 @@ const make = Effect.gen(function* () {
 
   // A project that lays its own thread folder out says so in its `ocean.json`.
   const projectFile = (projectRoot: string) =>
-    fileSystem.readFileString(path.join(projectRoot, T3_PROJECT_FILE_NAME)).pipe(
-      Effect.map(parseT3ProjectFile),
+    fileSystem.readFileString(path.join(projectRoot, PROJECT_CONFIG_FILE_NAME)).pipe(
+      Effect.map(parseProjectConfig),
       Effect.orElseSucceed(() => null),
     );
   const worktreeLayout = (projectRoot: string) =>
@@ -486,12 +486,12 @@ const make = Effect.gen(function* () {
               ...hostEnvironment,
               // A `GIT_DIR` the server inherited would point the command's Git at another repository.
               ...VcsProcess.unsetInheritedRepositoryEnv(hostEnvironment, hostPlatform),
-              T3_PROJECT_ROOT: taskFolder.projectRoot,
-              T3_WORKTREE_ROOT: taskFolder.root,
-              T3_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
-              T3_WORKTREE_BRANCH: branch,
-              T3_WORKTREE_BASE: baseBranch ?? "",
-              T3_WORKTREE_REPOSITORIES: repositories.join("\n"),
+              OCEAN_PROJECT_ROOT: taskFolder.projectRoot,
+              OCEAN_WORKTREE_ROOT: taskFolder.root,
+              OCEAN_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
+              OCEAN_WORKTREE_BRANCH: branch,
+              OCEAN_WORKTREE_BASE: baseBranch ?? "",
+              OCEAN_WORKTREE_REPOSITORIES: repositories.join("\n"),
             },
             timeoutMs: LAYOUT_COMMAND_TIMEOUT_MS,
           })

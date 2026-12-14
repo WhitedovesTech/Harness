@@ -111,27 +111,27 @@ describe("AcpClientTerminals", () => {
               },
       });
       yield* Effect.addFinalizer(() => terminals.disposeAll);
-      inheritedEnvironment.T3_TEST_INHERITED = "refreshed";
+      inheritedEnvironment.OCEAN_TEST_INHERITED = "refreshed";
 
       for (const [sessionId, expected] of [
-        ["session-a", "token-a||session-a|refreshed|T3_TEST_OVERRIDE=request"],
-        ["session-b", "token-b||session-b|refreshed|T3_TEST_OVERRIDE=request"],
-        ["unknown", "|||refreshed|T3_TEST_OVERRIDE=inherited"],
+        ["session-a", "token-a||session-a|refreshed|OCEAN_TEST_OVERRIDE=request"],
+        ["session-b", "token-b||session-b|refreshed|OCEAN_TEST_OVERRIDE=request"],
+        ["unknown", "|||refreshed|OCEAN_TEST_OVERRIDE=inherited"],
       ] as const) {
         const created = yield* terminals.create({
           sessionId,
           command: process.execPath,
           args: [
             "-e",
-            "const env = process.env; process.stdout.write([env.OCEAN_ACP_MCP_AUTHORIZATION ?? '', env.ocean_Acp_Mcp_Endpoint ?? '', env.OCEAN_THREAD_ID ?? '', env.T3_TEST_INHERITED, ...Object.keys(env).filter((name) => name.toUpperCase() === 'T3_TEST_OVERRIDE').map((name) => name + '=' + env[name])].join('|'))",
+            "const env = process.env; process.stdout.write([env.OCEAN_ACP_MCP_AUTHORIZATION ?? '', env.ocean_Acp_Mcp_Endpoint ?? '', env.OCEAN_THREAD_ID ?? '', env.OCEAN_TEST_INHERITED, ...Object.keys(env).filter((name) => name.toUpperCase() === 'OCEAN_TEST_OVERRIDE').map((name) => name + '=' + env[name])].join('|'))",
           ],
           ...(sessionId === "unknown"
             ? {}
             : {
                 env: [
-                  { name: "T3_TEST_OVERRIDE", value: "first" },
+                  { name: "OCEAN_TEST_OVERRIDE", value: "first" },
                   { name: "t3_Test_Override", value: "second" },
-                  { name: "T3_TEST_OVERRIDE", value: "request" },
+                  { name: "OCEAN_TEST_OVERRIDE", value: "request" },
                 ],
               }),
         });
@@ -145,8 +145,8 @@ describe("AcpClientTerminals", () => {
         OCEAN_ACP_MCP_AUTHORIZATION: "launching-thread-token",
         ocean_Acp_Mcp_Endpoint: "launching-thread-endpoint",
         OCEAN_THREAD_ID: "launching-thread",
-        T3_TEST_INHERITED: "kept",
-        T3_TEST_OVERRIDE: "inherited",
+        OCEAN_TEST_INHERITED: "kept",
+        OCEAN_TEST_OVERRIDE: "inherited",
       }),
       // Exercise Windows' case-insensitive variable names on every OS.
       Effect.provideService(HostProcess.Platform, "win32"),

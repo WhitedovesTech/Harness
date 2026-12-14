@@ -211,7 +211,7 @@ const handoffFrom = <A, E>(
         yield* fileSystem.writeFileString(
           path.join(project, "layout.cjs"),
           `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");
-require("node:child_process").execFileSync("git", ["worktree", "add", "-q", "-b", process.env.T3_WORKTREE_BRANCH, process.env.T3_WORKTREE_PROJECT_PATH]);`,
+require("node:child_process").execFileSync("git", ["worktree", "add", "-q", "-b", process.env.OCEAN_WORKTREE_BRANCH, process.env.OCEAN_WORKTREE_PROJECT_PATH]);`,
         );
         yield* fileSystem.writeFileString(
           path.join(project, "ocean.json"),
