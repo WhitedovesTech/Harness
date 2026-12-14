@@ -126,7 +126,7 @@ it.live("signed-out hosts serve every workspace route, however the path is writt
 
     // A host with no Control session never requires sign-in.
     const signInState = yield* Effect.promise(() =>
-      raw(port, "GET", "/.well-known/t3/account-sign-in"),
+      raw(port, "GET", "/.well-known/ocean/account-sign-in"),
     );
     expect(signInState.status).toBe(200);
     expect(JSON.parse(signInState.body)).toEqual({ required: false });
