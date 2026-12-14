@@ -147,7 +147,10 @@ const make = Effect.gen(function* () {
     } satisfies FileState;
   });
 
-  const save = Effect.fn("OceanMcpServers.save")(function* (state: FileState) {
+  const save = Effect.fn("OceanMcpServers.save")(function* (
+    state: FileState,
+    retired: ReadonlyArray<string> = [],
+  ) {
     const warnings: string[] = [];
     const written = yield* Effect.tryPromise({
       try: () =>
@@ -164,7 +167,7 @@ const make = Effect.gen(function* () {
     if (written === false && warnings.length > 0) {
       return yield* fail("Ocean's MCP config changed while saving. Try again.");
     }
-    yield* cliSync.syncNow;
+    yield* cliSync.retireServers(retired);
   });
 
   const list = Effect.fn("OceanMcpServers.list")(function* () {
@@ -228,7 +231,7 @@ const make = Effect.gen(function* () {
           return yield* fail("No MCP server is named exactly that.");
         }
         delete state.servers[input.name];
-        yield* save(state);
+        yield* save(state, [input.name]);
       }),
     );
     return yield* list();

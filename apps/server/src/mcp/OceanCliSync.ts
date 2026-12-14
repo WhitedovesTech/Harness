@@ -41,6 +41,8 @@ export interface SyncOceanCliEnvironmentInput {
   readonly bundledSkillsDir?: string;
   readonly recordWrite?: (file: string) => Promise<void>;
   readonly isPortReachable?: ((host: string, port: number) => Promise<boolean>) | undefined;
+  /** Servers removed from mcp.json whose entries must still be stripped from the agent configs. */
+  readonly retiredServers?: ReadonlyArray<string>;
 }
 
 const SKIP_SKILL_DIRS = new Set([".system", ".trash", "synced"]);
@@ -109,6 +111,18 @@ export function loopbackTarget(
   if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") return undefined;
   const port = parsed.port === "" ? (parsed.protocol === "https:" ? 443 : 80) : Number(parsed.port);
   return { host, port };
+}
+
+/** A retired name is disabled, so each provider sync strips its managed entry. A live server wins. */
+function withRetiredServers(
+  servers: Readonly<Record<string, OceanMcpServerConfig>>,
+  retired: ReadonlyArray<string>,
+): Record<string, OceanMcpServerConfig> {
+  const merged: Record<string, OceanMcpServerConfig> = { ...servers };
+  for (const name of retired) {
+    if (merged[name] === undefined) merged[name] = { enabled: false };
+  }
+  return merged;
 }
 
 async function probeOfflineServers(
@@ -618,6 +632,7 @@ export async function syncOceanCliEnvironment(
     input.recordWrite,
   );
   const offline = await probeOfflineServers(servers, isPortReachable);
+  const providerServers = withRetiredServers(servers, input.retiredServers ?? []);
   const cliSkillDirs = [
     NodePath.join(input.homeDir, ".codex", "skills"),
     NodePath.join(input.homeDir, ".claude", "skills"),
@@ -626,17 +641,22 @@ export async function syncOceanCliEnvironment(
   ];
 
   const results = await Promise.allSettled([
-    syncCodexToml(NodePath.join(input.homeDir, ".codex", "config.toml"), servers, offline, warn),
-    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, offline, warn),
+    syncCodexToml(
+      NodePath.join(input.homeDir, ".codex", "config.toml"),
+      providerServers,
+      offline,
+      warn,
+    ),
+    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), providerServers, offline, warn),
     syncAntigravityMcpJson(
       NodePath.join(input.homeDir, ".gemini", "config", "mcp_config.json"),
-      servers,
+      providerServers,
       offline,
       warn,
     ),
     syncOpenCodeJson(
       NodePath.join(input.homeDir, ".config", "opencode", "opencode.json"),
-      servers,
+      providerServers,
       offline,
       warn,
     ),
@@ -692,7 +712,11 @@ class OceanCliSyncError extends Schema.TaggedError<
 
 export class OceanCliSync extends Context.Service<
   OceanCliSync,
-  { readonly syncNow: Effect.Effect<void> }
+  {
+    readonly syncNow: Effect.Effect<void>;
+    /** Call after removing servers from mcp.json, so their entries are stripped from agent configs. */
+    readonly retireServers: (names: ReadonlyArray<string>) => Effect.Effect<void>;
+  }
 >()("ocean/mcp/OceanCliSync") {
   static readonly layer = Layer.effect(
     OceanCliSync,
@@ -711,8 +735,11 @@ export class OceanCliSync extends Context.Service<
       // The re-probe below compares against the offline set the last complete sync used, not its own
       // first probe, so a server that changed in between still triggers a re-sync.
       const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
+      // Removed servers are no longer in mcp.json, so their names wait here until a sync applies them.
+      const retired = yield* Ref.make<ReadonlySet<string>>(new Set());
       const sync = Effect.gen(function* () {
         const settings = yield* settingsService.getSettings;
+        const retiredNow = yield* Ref.get(retired);
         const resolved = yield* resolveObscuraBinary({
           configuredPath: settings.obscuraBinaryPath,
           baseDir: config.baseDir,
@@ -731,13 +758,22 @@ export class OceanCliSync extends Context.Service<
               obscuraBinaryPath: resolved?.binaryPath ?? null,
               bundledSkillsDir,
               recordWrite: writeTracker.recordWrite,
+              retiredServers: [...retiredNow],
             }),
           catch: (cause) => new OceanCliSyncError({ cause }),
         }).pipe(Effect.uninterruptible);
         yield* Ref.set(lastOffline, result.offline);
+        yield* Ref.update(
+          retired,
+          (current) => new Set([...current].filter((name) => !retiredNow.has(name))),
+        );
         for (const message of result.warnings) yield* Effect.logWarning(message);
       }).pipe(Effect.catch((cause) => Effect.logWarning("OceanCliSync failed", { cause })));
       const syncNow = semaphore.withPermits(1)(sync);
+      const retireServers = (names: ReadonlyArray<string>) =>
+        Ref.update(retired, (current) => new Set([...current, ...names])).pipe(
+          Effect.andThen(syncNow),
+        );
 
       // A local MCP app can start after we synced; re-probe so its CLI entry comes back.
       yield* Effect.gen(function* () {
@@ -822,7 +858,7 @@ export class OceanCliSync extends Context.Service<
         }),
       );
 
-      return OceanCliSync.of({ syncNow });
+      return OceanCliSync.of({ syncNow, retireServers });
     }),
   );
 }

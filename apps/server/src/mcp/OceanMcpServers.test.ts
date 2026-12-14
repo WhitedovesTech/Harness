@@ -12,13 +12,18 @@ import * as OceanCliSync from "./OceanCliSync.ts";
 import * as OceanMcpServers from "./OceanMcpServers.ts";
 
 function testLayer() {
-  const syncCalls = { count: 0 };
+  const syncCalls = { count: 0, retired: [] as string[][] };
   const layer = OceanMcpServers.layer.pipe(
     Layer.provideMerge(
       Layer.succeed(OceanCliSync.OceanCliSync, {
         syncNow: Effect.sync(() => {
           syncCalls.count += 1;
         }),
+        retireServers: (names) =>
+          Effect.sync(() => {
+            syncCalls.count += 1;
+            syncCalls.retired.push([...names]);
+          }),
       }),
     ),
     Layer.provideMerge(
@@ -204,6 +209,18 @@ it.effect("removes a server and reports one that is missing", () => {
 
     const missing = yield* Effect.flip(service.remove({ name: "docs" }));
     expect(missing._tag).toBe("OceanMcpServerError");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("hands a removed server's name to the CLI sync so its agent entries go too", () => {
+  const { layer, syncCalls } = testLayer();
+  return Effect.gen(function* () {
+    const service = yield* OceanMcpServers.OceanMcpServers;
+    const config = yield* ServerConfig.ServerConfig;
+    yield* Effect.promise(() => writeServers(config.baseDir, { docs: { url: "https://d.test" } }));
+
+    yield* service.remove({ name: "docs" });
+    expect(syncCalls.retired).toEqual([["docs"]]);
   }).pipe(Effect.provide(layer));
 });
 
