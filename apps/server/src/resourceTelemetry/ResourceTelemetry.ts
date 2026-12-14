@@ -139,6 +139,10 @@ function buildHealth(input: {
   };
 }
 
+function desktopShellProcesses(snapshot: DesktopHostTelemetrySnapshot) {
+  return snapshot.desktopShell === undefined ? [] : [snapshot.desktopShell];
+}
+
 /** @public */
 export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(function* () {
   const nativeClient = yield* NativeTelemetryClient.NativeTelemetryClient;
@@ -155,16 +159,8 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   const desktopSubscription = yield* desktopReceiver.subscribe;
   const initialDesktop = desktopSubscription.latest;
   if (Option.isSome(initialDesktop)) {
-    const electronRoot = initialDesktop.value.electronProcesses.find(
-      (process) => process.pid === initialDesktop.value.electronPid,
-    );
     yield* nativeClient
-      .setExternalProcesses([
-        {
-          pid: initialDesktop.value.electronPid,
-          ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
-        },
-      ])
+      .setExternalProcesses(desktopShellProcesses(initialDesktop.value))
       .pipe(Effect.ignore);
     yield* nativeClient.setHostPowerState(initialDesktop.value.power).pipe(Effect.ignore);
   }
@@ -267,17 +263,19 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           desktopReceiver.health,
           attribution.snapshot,
         ]);
-        const recordedElectronRoots = Option.match(nativeSnapshot, {
+        const recordedDesktopShells = Option.match(nativeSnapshot, {
           onNone: () => [],
           onSome: (snapshot) => snapshot.externalProcesses ?? [],
         });
-        const electronRootPids = new Set(recordedElectronRoots.map((process) => process.pid));
+        const desktopShellPids = new Set(recordedDesktopShells.map((process) => process.pid));
         Option.match(desktopSnapshot, {
           onNone: () => undefined,
-          onSome: (desktop) => electronRootPids.add(desktop.electronPid),
+          onSome: (desktop) => {
+            if (desktop.desktopShell !== undefined) desktopShellPids.add(desktop.desktopShell.pid);
+          },
         });
-        const electronRootStartTimes = new Map(
-          recordedElectronRoots.flatMap((process) =>
+        const desktopShellStartTimes = new Map(
+          recordedDesktopShells.flatMap((process) =>
             process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
           ),
         );
@@ -289,8 +287,8 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           fallbackSampledAtMs: DateTime.toEpochMillis(current.latest.readAt),
           nativeSnapshot,
           desktopSnapshot,
-          electronRootPids,
-          electronRootStartTimes,
+          desktopShellPids,
+          desktopShellStartTimes,
           attributions,
           previous: current.previous,
           counters: current.counters,
@@ -339,17 +337,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   const ingestDesktop =
     /* Desktop samples arrive continuously; avoid a span per telemetry sample. */
     Effect.fnUntraced(function* (snapshot: DesktopHostTelemetrySnapshot) {
-      const electronRoot = snapshot.electronProcesses.find(
-        (process) => process.pid === snapshot.electronPid,
-      );
-      yield* nativeClient
-        .setExternalProcesses([
-          {
-            pid: snapshot.electronPid,
-            ...(electronRoot === undefined ? {} : { startTimeMs: electronRoot.creationTimeMs }),
-          },
-        ])
-        .pipe(Effect.ignore);
+      yield* nativeClient.setExternalProcesses(desktopShellProcesses(snapshot)).pipe(Effect.ignore);
       yield* nativeClient.setHostPowerState(snapshot.power).pipe(Effect.ignore);
       return yield* rebuild({
         desktopSnapshot: snapshot,

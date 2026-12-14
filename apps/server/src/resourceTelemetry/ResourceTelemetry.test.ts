@@ -25,7 +25,7 @@ import * as ResourceTelemetry from "./ResourceTelemetry.ts";
 const SERVER_PID = process.pid;
 const CODEX_PID = SERVER_PID + 1;
 const SHORT_LIVED_CHILD_PID = SERVER_PID + 2;
-const ELECTRON_PID = SERVER_PID + 3;
+const DESKTOP_SHELL_PID = SERVER_PID + 3;
 const MONITOR_PID = SERVER_PID + 4;
 
 function processSample(
@@ -72,11 +72,11 @@ function nativeSnapshot(input: {
       ioWriteBytes: input.childWriteBytes,
     }),
     processSample({
-      pid: ELECTRON_PID,
+      pid: DESKTOP_SHELL_PID,
       ppid: 1,
       startTimeMs: 300,
-      name: "electron",
-      command: "electron",
+      name: "desktop-shell",
+      command: "desktop-shell",
       cpuTimeMs: input.sequence * 20,
     }),
     processSample({
@@ -118,9 +118,9 @@ function desktopSnapshot(sampledAtUnixMs: number): DesktopHostTelemetrySnapshot 
     type: "desktopTelemetry",
     sequence: 1,
     sampledAtUnixMs,
-    electronPid: ELECTRON_PID,
+    desktopShell: { pid: DESKTOP_SHELL_PID, startTimeMs: 300 },
     power: {
-      source: "electron-main",
+      source: "unknown",
       idle: "false",
       idleSeconds: 2,
       locked: "false",
@@ -132,19 +132,6 @@ function desktopSnapshot(sampledAtUnixMs: number): DesktopHostTelemetrySnapshot 
       updatedAt: sampledAt,
     },
     speedLimitPercent: Option.some(90),
-    electronProcesses: [
-      {
-        pid: ELECTRON_PID,
-        creationTimeMs: 300,
-        type: "Browser",
-        name: "electron",
-        cpuPercent: 2,
-        cumulativeCpuSeconds: 0.02,
-        idleWakeupsPerSecond: 3,
-        workingSetBytes: 4_096,
-        peakWorkingSetBytes: 8_192,
-      },
-    ],
   };
 }
 
@@ -226,7 +213,7 @@ describe("ResourceTelemetry", () => {
   );
 
   it.effect(
-    "attributes an initial Electron root from the identity recorded by the native snapshot",
+    "attributes an initial desktop shell root from the identity recorded by the native snapshot",
     () =>
       Effect.gen(function* () {
         const sampledAtUnixMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -235,12 +222,9 @@ describe("ResourceTelemetry", () => {
           sampledAtUnixMs,
           childCpuTimeMs: 100,
           childWriteBytes: 1_000,
-          externalProcesses: [{ pid: ELECTRON_PID, startTimeMs: 300 }],
+          externalProcesses: [{ pid: DESKTOP_SHELL_PID, startTimeMs: 300 }],
         });
-        const desktop = {
-          ...desktopSnapshot(sampledAtUnixMs),
-          electronProcesses: [],
-        };
+        const desktop = desktopSnapshot(sampledAtUnixMs);
         const layerNative = NativeTelemetryClient.layerTest({
           sampleNow: Effect.succeed(nativeGeneration(sample, 0)),
           health: Effect.succeed({
@@ -265,9 +249,9 @@ describe("ResourceTelemetry", () => {
         }).pipe(Effect.provide(layerTelemetry));
 
         expect(
-          snapshot.processes.find((entry) => entry.identity.pid === ELECTRON_PID)?.category,
-        ).toBe("electron-main");
-        expect(snapshot.groups.electron.processStarts).toBe(1);
+          snapshot.processes.find((entry) => entry.identity.pid === DESKTOP_SHELL_PID)?.category,
+        ).toBe("desktop-shell");
+        expect(snapshot.groups.desktopShell.processStarts).toBe(1);
         expect(snapshot.groups.backend.processStarts).toBe(3);
       }),
   );

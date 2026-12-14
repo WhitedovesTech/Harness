@@ -104,14 +104,8 @@ function categoryLabel(
       return resolve(msg("Provider"));
     case "terminal-root":
       return resolve(msg("Terminal"));
-    case "electron-main":
-      return resolve(msg("Electron main"));
-    case "electron-renderer":
-      return resolve(msg("Renderer"));
-    case "electron-gpu":
-      return "GPU";
-    case "electron-utility":
-      return resolve(msg("Electron utility"));
+    case "desktop-shell":
+      return resolve(msg("Desktop shell"));
     case "resource-monitor":
       return resolve(msg("Monitor"));
     case "unknown-t3":
@@ -121,7 +115,7 @@ function categoryLabel(
 
 function categoryDotClass(category: ResourceTelemetryProcessCategory): string {
   if (category === "resource-monitor") return "bg-warning";
-  if (category.startsWith("electron-")) return "bg-info";
+  if (category === "desktop-shell") return "bg-info";
   if (category === "server") return "bg-violet-500";
   return "bg-success";
 }
@@ -1209,7 +1203,7 @@ function ResourceTelemetryDiagnosticsBody({
               <AggregateCard
                 label={gt("Desktop")}
                 accentClass="bg-info/80"
-                aggregate={snapshot.groups.electron}
+                aggregate={snapshot.groups.desktopShell}
               />
               <AggregateCard
                 label={gt("Monitor overhead")}
@@ -1325,7 +1319,7 @@ function ResourceTelemetryDiagnosticsBody({
                   health={snapshot.health.native}
                 />
                 <HealthSource
-                  label={gt("Electron main process")}
+                  label={gt("Desktop shell process")}
                   health={snapshot.health.desktop}
                 />
                 <DetailRow

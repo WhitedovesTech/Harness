@@ -100,7 +100,7 @@ function setup({ retryFails = false, holdRetry = false } = {}) {
     readAt,
     sampleIntervalMs: 1000,
     processes: [],
-    groups: { backend: aggregate, electron: aggregate, monitor: aggregate, allT3: aggregate },
+    groups: { backend: aggregate, desktopShell: aggregate, monitor: aggregate, allT3: aggregate },
     power: {
       source: "unknown",
       idle: "unknown",
@@ -325,7 +325,7 @@ it("shows each group's process count in German", async () => {
       groups: {
         ...groups,
         backend: { ...groups.backend, processCount: 3 },
-        electron: { ...groups.electron, processCount: 1 },
+        desktopShell: { ...groups.desktopShell, processCount: 1 },
       },
     }),
   ).pipe(Atom.keepAlive);

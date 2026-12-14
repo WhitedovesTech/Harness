@@ -16,7 +16,7 @@ import {
 } from "./NativeTelemetryClient.ts";
 
 const basePower: HostPowerSnapshot = {
-  source: "electron-main",
+  source: "unknown",
   idle: "false",
   idleSeconds: 0,
   locked: "false",
