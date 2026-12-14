@@ -236,7 +236,7 @@ function wrapCommandForCompletion(
   const body = command.replace(/\r?\n/g, "\r");
   switch (shell) {
     case "powershell":
-      return `$global:LASTEXITCODE = $null; & {\r${body}\r}; if ($null -ne $LASTEXITCODE) { $__t3c = $LASTEXITCODE } elseif ($?) { $__t3c = 0 } else { $__t3c = 1 }; Write-Host "${sentinel}$__t3c"`;
+      return `$global:LASTEXITCODE = $null; & {\r${body}\r}; if ($null -ne $LASTEXITCODE) { $__oceanc = $LASTEXITCODE } elseif ($?) { $__oceanc = 0 } else { $__oceanc = 1 }; Write-Host "${sentinel}$__oceanc"`;
     case "fish":
       return `begin\r${body}\rend; printf '\\n${sentinel}%s\\n' $status`;
     case "nushell": {
@@ -246,11 +246,11 @@ function wrapCommandForCompletion(
       // Nu resolves imports before running cd; source a file rooted in the worktree.
       return [
         "$env.LAST_EXIT_CODE = 0",
-        "let __t3f = try { mktemp --tmpdir-path $env.OCEAN_WORKTREE_PATH --suffix .nu .ocean-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
-        `if $__t3f == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__t3f | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__t3f; ^$nu.current-exe --login --commands $"cd $env.OCEAN_WORKTREE_PATH; source ($__t3f | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
-        "let __t3c = $env.LAST_EXIT_CODE",
-        "try { if $__t3f != null and ($__t3f | path exists) { rm --permanent $__t3f } } catch {|e| print -e $e.msg }",
-        `print $"\\n${sentinel}($__t3c)"`,
+        "let __oceanf = try { mktemp --tmpdir-path $env.OCEAN_WORKTREE_PATH --suffix .nu .ocean-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
+        `if $__oceanf == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__oceanf | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__oceanf; ^$nu.current-exe --login --commands $"cd $env.OCEAN_WORKTREE_PATH; source ($__oceanf | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
+        "let __oceanc = $env.LAST_EXIT_CODE",
+        "try { if $__oceanf != null and ($__oceanf | path exists) { rm --permanent $__oceanf } } catch {|e| print -e $e.msg }",
+        `print $"\\n${sentinel}($__oceanc)"`,
       ].join("; ");
     }
     case "posix":
