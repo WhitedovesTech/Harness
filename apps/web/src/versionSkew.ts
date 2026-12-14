@@ -107,7 +107,7 @@ export function manualServerUpdateCommand(
 ): string {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   if (installation?.kind === "npm-global") {
-    return `npm install --global --prefix ${quote(installation.prefix)} t3@${targetVersion}`;
+    return `npm install --global --prefix ${quote(installation.prefix)} ocean@${targetVersion}`;
   }
   if (installation?.kind === "ocean-launcher") {
     // An inherited OCEAN_HOME would otherwise send the update to a home the launcher is not in.
@@ -115,7 +115,7 @@ export function manualServerUpdateCommand(
   }
   const runner =
     installation?.kind === "pnpm-dlx" ? "pnpm dlx" : installation?.kind === "bunx" ? "bunx" : "npx";
-  return `${runner} t3@${targetVersion}`;
+  return `${runner} ocean@${targetVersion}`;
 }
 
 export function buildVersionMismatchDismissalKey(

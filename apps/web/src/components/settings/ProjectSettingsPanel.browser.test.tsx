@@ -517,7 +517,7 @@ describe("project identity reset", () => {
     ...project,
     isScratch: true,
     title: "Notes",
-    workspaceRoot: "/t3/scratch",
+    workspaceRoot: "/ocean/scratch",
     projectIcon: { kind: "emoji", emoji: "📝" },
   });
 

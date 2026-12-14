@@ -12,6 +12,7 @@ import {
   threadContextsReferencedByAnswer,
   withdrawDisplacedCustomAnswerFromPrompt,
 } from "./pendingUserInput";
+import { LEGACY_THREAD_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 describe("projectPendingUserInputAnswer", () => {
   const record = threadContextRecord(
@@ -25,7 +26,7 @@ describe("projectPendingUserInputAnswer", () => {
   it("sends thread chips as readable links with the actual thread ID", () => {
     const answer = `Compare ${formatInlineContextReference(threadContextReference(record))}`;
     expect(projectPendingUserInputAnswer(answer, [record])).toBe(
-      "Compare [Reference work](t3-thread://v2/env-answer/reference-thread)",
+      `Compare [Reference work](${LEGACY_THREAD_LINK_PROTOCOL}://v2/env-answer/reference-thread)`,
     );
   });
 

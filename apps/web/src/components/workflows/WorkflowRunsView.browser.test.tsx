@@ -596,8 +596,8 @@ describe("WorkflowRunsView", () => {
             name: "wanted",
             kind: "ask",
             endedAt: at(1),
-            detail: "withdrawn by t3 CLI: settled elsewhere",
-            result: { withdrawn: { by: "t3 CLI", reason: "settled elsewhere" } },
+            detail: "withdrawn by ocean CLI: settled elsewhere",
+            result: { withdrawn: { by: "ocean CLI", reason: "settled elsewhere" } },
           }),
         ],
       },
@@ -605,11 +605,11 @@ describe("WorkflowRunsView", () => {
     await using screen = await render(page("ship"));
 
     const flow = screen.getByRole("navigation", { name: "Steps so far" });
-    await expect.element(flow).toMatchTextContent(/wanted.*withdrawn by t3 CLI/);
+    await expect.element(flow).toMatchTextContent(/wanted.*withdrawn by ocean CLI/);
     await flow.getByRole("button", { name: /wanted/ }).click();
     await expect
       .element(screen.getByRole("region", { name: "wanted" }))
-      .toMatchTextContent(/withdrawn · 1m 0s.*Withdrawn by t3 CLI: settled elsewhere/);
+      .toMatchTextContent(/withdrawn · 1m 0s.*Withdrawn by ocean CLI: settled elsewhere/);
   });
 
   it("opens an agent's thread on an environment this server links to", async () => {

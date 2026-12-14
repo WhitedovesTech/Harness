@@ -36,6 +36,7 @@ import {
   stepCaretAcrossStyledEdge,
   surroundSelectionWithMark,
 } from "./composer-rich-text-doc";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 function stubAtom(name: string, attrs: Record<string, { default: unknown }>) {
   return Node.create({
@@ -158,8 +159,7 @@ describe("editable math source", () => {
     expect(serializeEditorDoc(next.doc).value).toBe(source.replace("{a}", "{c}"));
   });
   it("preserves formula source as text when styling is disabled", () => {
-    const source =
-      "\\[\n\\text{use $browser, @README.md and [file](t3-context://v1/file/ctx_1)}\n\\]";
+    const source = `\\[\n\\text{use $browser, @README.md and [file](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/ctx_1)}\n\\]`;
     const doc = plainSchema.nodeFromJSON(
       buildDocJson(source, (name) => ({ label: name, description: null }), { styling: false }),
     );

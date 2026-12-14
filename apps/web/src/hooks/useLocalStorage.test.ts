@@ -48,7 +48,7 @@ describe("local storage errors", () => {
 
 describe("legacy key fallback", () => {
   const schema = Schema.Array(Schema.String);
-  const legacyKey = "t3.legacy.views";
+  const legacyKey = "ocean.legacy.views";
   const currentKey = "ocean.views";
 
   it("reads the legacy key only while the current key is absent", async () => {
