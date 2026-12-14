@@ -2,4 +2,3 @@ src-tauri/resources/
 .cache/
 .release-target/
 .check-target/
-src-tauri/gen/
