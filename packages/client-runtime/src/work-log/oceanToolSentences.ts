@@ -11,10 +11,10 @@ export interface OceanToolSentence {
 }
 
 export function oceanToolSentence(labels: ReadonlyArray<string>): OceanToolSentence | undefined {
-  return T3_TOOL_SENTENCES.get(labels.join("\n"));
+  return OCEAN_TOOL_SENTENCES.get(labels.join("\n"));
 }
 
-const T3_TOOL_SENTENCES: ReadonlyMap<string, OceanToolSentence> = new Map<
+const OCEAN_TOOL_SENTENCES: ReadonlyMap<string, OceanToolSentence> = new Map<
   string,
   OceanToolSentence
 >([

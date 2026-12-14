@@ -48,7 +48,7 @@ export function buildCodexAdditionalContext(
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   if (contextLevel === "lean") {
     return {
-      t3_code_runtime: {
+      ocean_runtime: {
         kind: "application",
         value: buildRuntimeInstructions({ harness: "Codex", ...runtime, contextLevel }),
       },
@@ -59,14 +59,14 @@ export function buildCodexAdditionalContext(
   return {
     ...Object.fromEntries(
       oceanOrchestrationSections(subagentLimits).map((section, index) => [
-        `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
+        `ocean_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),
     ),
-    t3_code_runtime: {
+    ocean_runtime: {
       kind: "application",
       value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
     },
-    ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
+    ...(tools ? { ocean_tools: { kind: "application", value: tools } } : {}),
   };
 }

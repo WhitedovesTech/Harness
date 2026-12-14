@@ -499,7 +499,7 @@ it.live.each(["pooled", "exclusive"] as const)(
                             ordinal: 1,
                             status: "running",
                             title: "ocean_worktree_handoff",
-                            toolName: "t3-code.ocean_worktree_handoff",
+                            toolName: "ocean.ocean_worktree_handoff",
                             input: {},
                             output: null,
                             startedAt: now,
