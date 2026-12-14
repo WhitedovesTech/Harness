@@ -476,25 +476,6 @@ export const EnvironmentConnectReachability = Schema.Union([
 ]);
 export type EnvironmentConnectReachability = typeof EnvironmentConnectReachability.Type;
 
-/**
- * Anchors of the removed Ocean Connect troubleshooting guide. The wire type still carries them.
- */
-const OCEAN_CONNECT_TROUBLESHOOTING_SECTIONS = [
-  "the-hosts-tunnel-is-offline",
-  "port-7844-is-blocked-on-the-host",
-  "the-tunnel-works-but-ocean-does-not-answer",
-  "the-ocean-connect-address-does-not-resolve-or-answer",
-  "this-device-cant-reach-ocean-connect",
-  "sign-in-account-or-link-problems",
-  "the-clock-is-off",
-  "the-host-runs-an-older-ocean",
-  "ocean-connect-returned-an-error",
-] as const;
-export type OceanConnectTroubleshootingSection =
-  (typeof OCEAN_CONNECT_TROUBLESHOOTING_SECTIONS)[number];
-
-/** Clients, the CLI, and server logs link here as "More info". */
-
 export const EnvironmentCloudLinkStateResult = Schema.Struct({
   linked: Schema.Boolean,
   cloudUserId: Schema.NullOr(Schema.String),

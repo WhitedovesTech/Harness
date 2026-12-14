@@ -383,7 +383,7 @@ export default defineConfig({
         rules: { "ocean/no-global-process-runtime": "off" },
       },
       {
-        // The `t3` npm launcher is published as plain, dependency-free Node.
+        // The `ocean` npm launcher is published as plain, dependency-free Node.
         files: ["scripts/npm-launcher/**"],
         rules: {
           "ocean/no-global-process-runtime": "off",
