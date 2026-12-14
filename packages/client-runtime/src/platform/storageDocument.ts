@@ -194,28 +194,50 @@ const CURRENT_TARGET_TAGS: ReadonlySet<string> = new Set([
   "SshConnectionTarget",
 ]);
 
+function rawConnectionId(entry: unknown): string | undefined {
+  const id =
+    typeof entry === "object" && entry !== null
+      ? (entry as { connectionId?: unknown }).connectionId
+      : undefined;
+  return typeof id === "string" ? id : undefined;
+}
+
+// NOTE: A removed entry takes every target, profile and credential with the same connectionId,
+// otherwise a direct target or stored token would outlive the profile that the removed route used.
 function withoutRemovedEntries(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null) return raw;
   const document = raw as Record<string, unknown>;
-  const targets = Array.isArray(document.targets)
-    ? document.targets.filter(
-        (target) =>
-          typeof target === "object" &&
-          target !== null &&
-          CURRENT_TARGET_TAGS.has(String((target as { _tag?: unknown })._tag)),
-      )
-    : document.targets;
-  const profiles = Array.isArray(document.profiles)
-    ? document.profiles.filter(
-        (profile) =>
-          !(
-            typeof profile === "object" &&
-            profile !== null &&
-            (profile as { authorization?: unknown }).authorization === LEGACY_CONNECT_AUTHORIZATION
-          ),
-      )
-    : document.profiles;
-  return { ...document, targets, profiles };
+  const isRemovedTarget = (target: unknown) =>
+    !(
+      typeof target === "object" &&
+      target !== null &&
+      CURRENT_TARGET_TAGS.has(String((target as { _tag?: unknown })._tag))
+    );
+  const isRemovedProfile = (profile: unknown) =>
+    typeof profile === "object" &&
+    profile !== null &&
+    (profile as { authorization?: unknown }).authorization === LEGACY_CONNECT_AUTHORIZATION;
+  const removedIds = new Set(
+    [
+      ...(Array.isArray(document.targets) ? document.targets.filter(isRemovedTarget) : []),
+      ...(Array.isArray(document.profiles) ? document.profiles.filter(isRemovedProfile) : []),
+    ].flatMap((entry) => rawConnectionId(entry) ?? []),
+  );
+  const keep = (entry: unknown) => {
+    const id = rawConnectionId(entry);
+    return id === undefined || !removedIds.has(id);
+  };
+  const filterList = (value: unknown, predicate: (entry: unknown) => boolean) =>
+    Array.isArray(value) ? value.filter(predicate) : value;
+  return {
+    ...document,
+    targets: filterList(document.targets, (target) => !isRemovedTarget(target) && keep(target)),
+    profiles: filterList(
+      document.profiles,
+      (profile) => !isRemovedProfile(profile) && keep(profile),
+    ),
+    credentials: filterList(document.credentials, keep),
+  };
 }
 
 const decodeCatalogJsonText = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));

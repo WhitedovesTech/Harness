@@ -200,4 +200,46 @@ describe("saved catalog documents from removed features", () => {
       expect(decoded.profiles.map((profile) => profile.connectionId)).toEqual(["bearer-1"]);
     }),
   );
+
+  it.effect("drops a removed Connect route's target and credential with its profile", () =>
+    Effect.gen(function* () {
+      const sshTarget = {
+        _tag: "SshConnectionTarget",
+        environmentId: "environment-3",
+        label: "SSH",
+        connectionId: "ssh-1",
+      };
+      const sshProfile = {
+        _tag: "SshConnectionProfile",
+        connectionId: "ssh-1",
+        environmentId: "environment-3",
+        label: "SSH",
+        target: { alias: "devbox", hostname: "devbox.example.test", username: "dev", port: 22 },
+      };
+      const bearerCredential = { _tag: "BearerConnectionCredential", token: "token" };
+      const decoded = yield* decodeConnectionCatalogText(
+        JSON.stringify({
+          schemaVersion: 1,
+          targets: [{ ...bearerTarget, connectionId: "connect-1" }, sshTarget],
+          profiles: [
+            {
+              ...bearerProfile,
+              connectionId: "connect-1",
+              authorization: LEGACY_CONNECT_AUTHORIZATION,
+            },
+            sshProfile,
+          ],
+          credentials: [
+            { connectionId: "connect-1", credential: bearerCredential },
+            { connectionId: "ssh-1", credential: bearerCredential },
+          ],
+          remoteDpopTokens: [],
+        }),
+      );
+
+      expect(decoded.targets.map((target) => target.connectionId)).toEqual(["ssh-1"]);
+      expect(decoded.profiles.map((profile) => profile.connectionId)).toEqual(["ssh-1"]);
+      expect(decoded.credentials.map((entry) => entry.connectionId)).toEqual(["ssh-1"]);
+    }),
+  );
 });
