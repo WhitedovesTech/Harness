@@ -86,8 +86,9 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
       upsert({
         environmentId,
         input: s.builtIn
-          ? { name: s.name, enabled: value }
+          ? { mode: "update", name: s.name, enabled: value }
           : {
+              mode: "update",
               name: s.name,
               ...(s.url ? { url: s.url } : { command: s.command! }),
               ...(s.transport === "stdio" ? { args: s.args } : {}),
@@ -95,9 +96,10 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
             },
       }),
     );
-  const save = () => {
+  // An empty textarea keeps the saved variables, so clearing them is its own explicit action.
+  const save = (clearEnv = false) => {
     const parsedEnv = parseMcpEnvironment(env);
-    if (env.trim() && parsedEnv === null) {
+    if (!clearEnv && env.trim() && parsedEnv === null) {
       setError(gt("Each environment line must look like KEY=VALUE."));
       return;
     }
@@ -105,13 +107,10 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
       upsert({
         environmentId,
         input: {
+          mode: edit ? "update" : "create",
           name,
           ...(type === "http" ? { url } : { command, args: args.split("\n").filter(Boolean) }),
-          ...(env.trim()
-            ? {
-                env: parsedEnv!,
-              }
-            : {}),
+          ...(clearEnv ? { env: {} } : env.trim() ? { env: parsedEnv! } : {}),
           enabled,
         },
       }),
@@ -280,6 +279,16 @@ export function McpServersSettingsPanel({ environmentId }: { environmentId: Envi
                     }
                   />
                 </label>
+                {edit && edit.envKeys.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => void save(true)}
+                  >
+                    {gt("Clear saved variables")}
+                  </Button>
+                )}
                 <label className="flex gap-2">
                   {gt("Enabled")}
                   <Switch checked={enabled} onCheckedChange={setEnabled} />

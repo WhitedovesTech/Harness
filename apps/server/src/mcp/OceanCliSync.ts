@@ -41,6 +41,8 @@ export interface SyncOceanCliEnvironmentInput {
   readonly bundledSkillsDir?: string;
   readonly recordWrite?: (file: string) => Promise<void>;
   readonly isPortReachable?: ((host: string, port: number) => Promise<boolean>) | undefined;
+  /** Servers removed from mcp.json whose entries must still be stripped from the agent configs. */
+  readonly retiredServers?: ReadonlyArray<string>;
 }
 
 const SKIP_SKILL_DIRS = new Set([".system", ".trash", "synced"]);
@@ -111,6 +113,18 @@ export function loopbackTarget(
   return { host, port };
 }
 
+/** A retired name is disabled, so each provider sync strips its managed entry. A live server wins. */
+function withRetiredServers(
+  servers: Readonly<Record<string, OceanMcpServerConfig>>,
+  retired: ReadonlyArray<string>,
+): Record<string, OceanMcpServerConfig> {
+  const merged: Record<string, OceanMcpServerConfig> = { ...servers };
+  for (const name of retired) {
+    if (merged[name] === undefined) merged[name] = { enabled: false };
+  }
+  return merged;
+}
+
 async function probeOfflineServers(
   servers: Readonly<Record<string, OceanMcpServerConfig>>,
   isPortReachable: (host: string, port: number) => Promise<boolean>,
@@ -139,6 +153,14 @@ function sameServerSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean 
   if (a.size !== b.size) return false;
   for (const name of a) if (!b.has(name)) return false;
   return true;
+}
+
+/** `applied` is the offline set of the last sync that completed; `undefined` means none has. */
+export function offlineSetNeedsSync(
+  applied: ReadonlySet<string> | undefined,
+  probed: ReadonlySet<string>,
+): boolean {
+  return applied === undefined || !sameServerSet(applied, probed);
 }
 
 function tomlBasicString(value: string): string {
@@ -547,6 +569,48 @@ async function syncSkillsAcrossClis(
   }
 }
 
+const isOptional = (value: unknown, check: (value: unknown) => boolean) =>
+  value === undefined || check(value);
+const isString = (value: unknown): value is string => typeof value === "string";
+
+function isOceanMcpServerConfig(value: unknown): value is OceanMcpServerConfig {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const cfg = value as Record<string, unknown>;
+  return (
+    (isString(cfg.url) || isString(cfg.command)) &&
+    isOptional(cfg.url, isString) &&
+    isOptional(cfg.command, isString) &&
+    isOptional(cfg.args, (args) => Array.isArray(args) && args.every(isString)) &&
+    isOptional(
+      cfg.env,
+      (env) =>
+        env !== null &&
+        typeof env === "object" &&
+        !Array.isArray(env) &&
+        Object.values(env).every(isString),
+    ) &&
+    isOptional(cfg.enabled, (enabled) => typeof enabled === "boolean")
+  );
+}
+
+/**
+ * The entries Ocean can act on from an `mcpServers` value. A malformed entry is skipped and named in
+ * `skipped`; callers keep it in the file, so one bad entry never deletes or rewrites its neighbours.
+ */
+export function readableOceanMcpServers(raw: unknown): {
+  readonly servers: Record<string, OceanMcpServerConfig>;
+  readonly skipped: ReadonlyArray<string>;
+} {
+  const servers: Record<string, OceanMcpServerConfig> = {};
+  const skipped: string[] = [];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { servers, skipped };
+  for (const [name, value] of Object.entries(raw)) {
+    if (isOceanMcpServerConfig(value)) servers[name] = value;
+    else skipped.push(name);
+  }
+  return { servers, skipped };
+}
+
 async function loadOrUpdateOceanMcpFile(
   mcpJsonPath: string,
   obscuraBinaryPath: string | null,
@@ -564,11 +628,11 @@ async function loadOrUpdateOceanMcpFile(
     existing.mcpServers !== null &&
     typeof existing.mcpServers === "object" &&
     !Array.isArray(existing.mcpServers)
-      ? { ...(existing.mcpServers as Record<string, OceanMcpServerConfig>) }
+      ? { ...(existing.mcpServers as Record<string, unknown>) }
       : {};
 
   if (obscuraBinaryPath) {
-    const prev = rawServers.obscura;
+    const prev = readableOceanMcpServers(rawServers).servers.obscura;
     const isExplicitlyDisabled = prev?.enabled === false;
     rawServers.obscura = {
       command: obscuraBinaryPath,
@@ -586,18 +650,18 @@ async function loadOrUpdateOceanMcpFile(
   ) {
     await recordWrite?.(mcpJsonPath);
   }
-  return rawServers;
+  const { servers, skipped } = readableOceanMcpServers(rawServers);
+  for (const name of skipped) {
+    warn(`Skipped malformed MCP server "${name}" in ${mcpJsonPath}; its entry was left unchanged.`);
+  }
+  return servers;
 }
 
 async function readOceanMcpServers(
   mcpJsonPath: string,
 ): Promise<Record<string, OceanMcpServerConfig>> {
   const root = parseJsonObject(await readOptionalText(mcpJsonPath));
-  if (root === undefined) return {};
-  const raw = root.mcpServers;
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw)
-    ? (raw as Record<string, OceanMcpServerConfig>)
-    : {};
+  return readableOceanMcpServers(root?.mcpServers).servers;
 }
 
 export async function syncOceanCliEnvironment(
@@ -618,6 +682,7 @@ export async function syncOceanCliEnvironment(
     input.recordWrite,
   );
   const offline = await probeOfflineServers(servers, isPortReachable);
+  const providerServers = withRetiredServers(servers, input.retiredServers ?? []);
   const cliSkillDirs = [
     NodePath.join(input.homeDir, ".codex", "skills"),
     NodePath.join(input.homeDir, ".claude", "skills"),
@@ -626,17 +691,22 @@ export async function syncOceanCliEnvironment(
   ];
 
   const results = await Promise.allSettled([
-    syncCodexToml(NodePath.join(input.homeDir, ".codex", "config.toml"), servers, offline, warn),
-    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), servers, offline, warn),
+    syncCodexToml(
+      NodePath.join(input.homeDir, ".codex", "config.toml"),
+      providerServers,
+      offline,
+      warn,
+    ),
+    syncClaudeJson(NodePath.join(input.homeDir, ".claude.json"), providerServers, offline, warn),
     syncAntigravityMcpJson(
       NodePath.join(input.homeDir, ".gemini", "config", "mcp_config.json"),
-      servers,
+      providerServers,
       offline,
       warn,
     ),
     syncOpenCodeJson(
       NodePath.join(input.homeDir, ".config", "opencode", "opencode.json"),
-      servers,
+      providerServers,
       offline,
       warn,
     ),
@@ -692,7 +762,11 @@ class OceanCliSyncError extends Schema.TaggedError<
 
 export class OceanCliSync extends Context.Service<
   OceanCliSync,
-  { readonly syncNow: Effect.Effect<void> }
+  {
+    readonly syncNow: Effect.Effect<void>;
+    /** Call after removing servers from mcp.json, so their entries are stripped from agent configs. */
+    readonly retireServers: (names: ReadonlyArray<string>) => Effect.Effect<void>;
+  }
 >()("ocean/mcp/OceanCliSync") {
   static readonly layer = Layer.effect(
     OceanCliSync,
@@ -708,11 +782,16 @@ export class OceanCliSync extends Context.Service<
       const requests = yield* Queue.unbounded<ReadonlyArray<string> | null>();
       const semaphore = yield* Semaphore.make(1);
 
-      // The re-probe below compares against the offline set the last complete sync used, not its own
-      // first probe, so a server that changed in between still triggers a re-sync.
+      // Only a completed sync records its offline set. The re-probe compares against that, so a sync
+      // that failed is retried on the next probe even though the probed set did not change.
       const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
+      // A re-probe retry waits in the queue until the consumer takes it; never queue a second one.
+      const retryQueued = yield* Ref.make(false);
+      // Removed servers are no longer in mcp.json, so their names wait here until a sync applies them.
+      const retired = yield* Ref.make<ReadonlySet<string>>(new Set());
       const sync = Effect.gen(function* () {
         const settings = yield* settingsService.getSettings;
+        const retiredNow = yield* Ref.get(retired);
         const resolved = yield* resolveObscuraBinary({
           configuredPath: settings.obscuraBinaryPath,
           baseDir: config.baseDir,
@@ -731,13 +810,22 @@ export class OceanCliSync extends Context.Service<
               obscuraBinaryPath: resolved?.binaryPath ?? null,
               bundledSkillsDir,
               recordWrite: writeTracker.recordWrite,
+              retiredServers: [...retiredNow],
             }),
           catch: (cause) => new OceanCliSyncError({ cause }),
         }).pipe(Effect.uninterruptible);
         yield* Ref.set(lastOffline, result.offline);
+        yield* Ref.update(
+          retired,
+          (current) => new Set([...current].filter((name) => !retiredNow.has(name))),
+        );
         for (const message of result.warnings) yield* Effect.logWarning(message);
       }).pipe(Effect.catch((cause) => Effect.logWarning("OceanCliSync failed", { cause })));
       const syncNow = semaphore.withPermits(1)(sync);
+      const retireServers = (names: ReadonlyArray<string>) =>
+        Ref.update(retired, (current) => new Set([...current, ...names])).pipe(
+          Effect.andThen(syncNow),
+        );
 
       // A local MCP app can start after we synced; re-probe so its CLI entry comes back.
       yield* Effect.gen(function* () {
@@ -746,12 +834,10 @@ export class OceanCliSync extends Context.Service<
         );
         if (!hasLoopbackServer(servers)) return;
         const offline = yield* Effect.promise(() => probeOfflineServers(servers, checkTcpPort));
-        const changed = yield* Ref.modify(
-          lastOffline,
-          (previous) =>
-            [previous !== undefined && !sameServerSet(previous, offline), offline] as const,
-        );
-        if (changed) yield* Queue.offer(requests, null);
+        const applied = yield* Ref.get(lastOffline);
+        if (!offlineSetNeedsSync(applied, offline)) return;
+        if (yield* Ref.getAndSet(retryQueued, true)) return;
+        yield* Queue.offer(requests, null);
       }).pipe(
         Effect.catchCause((cause) => Effect.logWarning("OceanCliSync probe failed", { cause })),
         Effect.repeat(Schedule.spaced("30 seconds")),
@@ -808,6 +894,7 @@ export class OceanCliSync extends Context.Service<
               Effect.flatMap((files) =>
                 semaphore.withPermits(1)(
                   Effect.gen(function* () {
+                    yield* Ref.set(retryQueued, false);
                     if (
                       files === null ||
                       (yield* Effect.promise(() => writeTracker.hasExternalChange(files)))
@@ -822,7 +909,7 @@ export class OceanCliSync extends Context.Service<
         }),
       );
 
-      return OceanCliSync.of({ syncNow });
+      return OceanCliSync.of({ syncNow, retireServers });
     }),
   );
 }

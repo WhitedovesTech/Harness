@@ -8375,6 +8375,7 @@
   "db50615d0e9685b2": "Variables d'environnement (KEY=VALUE, une par ligne)",
   "f633b3d161167449": "Laissez vide pour conserver les variables enregistrées ({keys}). Saisissez de nouvelles lignes pour les remplacer.",
   "0a91d4b7d97b77ea": "KEY=VALUE",
+  "94928621c1e95ad6": "Effacer les variables enregistrées",
   "b8c82ba62b34f0e4": "Microphones, par ordre de préférence",
   "9fe08946d6dbd618": "Microphone enregistré",
   "8101bb8e3c7427bf": "Monter {name}",

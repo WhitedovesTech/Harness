@@ -8383,6 +8383,7 @@
   "db50615d0e9685b2": "Environment variables (KEY=VALUE, one per line)",
   "f633b3d161167449": "Leave empty to keep the saved variables ({keys}). Enter new lines to replace them.",
   "0a91d4b7d97b77ea": "KEY=VALUE",
+  "94928621c1e95ad6": "Clear saved variables",
   "b8c82ba62b34f0e4": "Microphones, preferred first",
   "9fe08946d6dbd618": "Saved microphone",
   "8101bb8e3c7427bf": "Move {name} up",

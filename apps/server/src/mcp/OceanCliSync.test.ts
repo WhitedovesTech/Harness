@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { expect } from "vite-plus/test";
 import {
   makeCliSyncWriteTracker,
+  offlineSetNeedsSync,
   syncOceanCliEnvironment,
   writeTextAtomicIfUnchanged,
 } from "./OceanCliSync.ts";
@@ -505,6 +506,135 @@ it.effect("probes only loopback URL servers, never remote or stdio ones", () =>
       });
       expect(claude.mcpServers.local).toEqual({ type: "stdio", command: "npx", args: ["serve"] });
       expect(claude.mcpServers.loopback).toBeUndefined();
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
+
+it.effect("strips a removed server and its env from every agent config, keeping user entries", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-remove-"));
+    try {
+      const baseDir = NodePath.join(root, ".ocean");
+      const homeDir = NodePath.join(root, "home");
+      const codexConfig = NodePath.join(homeDir, ".codex", "config.toml");
+      const claudeConfig = NodePath.join(homeDir, ".claude.json");
+      const geminiConfig = NodePath.join(homeDir, ".gemini", "config", "mcp_config.json");
+      const opencodeConfig = NodePath.join(homeDir, ".config", "opencode", "opencode.json");
+      await NodeFSP.mkdir(NodePath.dirname(codexConfig), { recursive: true });
+      await NodeFSP.mkdir(NodePath.dirname(geminiConfig), { recursive: true });
+      await NodeFSP.mkdir(NodePath.dirname(opencodeConfig), { recursive: true });
+      await NodeFSP.mkdir(baseDir, { recursive: true });
+      await NodeFSP.writeFile(codexConfig, 'model = "kept"\n', "utf8");
+      await NodeFSP.writeFile(
+        claudeConfig,
+        JSON.stringify({ mcpServers: { mine: { type: "stdio", command: "mine" } } }),
+        "utf8",
+      );
+      await NodeFSP.writeFile(geminiConfig, "{}\n", "utf8");
+      await NodeFSP.writeFile(opencodeConfig, "{}\n", "utf8");
+
+      const mcpFile = NodePath.join(baseDir, "mcp.json");
+      const withDocs = {
+        docs: { command: "npx", args: ["docs"], env: { API_TOKEN: "secret" }, enabled: true },
+        other: { url: "https://other.example.test/mcp", enabled: true },
+      };
+      await NodeFSP.writeFile(mcpFile, JSON.stringify({ mcpServers: withDocs }), "utf8");
+      const input = {
+        baseDir,
+        homeDir,
+        obscuraBinaryPath: null,
+        isPortReachable: async () => false,
+      };
+      await syncOceanCliEnvironment(input);
+      expect(await NodeFSP.readFile(codexConfig, "utf8")).toContain("[mcp_servers.docs.env]");
+      expect(
+        JSON.parse(await NodeFSP.readFile(claudeConfig, "utf8")).mcpServers.docs,
+      ).toBeDefined();
+
+      const { docs: _removed, ...rest } = withDocs;
+      await NodeFSP.writeFile(mcpFile, JSON.stringify({ mcpServers: rest }), "utf8");
+      await syncOceanCliEnvironment({ ...input, retiredServers: ["docs"] });
+
+      const codex = await NodeFSP.readFile(codexConfig, "utf8");
+      expect(codex).not.toContain("docs");
+      expect(codex).not.toContain("API_TOKEN");
+      expect(codex).toContain('model = "kept"');
+      expect(codex).toContain("[mcp_servers.other]");
+      const claude = JSON.parse(await NodeFSP.readFile(claudeConfig, "utf8")) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(claude.mcpServers.docs).toBeUndefined();
+      expect(claude.mcpServers.mine).toEqual({ type: "stdio", command: "mine" });
+      expect(claude.mcpServers.other).toBeDefined();
+      const gemini = JSON.parse(await NodeFSP.readFile(geminiConfig, "utf8")) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(gemini.mcpServers.docs).toBeUndefined();
+      const opencode = JSON.parse(await NodeFSP.readFile(opencodeConfig, "utf8")) as {
+        mcp: Record<string, unknown>;
+      };
+      expect(opencode.mcp.docs).toBeUndefined();
+      expect(opencode.mcp.other).toBeDefined();
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
+
+it("keeps asking for a re-sync until a sync has applied the current offline set", () => {
+  const offline = new Set(["figma"]);
+  // The first sync failed, so nothing is applied; each probe keeps asking for a sync.
+  expect(offlineSetNeedsSync(undefined, offline)).toBe(true);
+  expect(offlineSetNeedsSync(undefined, offline)).toBe(true);
+  // Once a sync applies the set, an unchanged probe needs nothing.
+  expect(offlineSetNeedsSync(offline, new Set(["figma"]))).toBe(false);
+  expect(offlineSetNeedsSync(offline, new Set())).toBe(true);
+});
+
+it.effect("syncs valid servers past a malformed entry and leaves that entry in mcp.json", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-malformed-"));
+    try {
+      const baseDir = NodePath.join(root, ".ocean");
+      const homeDir = NodePath.join(root, "home");
+      const claudeConfig = NodePath.join(homeDir, ".claude.json");
+      await NodeFSP.mkdir(baseDir, { recursive: true });
+      await NodeFSP.mkdir(homeDir, { recursive: true });
+      await NodeFSP.writeFile(claudeConfig, "{}\n", "utf8");
+      const mcpFile = NodePath.join(baseDir, "mcp.json");
+      const original = JSON.stringify(
+        {
+          mcpServers: {
+            broken: null,
+            notAnObject: 5,
+            good: { url: "https://good.example.test/mcp", enabled: true },
+          },
+        },
+        null,
+        2,
+      );
+      await NodeFSP.writeFile(mcpFile, `${original}\n`, "utf8");
+
+      const { warnings } = await syncOceanCliEnvironment({
+        baseDir,
+        homeDir,
+        obscuraBinaryPath: null,
+        isPortReachable: async () => false,
+      });
+
+      const claude = JSON.parse(await NodeFSP.readFile(claudeConfig, "utf8")) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(claude.mcpServers.good).toEqual({
+        type: "http",
+        url: "https://good.example.test/mcp",
+      });
+      expect(claude.mcpServers).not.toHaveProperty("broken");
+      expect(await NodeFSP.readFile(mcpFile, "utf8")).toBe(`${original}\n`);
+      expect(warnings.some((warning) => warning.includes('"broken"'))).toBe(true);
+      expect(warnings.some((warning) => warning.includes('"notAnObject"'))).toBe(true);
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }
