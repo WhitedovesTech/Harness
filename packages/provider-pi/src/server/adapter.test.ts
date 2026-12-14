@@ -2239,7 +2239,7 @@ describe("PiAdapterV2", () => {
       assert.isTrue(extensions.some((path) => path?.endsWith("pi-t3-mcp-extension.ts")));
       assert.equal(spawn.env.OCEAN_MCP_URL, "http://127.0.0.1:43123/mcp");
       assert.equal(spawn.env.OCEAN_MCP_BEARER_TOKEN, "secret-pi-token");
-      assert.equal(spawn.env.T3_PI_RUNTIME_MODE, "full-access");
+      assert.equal(spawn.env.OCEAN_PI_RUNTIME_MODE, "full-access");
       assert.equal(spawn.env.OCEAN_THREAD_ID, THREAD_ID);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );

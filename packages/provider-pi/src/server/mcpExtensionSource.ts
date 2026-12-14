@@ -8,10 +8,10 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@ocean/provider-core/server/r
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
 export const OCEAN_MCP_URL_ENV = "OCEAN_MCP_URL";
-export const T3_MCP_BEARER_ENV = "OCEAN_MCP_BEARER_TOKEN";
-export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
-export const T3_PI_CONTEXT_LEVEL_ENV = "T3_PI_CONTEXT_LEVEL";
-export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+export const OCEAN_MCP_BEARER_ENV = "OCEAN_MCP_BEARER_TOKEN";
+export const OCEAN_PI_RUNTIME_MODE_ENV = "OCEAN_PI_RUNTIME_MODE";
+export const OCEAN_PI_CONTEXT_LEVEL_ENV = "OCEAN_PI_CONTEXT_LEVEL";
+export const OCEAN_PI_MCP_EXTENSION_PATH_ENV = "OCEAN_PI_MCP_EXTENSION_PATH";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
@@ -26,10 +26,10 @@ import * as NodePath from "node:path";
 import { Type } from "typebox";
 
 const URL_ENV = ${JSON.stringify(OCEAN_MCP_URL_ENV)};
-const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
-const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
-const CONTEXT_LEVEL_ENV = ${JSON.stringify(T3_PI_CONTEXT_LEVEL_ENV)};
-const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
+const TOKEN_ENV = ${JSON.stringify(OCEAN_MCP_BEARER_ENV)};
+const RUNTIME_MODE_ENV = ${JSON.stringify(OCEAN_PI_RUNTIME_MODE_ENV)};
+const CONTEXT_LEVEL_ENV = ${JSON.stringify(OCEAN_PI_CONTEXT_LEVEL_ENV)};
+const EXTENSION_PATH_ENV = ${JSON.stringify(OCEAN_PI_MCP_EXTENSION_PATH_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(oceanOrchestrationInstructions(limits).trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};

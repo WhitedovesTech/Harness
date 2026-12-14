@@ -106,9 +106,9 @@ export async function loadMcpBridge(
       env: {
         OCEAN_MCP_URL: "http://fixture.invalid/mcp",
         OCEAN_MCP_BEARER_TOKEN: "fixture-token",
-        T3_PI_MCP_EXTENSION_PATH: "/fixture/pi-t3-extension.ts",
-        T3_PI_RUNTIME_MODE: options.runtimeMode,
-        T3_PI_CONTEXT_LEVEL: options.contextLevel,
+        OCEAN_PI_MCP_EXTENSION_PATH: "/fixture/pi-t3-extension.ts",
+        OCEAN_PI_RUNTIME_MODE: options.runtimeMode,
+        OCEAN_PI_CONTEXT_LEVEL: options.contextLevel,
       },
     },
     AbortSignal,

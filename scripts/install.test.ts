@@ -341,7 +341,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-ps1-"));
     try {
       // Windows PowerShell 5.1 reads files as ANSI by default and expands wildcards in paths.
-      const home = NodePath.join(root, "José", ".t3");
+      const home = NodePath.join(root, "José", ".ocean");
       const binDir = NodePath.join(root, "bin[t3]");
       const shim = NodePath.join(binDir, "t3.cmd");
       await NodeFSP.mkdir(binDir, { recursive: true });
@@ -584,9 +584,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("concurrent ins
         wrapper,
         `
 import { execFileSync } from 'node:child_process';
-await fetch(process.env.T3_TEST_ORIGIN + '/ready/' + process.env.T3_TEST_INSTALLER);
+await fetch(process.env.OCEAN_TEST_ORIGIN + '/ready/' + process.env.OCEAN_TEST_INSTALLER);
 execFileSync(${JSON.stringify(realMv)}, process.argv.slice(2));
-if (process.env.T3_TEST_INSTALLER === 'first') await fetch(process.env.T3_TEST_ORIGIN + '/published');
+if (process.env.OCEAN_TEST_INSTALLER === 'first') await fetch(process.env.OCEAN_TEST_ORIGIN + '/published');
 `,
       );
       await NodeFSP.writeFile(
@@ -607,8 +607,8 @@ if (process.env.T3_TEST_INSTALLER === 'first') await fetch(process.env.T3_TEST_O
                 OCEAN_HOME: NodePath.join(root, "home"),
                 OCEAN_INSTALL_BIN_DIR: NodePath.join(root, "bin", id),
                 OCEAN_RELEASE_BASE_URL: origin,
-                T3_TEST_ORIGIN: origin,
-                T3_TEST_INSTALLER: id,
+                OCEAN_TEST_ORIGIN: origin,
+                OCEAN_TEST_INSTALLER: id,
               },
               stdio: ["ignore", "pipe", "pipe"],
             },
