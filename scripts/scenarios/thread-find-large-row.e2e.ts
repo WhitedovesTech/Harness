@@ -1,11 +1,11 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./ocean.ts";
 
-test("Find highlights a row with 200,000 matches", WEB, async ({ t3, app, screen, browser }) => {
-  const project = await t3.project("find-proof");
-  await t3.thread({ project, title: "Large row proof", messages: ["go"] });
-  await t3.open();
+test("Find highlights a row with 200,000 matches", WEB, async ({ ocean, app, screen, browser }) => {
+  const project = await ocean.project("find-proof");
+  await ocean.thread({ project, title: "Large row proof", messages: ["go"] });
+  await ocean.open();
   const thread = screen.getByRole("button", /^Large row proof,/);
   await expect(thread).toBeVisible({ timeout: 120_000 });
   await thread.tap();

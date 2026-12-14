@@ -47,9 +47,9 @@ const resolved = await Effect.gen(function* () {
 }).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
 
 export const APP_DIR = resolved.appDir;
-/** T3 homes only scenarios use, recreated on every run. `.ocean` is gitignored. */
-export const T3_HOME = resolved.home;
-export const MOBILE_T3_HOME = `${T3_HOME}-mobile`;
+/** Ocean homes only scenarios use, recreated on every run. `.ocean` is gitignored. */
+export const OCEAN_HOME = resolved.home;
+export const MOBILE_OCEAN_HOME = `${OCEAN_HOME}-mobile`;
 export const MOBILE = resolved.mobile;
 const startApp = resolved.startApp;
 /**
@@ -95,7 +95,7 @@ const simlock = (device: string): DeviceProvider => {
         cwd: APP_DIR,
       },
     );
-    const scope = { tenant: "t3-scenarios", runId: `${request.runId}-${request.slot}` };
+    const scope = { tenant: "ocean-scenarios", runId: `${request.runId}-${request.slot}` };
     // Simlock takes the lease id from the caller: 32 hex characters.
     const leaseId = (yield* (yield* SecureRandom.SecureRandom).uuidV4()).replaceAll("-", "");
     const lease = yield* call(`The pool leased no ${device}`, () =>
@@ -161,7 +161,7 @@ export default {
         readyUrl: `http://${LOOPBACK}:{port}/.well-known/ocean/environment`,
         command: {
           executable: resolved.node,
-          args: [startApp, "web", T3_HOME, LOOPBACK, "{port}"],
+          args: [startApp, "web", OCEAN_HOME, LOOPBACK, "{port}"],
           cwd: APP_DIR,
           inheritEnv: resolved.inheritEnv,
           startupTimeout: 300_000,
@@ -174,7 +174,7 @@ export default {
       engine: mobile({
         platform: "ios",
         device: simlock("iPhone 18 Pro"),
-        session: "t3-scenarios",
+        session: "ocean-scenarios",
       }),
       app: {
         bundleId: "com.ocean.app.dev",
@@ -185,7 +185,7 @@ export default {
           args: [
             startApp,
             "mobile",
-            MOBILE_T3_HOME,
+            MOBILE_OCEAN_HOME,
             String(MOBILE.serverPort),
             String(MOBILE.metroPort),
             MOBILE.host,
