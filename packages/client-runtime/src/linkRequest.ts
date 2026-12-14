@@ -98,7 +98,7 @@ const isLoopbackUrl = (url: string) => {
 };
 
 /**
- * The catalog's machines other than the thread's own, in catalog order, then those only T3
+ * The catalog's machines other than the thread's own, in catalog order, then those only Ocean
  * Connect knows. `links` are the thread environment's; an expired one no longer counts as
  * linked.
  */

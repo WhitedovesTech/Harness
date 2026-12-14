@@ -359,7 +359,7 @@ describe("buildProjectGroups", () => {
     const root = makeProject("NewCo", "/work/NewCo");
     const lowercasedClone = makeProject("NewCo", "/remote/NewCo", {
       environmentId: EnvironmentId.make("remote"),
-      repositoryIdentity: { ...repositoryIdentity, name: "T3CODE", displayName: "t3 code" },
+      repositoryIdentity: { ...repositoryIdentity, name: "OCEANCODE", displayName: "ocean code" },
     });
 
     const groups = buildProjectGroups({
@@ -384,8 +384,8 @@ describe("buildProjectGroups", () => {
           repositoryIdentity: {
             ...repositoryIdentity,
             rootPath: "/remote/ocean",
-            name: "T3CODE",
-            displayName: "t3 code",
+            name: "OCEANCODE",
+            displayName: "ocean code",
           },
         }),
         makeProject("ocean", "/work/ocean", { repositoryIdentity: localIdentity }),

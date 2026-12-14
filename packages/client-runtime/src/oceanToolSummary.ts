@@ -66,12 +66,12 @@ function readInput(value: unknown): Record<string, unknown> | undefined {
 }
 
 /** MCP errors can be returned as data even when the provider completed the tool call. */
-export function t3ToolResultIndicatesFailure(output: unknown): boolean {
+export function oceanToolResultIndicatesFailure(output: unknown): boolean {
   return readResult(output).failed;
 }
 
 // A row's static past-tense verb ("Opened a pull request") is wrong when the call reports another outcome.
-export function t3ToolOutcomeLabel(
+export function oceanToolOutcomeLabel(
   action: OceanMcpToolSummaryAction,
   call: OceanToolSummaryCall,
   resolve: MFunctionType = mFallback,
