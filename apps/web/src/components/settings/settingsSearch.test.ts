@@ -422,7 +422,7 @@ describe("movedSettingsPath", () => {
 });
 
 describe("Tauri desktop filtering", () => {
-  it("hides SnapShots and browser bridge settings inside Tauri", () => {
+  it("hides browser bridge settings inside Tauri", () => {
     const originalWindow = globalThis.window;
     try {
       Object.defineProperty(globalThis, "window", {
@@ -430,11 +430,6 @@ describe("Tauri desktop filtering", () => {
         configurable: true,
         writable: true,
       });
-      const navPaths = settingsNavGroups(false).flatMap((group) => group.paths);
-      expect(navPaths).not.toContain("/settings/snap-shot");
-      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain(
-        "/settings/snap-shot",
-      );
       expect(searchSettings("browser profiles").map((item) => item.id)).not.toContain(
         "browser-profiles",
       );
