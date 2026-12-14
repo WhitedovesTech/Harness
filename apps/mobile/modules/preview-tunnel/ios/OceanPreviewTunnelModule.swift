@@ -1,42 +1,42 @@
 import ExpoModulesCore
 import Foundation
 
-public final class T3PreviewTunnelModule: Module {
+public final class OceanPreviewTunnelModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("T3PreviewTunnel")
+    Name("OceanPreviewTunnel")
 
     Function("resolveAccess") { (requestId: String, url: String?) in
-      T3TunnelAccess.shared.resolve(requestId: requestId, url: url)
+      OceanTunnelAccess.shared.resolve(requestId: requestId, url: url)
     }
 
-    View(T3TunnelWebView.self) {
+    View(OceanTunnelWebView.self) {
       Events("onAccessRequest", "onNavigationChange", "onLoadError", "onPageScroll")
 
-      Prop("environmentId") { (view: T3TunnelWebView, environmentId: String) in
+      Prop("environmentId") { (view: OceanTunnelWebView, environmentId: String) in
         view.setEnvironment(environmentId)
       }
 
-      Prop("topInset") { (view: T3TunnelWebView, inset: Double) in
+      Prop("topInset") { (view: OceanTunnelWebView, inset: Double) in
         view.setTopInset(CGFloat(inset))
       }
 
-      Prop("url") { (view: T3TunnelWebView, url: String) in
+      Prop("url") { (view: OceanTunnelWebView, url: String) in
         view.load(url)
       }
 
-      AsyncFunction("loadUrl") { (view: T3TunnelWebView, url: String) in
+      AsyncFunction("loadUrl") { (view: OceanTunnelWebView, url: String) in
         view.navigate(url)
       }.runOnQueue(.main)
 
-      AsyncFunction("goBack") { (view: T3TunnelWebView) in
+      AsyncFunction("goBack") { (view: OceanTunnelWebView) in
         view.goBack()
       }.runOnQueue(.main)
 
-      AsyncFunction("goForward") { (view: T3TunnelWebView) in
+      AsyncFunction("goForward") { (view: OceanTunnelWebView) in
         view.goForward()
       }.runOnQueue(.main)
 
-      AsyncFunction("reload") { (view: T3TunnelWebView) in
+      AsyncFunction("reload") { (view: OceanTunnelWebView) in
         view.reload()
       }.runOnQueue(.main)
     }
@@ -45,8 +45,8 @@ public final class T3PreviewTunnelModule: Module {
 
 /// Pending asks for a tunnel URL. JavaScript owns the environment's credentials and the route in
 /// use, so every connection asks it for a freshly ticketed URL.
-final class T3TunnelAccess {
-  static let shared = T3TunnelAccess()
+final class OceanTunnelAccess {
+  static let shared = OceanTunnelAccess()
 
   private let lock = NSLock()
   private var pending: [String: (String?) -> Void] = [:]

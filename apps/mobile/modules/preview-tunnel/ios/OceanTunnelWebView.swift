@@ -4,7 +4,7 @@ import WebKit
 
 /// A webview whose loopback is another environment's: `localhost` requests go to a SOCKS
 /// listener in this process, which carries each connection over the environment's tunnel.
-final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
+final class OceanTunnelWebView: ExpoView, WKNavigationDelegate {
   let onAccessRequest = EventDispatcher()
   let onNavigationChange = EventDispatcher()
   let onLoadError = EventDispatcher()
@@ -27,7 +27,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   func setEnvironment(_ environmentId: String) {
     guard self.environmentId == nil else { return }
     self.environmentId = environmentId
-    T3EnvironmentProxy.forEnvironment(environmentId).attach(self) { [weak self] port in
+    OceanEnvironmentProxy.forEnvironment(environmentId).attach(self) { [weak self] port in
       self?.proxyPort = port
       self?.attachWebView()
     }
@@ -36,7 +36,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   private func attachWebView() {
     guard webView == nil, let proxyPort, let environmentId else { return }
     let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = T3EnvironmentProxy.forEnvironment(environmentId)
+    configuration.websiteDataStore = OceanEnvironmentProxy.forEnvironment(environmentId)
       .store(proxyPort: proxyPort)
     let webView = WKWebView(frame: bounds, configuration: configuration)
     webView.navigationDelegate = self
@@ -88,7 +88,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
       return
     }
     pendingUrl = nil
-    guard let target = URL(string: url).map(T3Loopback.standIn), webView.url != target else {
+    guard let target = URL(string: url).map(OceanLoopback.standIn), webView.url != target else {
       return
     }
     requestedUrl = target
@@ -101,7 +101,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
       pendingUrl = url
       return
     }
-    guard let target = URL(string: url).map(T3Loopback.standIn) else { return }
+    guard let target = URL(string: url).map(OceanLoopback.standIn) else { return }
     requestedUrl = target
     webView.load(URLRequest(url: target))
   }
@@ -126,7 +126,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   // After a failed load the webview may show no page or the previous one, so retry what failed.
   func reload() {
     guard let environmentId else { return reloadPage() }
-    T3EnvironmentProxy.forEnvironment(environmentId).ensureListening { [weak self] _ in
+    OceanEnvironmentProxy.forEnvironment(environmentId).ensureListening { [weak self] _ in
       self?.reloadPage()
     }
   }
@@ -165,7 +165,7 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   private func reportNavigation() {
     guard let webView else { return }
     onNavigationChange([
-      "url": webView.url.map(T3Loopback.shown)?.absoluteString ?? "",
+      "url": webView.url.map(OceanLoopback.shown)?.absoluteString ?? "",
       "title": webView.title ?? "",
       "loading": webView.isLoading,
       "canGoBack": webView.canGoBack,
@@ -204,12 +204,12 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   ) {
     let url = navigationAction.request.url
     guard let url, navigationAction.targetFrame?.isMainFrame ?? true,
-      T3Loopback.standIn(url) != url
+      OceanLoopback.standIn(url) != url
     else { return decisionHandler(.allow) }
     decisionHandler(.cancel)
     // The same request at the stand-in host, so a form keeps its method, headers and body.
     var request = navigationAction.request
-    let target = T3Loopback.standIn(url)
+    let target = OceanLoopback.standIn(url)
     request.url = target
     requestedUrl = target
     webView.load(request)
@@ -227,14 +227,14 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
     let error = error as NSError
     if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
     let failingUrl = (error.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
-      .flatMap(URL.init(string:)).map(T3Loopback.shown)?.absoluteString
+      .flatMap(URL.init(string:)).map(OceanLoopback.shown)?.absoluteString
     onLoadError([
       "code": error.code,
       "description": error.localizedDescription,
       "url": failingUrl ?? "",
-      "debug": "\(error.domain) \(error.code), port \(proxyPort.map(String.init) ?? "none"), " + T3TunnelDiagnostics.shared.summary,
+      "debug": "\(error.domain) \(error.code), port \(proxyPort.map(String.init) ?? "none"), " + OceanTunnelDiagnostics.shared.summary,
       "cause": environmentId
-        .flatMap { T3EnvironmentProxy.forEnvironment($0).lastFailure?.rawValue } ?? "",
+        .flatMap { OceanEnvironmentProxy.forEnvironment($0).lastFailure?.rawValue } ?? "",
     ])
   }
 }
@@ -243,12 +243,12 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
 /// it down, and one in-memory data store pointed at it, so cookies survive closing or maximizing a
 /// page and never reach another environment's pages. A store saved on disk kept an old launch's
 /// proxy port on devices. Access requests go to the newest live view. Main thread only.
-private final class T3EnvironmentProxy {
-  nonisolated(unsafe) private static var proxies: [String: T3EnvironmentProxy] = [:]
+private final class OceanEnvironmentProxy {
+  nonisolated(unsafe) private static var proxies: [String: OceanEnvironmentProxy] = [:]
 
   nonisolated(unsafe) private static var foregroundObserver: NSObjectProtocol?
 
-  static func forEnvironment(_ environmentId: String) -> T3EnvironmentProxy {
+  static func forEnvironment(_ environmentId: String) -> OceanEnvironmentProxy {
     if let proxy = proxies[environmentId] { return proxy }
     // A real device can drop listening sockets while the app is suspended; the simulator never does.
     foregroundObserver = foregroundObserver ?? NotificationCenter.default.addObserver(
@@ -256,13 +256,13 @@ private final class T3EnvironmentProxy {
     ) { _ in
       for proxy in proxies.values { proxy.ensureListening { _ in } }
     }
-    let proxy = T3EnvironmentProxy()
+    let proxy = OceanEnvironmentProxy()
     proxies[environmentId] = proxy
     return proxy
   }
 
   private var views: [WeakView] = []
-  private var listener: T3SocksListener?
+  private var listener: OceanSocksListener?
   private var port: UInt16?
   private var waiting: [(UInt16) -> Void] = []
   private var dataStore: WKWebsiteDataStore?
@@ -274,14 +274,14 @@ private final class T3EnvironmentProxy {
       socksv5Proxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: proxyPort)!)
     )
     // Only the stand-in host belongs to the environment; everything else loads directly.
-    proxy.matchDomains = [T3Loopback.standInHost]
+    proxy.matchDomains = [OceanLoopback.standInHost]
     proxy.allowFailover = false
     store.proxyConfigurations = [proxy]
     dataStore = store
     return store
   }
 
-  func attach(_ view: T3TunnelWebView, onReady: @escaping (UInt16) -> Void) {
+  func attach(_ view: OceanTunnelWebView, onReady: @escaping (UInt16) -> Void) {
     views = views.filter { $0.view != nil } + [WeakView(view: view)]
     ensureListening(onReady)
   }
@@ -296,12 +296,12 @@ private final class T3EnvironmentProxy {
 
   private func startListener(attempt: Int) {
     listener?.stop()
-    let listener = T3SocksListener { [weak self] completion in
-      T3TunnelAccess.shared.request(
+    let listener = OceanSocksListener { [weak self] completion in
+      OceanTunnelAccess.shared.request(
         ask: { requestId in
           DispatchQueue.main.async {
             guard let view = self?.views.last(where: { $0.view != nil })?.view else {
-              return T3TunnelAccess.shared.resolve(requestId: requestId, url: nil)
+              return OceanTunnelAccess.shared.resolve(requestId: requestId, url: nil)
             }
             view.onAccessRequest(["requestId": requestId])
           }
@@ -333,7 +333,7 @@ private final class T3EnvironmentProxy {
     )
   }
 
-  var lastFailure: T3TunnelFailure? { listener?.lastFailure }
+  var lastFailure: OceanTunnelFailure? { listener?.lastFailure }
 
   private func ready(_ port: UInt16) {
     self.port = port
@@ -344,14 +344,14 @@ private final class T3EnvironmentProxy {
 }
 
 private struct WeakView {
-  weak var view: T3TunnelWebView?
+  weak var view: OceanTunnelWebView?
 }
 
 /// Real iPhones never send loopback addresses to a webview's proxy (the simulator does), so the
 /// view loads them under a stand-in host the proxy does carry, and shows `localhost` instead.
 /// It is as long as `localhost`, so the proxy can swap the two in plain HTTP without
 /// changing a message's length.
-enum T3Loopback {
+enum OceanLoopback {
   static let standInHost = "t3lo.test"
 
   static func isLoopbackHost(_ host: String) -> Bool {

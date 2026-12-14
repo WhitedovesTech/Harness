@@ -1,4 +1,4 @@
-package expo.modules.t3previewtunnel
+package expo.modules.oceanpreviewtunnel
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -7,31 +7,31 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-class T3PreviewTunnelModule : Module() {
+class OceanPreviewTunnelModule : Module() {
   override fun definition() = ModuleDefinition {
-    Name("T3PreviewTunnel")
+    Name("OceanPreviewTunnel")
 
     Function("resolveAccess") { requestId: String, url: String? ->
       TunnelAccess.resolve(requestId, url)
     }
 
-    View(T3TunnelWebView::class) {
+    View(OceanTunnelWebView::class) {
       Events("onAccessRequest", "onNavigationChange", "onLoadError", "onPageScroll")
 
-      OnViewDestroys { view: T3TunnelWebView -> view.destroyWebView() }
+      OnViewDestroys { view: OceanTunnelWebView -> view.destroyWebView() }
 
-      Prop("environmentId") { view: T3TunnelWebView, environmentId: String ->
+      Prop("environmentId") { view: OceanTunnelWebView, environmentId: String ->
         view.setEnvironment(environmentId)
       }
-      Prop("url") { view: T3TunnelWebView, url: String -> view.loadUrl(url) }
+      Prop("url") { view: OceanTunnelWebView, url: String -> view.loadUrl(url) }
 
-      AsyncFunction("loadUrl") { view: T3TunnelWebView, url: String ->
+      AsyncFunction("loadUrl") { view: OceanTunnelWebView, url: String ->
         view.post { view.loadUrl(url) }
       }
 
-      AsyncFunction("goBack") { view: T3TunnelWebView -> view.goBack() }
-      AsyncFunction("goForward") { view: T3TunnelWebView -> view.goForward() }
-      AsyncFunction("reload") { view: T3TunnelWebView -> view.reload() }
+      AsyncFunction("goBack") { view: OceanTunnelWebView -> view.goBack() }
+      AsyncFunction("goForward") { view: OceanTunnelWebView -> view.goForward() }
+      AsyncFunction("reload") { view: OceanTunnelWebView -> view.reload() }
     }
   }
 }

@@ -4,17 +4,17 @@ import Network
 /// A SOCKS5 listener on 127.0.0.1 that carries each loopback CONNECT over one WebSocket to the
 /// environment's /api/preview/tunnel. It never connects anywhere on this device, so a tunnel
 /// that fails is a connection error, never one of this device's own servers.
-final class T3SocksListener {
+final class OceanSocksListener {
   typealias AccessRequest = (@escaping (String?) -> Void) -> Void
 
   private let queue = DispatchQueue(label: "com.ocean.preview-tunnel")
   private let requestAccess: AccessRequest
   private var listener: NWListener?
-  private var connections: [ObjectIdentifier: T3SocksConnection] = [:]
-  private var failure: T3TunnelFailure?
+  private var connections: [ObjectIdentifier: OceanSocksConnection] = [:]
+  private var failure: OceanTunnelFailure?
 
   /// Why the latest tunnel failed, or nil once one opened. The page's error alone can't tell.
-  var lastFailure: T3TunnelFailure? { queue.sync { failure } }
+  var lastFailure: OceanTunnelFailure? { queue.sync { failure } }
 
   init(requestAccess: @escaping AccessRequest) {
     self.requestAccess = requestAccess
@@ -44,9 +44,9 @@ final class T3SocksListener {
       }
     }
     listener.newConnectionHandler = { [weak self] connection in
-      T3TunnelDiagnostics.shared.note { $0.accepted += 1 }
+      OceanTunnelDiagnostics.shared.note { $0.accepted += 1 }
       guard let self else { return connection.cancel() }
-      let socks = T3SocksConnection(
+      let socks = OceanSocksConnection(
         connection: connection,
         queue: queue,
         requestAccess: requestAccess,
@@ -70,16 +70,16 @@ final class T3SocksListener {
   }
 }
 
-enum T3TunnelFailure: String {
+enum OceanTunnelFailure: String {
   case environment
   case port
   case outdated
 }
 
-extension T3TunnelFailure {
+extension OceanTunnelFailure {
   /// The environment marks a dead or blocked port. A server from before the tunnel answers the
   /// route like any other page; anything else, such as a proxy's 502, means it is out of reach.
-  static func classify(status: Int?, portRefused: Bool) -> T3TunnelFailure {
+  static func classify(status: Int?, portRefused: Bool) -> OceanTunnelFailure {
     if portRefused { return .port }
     guard let status else { return .environment }
     return (200..<300).contains(status) || status == 404 ? .outdated : .environment
@@ -98,7 +98,7 @@ private func socksReply(_ code: UInt8) -> Data { Data([5, code, 0, 1, 0, 0, 0, 0
 private func isLoopbackName(_ name: String) -> Bool {
   let name = name.lowercased()
   if name == "localhost" || name.hasSuffix(".localhost") { return true }
-  if name == T3Loopback.standInHost { return true }
+  if name == OceanLoopback.standInHost { return true }
   if let address = IPv4Address(name) { return address.rawValue.first == 127 }
   if let address = IPv6Address(name) { return address.isLoopback }
   return false
@@ -134,26 +134,26 @@ private func parseConnect(_ data: [UInt8]) -> SocksRequest? {
   return .connect(port: port, consumed: end)
 }
 
-private final class T3SocksConnection {
+private final class OceanSocksConnection {
   private let connection: NWConnection
   private let queue: DispatchQueue
-  private let requestAccess: T3SocksListener.AccessRequest
-  private let onOutcome: (T3TunnelFailure?) -> Void
-  private let onClose: (T3SocksConnection) -> Void
+  private let requestAccess: OceanSocksListener.AccessRequest
+  private let onOutcome: (OceanTunnelFailure?) -> Void
+  private let onClose: (OceanSocksConnection) -> Void
   private var received: [UInt8] = []
   private var greeted = false
   private var tunnel: URLSessionWebSocketTask?
   private var closed = false
   // Plain HTTP only: the page names the stand-in host, the environment's servers expect localhost.
-  private var toServer = T3HostSwap(from: T3Loopback.standInHost, to: "localhost")
-  private var toPage = T3HostSwap(from: "localhost", to: T3Loopback.standInHost)
+  private var toServer = OceanHostSwap(from: OceanLoopback.standInHost, to: "localhost")
+  private var toPage = OceanHostSwap(from: "localhost", to: OceanLoopback.standInHost)
 
   init(
     connection: NWConnection,
     queue: DispatchQueue,
-    requestAccess: @escaping T3SocksListener.AccessRequest,
-    onOutcome: @escaping (T3TunnelFailure?) -> Void,
-    onClose: @escaping (T3SocksConnection) -> Void
+    requestAccess: @escaping OceanSocksListener.AccessRequest,
+    onOutcome: @escaping (OceanTunnelFailure?) -> Void,
+    onClose: @escaping (OceanSocksConnection) -> Void
   ) {
     self.connection = connection
     self.queue = queue
@@ -208,13 +208,13 @@ private final class T3SocksConnection {
       case nil:
         if isComplete || error != nil { close() } else { readHandshake() }
       case .refuse(let code):
-        T3TunnelDiagnostics.shared.note { $0.refused = "\(code)" }
+        OceanTunnelDiagnostics.shared.note { $0.refused = "\(code)" }
         finish(socksReply(code))
       case .connect(let port, let consumed):
         received.removeFirst(consumed)
-        T3TunnelDiagnostics.shared.note { $0.asked += 1 }
+        OceanTunnelDiagnostics.shared.note { $0.asked += 1 }
         requestAccess { [weak self] url in
-          T3TunnelDiagnostics.shared.note { url == nil ? ($0.denied += 1) : ($0.granted += 1) }
+          OceanTunnelDiagnostics.shared.note { url == nil ? ($0.denied += 1) : ($0.granted += 1) }
           self?.queue.async { self?.openTunnel(base: url, port: port) }
         }
       }
@@ -238,15 +238,15 @@ private final class T3SocksConnection {
     tunnel.resume()
     // A pong is the first sign the handshake succeeded; until then the page gets no reply.
     tunnel.sendPing { [weak self] error in
-      if let error { T3TunnelDiagnostics.shared.note { $0.tunnelError = error.localizedDescription } }
+      if let error { OceanTunnelDiagnostics.shared.note { $0.tunnelError = error.localizedDescription } }
       self?.queue.async {
         guard let self, !self.closed else { return }
         if error != nil {
           let response = tunnel.response as? HTTPURLResponse
           self.onOutcome(
-            T3TunnelFailure.classify(
+            OceanTunnelFailure.classify(
               status: response?.statusCode,
-              portRefused: response?.value(forHTTPHeaderField: "x-t3-tunnel-port-refused") != nil
+              portRefused: response?.value(forHTTPHeaderField: "x-ocean-tunnel-port-refused") != nil
             ))
           return self.finish(socksReply(replyFailure))
         }
@@ -330,7 +330,7 @@ private final class T3SocksConnection {
 /// Swaps one string for another of the same length within each chunk. Holding back a partial
 /// match could stall a reply ending in its first letters, so one split across chunks is missed;
 /// the Host header always arrives whole.
-struct T3HostSwap {
+struct OceanHostSwap {
   private let from: [UInt8]
   private let to: [UInt8]
   private(set) var isDecided = false
@@ -363,7 +363,7 @@ struct T3HostSwap {
 }
 
 // What the proxy saw, shown with the page error so a report carries it.
-final class T3TunnelDiagnostics {
+final class OceanTunnelDiagnostics {
   struct Counts {
     var accepted = 0
     var asked = 0
@@ -373,7 +373,7 @@ final class T3TunnelDiagnostics {
     var tunnelError = "-"
   }
 
-  static let shared = T3TunnelDiagnostics()
+  static let shared = OceanTunnelDiagnostics()
   private let lock = NSLock()
   private var counts = Counts()
 

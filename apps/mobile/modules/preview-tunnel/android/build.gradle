@@ -5,7 +5,7 @@ group = 'com.ocean.previewtunnel'
 version = '0.0.0'
 
 android {
-  namespace 'expo.modules.t3previewtunnel'
+  namespace 'expo.modules.oceanpreviewtunnel'
   compileSdk rootProject.ext.compileSdkVersion
 
   defaultConfig {
