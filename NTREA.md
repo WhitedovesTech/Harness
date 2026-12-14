@@ -12,6 +12,7 @@ Keep these checks in place; they protect release safety.
 
 - [apps/tauri/src-tauri/src/integrity.rs](apps/tauri/src-tauri/src/integrity.rs)
 - [apps/tauri/dist-splash/startup.js](apps/tauri/dist-splash/startup.js)
+- [apps/tauri/scripts/minisign.mjs](apps/tauri/scripts/minisign.mjs)
 - [apps/control/src/updateSignature.ts](apps/control/src/updateSignature.ts)
 - [apps/control/src/rateLimit.ts](apps/control/src/rateLimit.ts)
 - [apps/tauri/src-tauri/tauri.conf.json](apps/tauri/src-tauri/tauri.conf.json)
@@ -111,7 +112,7 @@ Find every marked spot with `git grep -n "NTREA:"`. Each section lists owning fi
 **What it covers:**
 
 - Staging writes `server/integrity.json` with SHA-256 digests for every regular file under `server/dist` and for `node/node.exe`. Paths are relative and sorted. Links and case collisions are rejected.
-- `release.mjs` signs the manifest with `cargo tauri signer sign`, producing `server/integrity.json.sig`. The shell verifies it with the updater public key compiled into `tauri.conf.json`.
+- `release.mjs` signs the manifest with `cargo tauri signer sign`, producing `server/integrity.json.sig`. The shell verifies it with the updater public key compiled into `tauri.conf.json`. The manifest key is `--manifest-key-file` (default `--key-file`), and the build stops before `cargo tauri build` if its key ID differs from that embedded pubkey.
 - At startup the shell checks the manifest signature, the exact app version, the exact covered file set, and every digest. It does this before any Node process starts.
 - Release launches use only the bundled Node binary and entry. Debug builds keep the development resolution path.
 - On failure the splash shows **This installation was modified; please reinstall**. Only a diagnostic category and the resource-relative path are logged.
@@ -217,7 +218,7 @@ The updater key lives in three places:
 
 An installed client trusts only the key it was built with, so rotation runs in this order:
 
-1. Ship a client release signed with the **old** key whose `tauri.conf.json` embeds the **new** public key. Keep the old private key until step 2 is done.
+1. Ship a client release signed with the **old** key whose `tauri.conf.json` embeds the **new** public key. Build it with `node apps/tauri/scripts/release.mjs <version> --key-file <old key> --manifest-key-file <new key>`. Updater artifacts use the old key, so old clients accept the download. The manifest uses the new key, so the installed app verifies it against its embedded pubkey. The build refuses a manifest key whose ID does not match the pubkey in `tauri.conf.json`. Keep the old private key until step 2 is done.
 2. Once that release is available to clients, set Control's `CONTROL_UPDATER_PUBLIC_KEY` to the new key. Sign later releases with the new private key.
 
 Switching Control first would make old clients reject every new update.

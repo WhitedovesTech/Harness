@@ -7,6 +7,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import { minisignKeyId } from "./minisign.mjs";
 import { DEFAULT_NODE_VERSION, stageServer } from "./stage-server.mjs";
 
 const __dirname = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
@@ -104,6 +105,8 @@ function parseArgs(argv) {
       args.notesFile = argv[++i];
     } else if (token === "--key-file") {
       args.keyFile = argv[++i];
+    } else if (token === "--manifest-key-file") {
+      args.manifestKeyFile = argv[++i];
     } else if (token === "--target-dir") {
       args.targetDir = argv[++i];
     } else if (token === "--repo") {
@@ -122,6 +125,9 @@ function parseArgs(argv) {
           "  --notes <text>           Release notes written to latest.json",
           "  --notes-file <path>      Read release notes from a file",
           `  --key-file <path>        Tauri updater private key (default: ${DEFAULT_KEY_FILE})`,
+          "  --manifest-key-file <path>  Key for server/integrity.json; must match the pubkey in",
+          "                           tauri.conf.json (default: --key-file). Its password is read",
+          "                           from OCEAN_MANIFEST_KEY_PASSWORD, else TAURI_SIGNING_PRIVATE_KEY_PASSWORD.",
           `  --target-dir <path>      Isolated Cargo target dir (default: ${DEFAULT_TARGET_DIR})`,
           `  --repo <owner/repo>      GitHub repo for asset URLs (default: ${DEFAULT_REPO})`,
           `  --node-version <ver>     Bundled Node.js LTS version (default: ${DEFAULT_NODE_VERSION})`,
@@ -143,13 +149,16 @@ async function main() {
   assertValidVersion(args.version);
 
   const keyFile = NodePath.resolve(args.keyFile);
+  const manifestKeyFile = NodePath.resolve(args.manifestKeyFile ?? args.keyFile);
   const targetDir = NodePath.resolve(args.targetDir);
   assertSafeTargetDir(targetDir);
 
-  if (!NodeFS.existsSync(keyFile)) {
-    throw new Error(
-      `Updater signing private key not found at ${keyFile}. Generate it with \`cargo tauri signer generate --write-keys "${keyFile}"\`.`,
-    );
+  for (const file of new Set([keyFile, manifestKeyFile])) {
+    if (!NodeFS.existsSync(file)) {
+      throw new Error(
+        `Updater signing private key not found at ${file}. Generate it with \`cargo tauri signer generate --write-keys "${file}"\`.`,
+      );
+    }
   }
 
   let notes = args.notes ?? `Ocean v${args.version}`;
@@ -188,26 +197,58 @@ async function main() {
   if (nodeCheck.error || nodeCheck.status !== 0)
     throw new Error("Staged node.exe failed --version");
 
-  // Read private key at build time without ever logging its contents.
+  // Read private keys at build time without ever logging their contents.
   const signingPrivateKey = (await NodeFSP.readFile(keyFile, "utf8")).trim();
   if (!signingPrivateKey) {
     throw new Error(`Updater signing private key file is empty: ${keyFile}`);
   }
+  const manifestPrivateKey = (await NodeFSP.readFile(manifestKeyFile, "utf8")).trim();
+  if (!manifestPrivateKey) {
+    throw new Error(`Manifest signing private key file is empty: ${manifestKeyFile}`);
+  }
 
+  // NTREA: The manifest is verified with the pubkey embedded in tauri.conf.json, not the updater key.
+  const manifestKeyPassword =
+    process.env.OCEAN_MANIFEST_KEY_PASSWORD ?? process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "";
   const signResult = NodeChildProcess.spawnSync(
     "cargo",
-    ["tauri", "signer", "sign", "--app-version", args.version, NodePath.join(resources, "server/integrity.json")],
+    [
+      "tauri",
+      "signer",
+      "sign",
+      "--app-version",
+      args.version,
+      NodePath.join(resources, "server/integrity.json"),
+    ],
     {
       cwd: tauriRoot,
       stdio: "inherit",
       env: {
         ...process.env,
-        TAURI_SIGNING_PRIVATE_KEY: signingPrivateKey,
-        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+        TAURI_SIGNING_PRIVATE_KEY: manifestPrivateKey,
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: manifestKeyPassword,
       },
     },
   );
   if (signResult.error || signResult.status !== 0) throw new Error("Manifest signing failed.");
+
+  // NTREA: Refuse a build whose manifest key is not the key the shell embeds, since the shell would reject it.
+  const manifestSignature = await NodeFSP.readFile(
+    NodePath.join(resources, "server/integrity.json.sig"),
+    "utf8",
+  );
+  const tauriConf = JSON.parse(
+    await NodeFSP.readFile(NodePath.join(srcTauriDir, "tauri.conf.json"), "utf8"),
+  );
+  const embeddedKeyId = minisignKeyId(tauriConf.plugins.updater.pubkey, "Ed", 42);
+  const manifestKeyId = minisignKeyId(manifestSignature, "ED", 74);
+  if (manifestKeyId !== embeddedKeyId) {
+    throw new Error(
+      `The manifest is signed with key ${manifestKeyId}, but tauri.conf.json embeds key ${embeddedKeyId}. ` +
+        "Installed clients would refuse this build. Sign the manifest with the embedded key " +
+        "(--manifest-key-file), or update tauri.conf.json first.",
+    );
+  }
 
   console.log(`[release] Running cargo tauri build into isolated target dir ${targetDir}...`);
   const buildResult = NodeChildProcess.spawnSync("cargo", ["tauri", "build", "--bundles", "nsis"], {
