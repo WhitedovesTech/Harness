@@ -18,3 +18,4 @@ export const LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY = "t3.pullRequests.listSco
 export const LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX = "t3.pullRequests.detail:";
 export const LEGACY_PULL_REQUEST_DETAIL_INDEX_KEY = "t3.pullRequests.recentDetails";
 export const LEGACY_COMPOSER_ATTACHMENT_DIRECTORY = "t3-composer-attachments";
+export const LEGACY_CONNECT_AUTHORIZATION = "t3-connect";

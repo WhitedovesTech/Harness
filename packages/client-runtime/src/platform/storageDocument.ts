@@ -8,6 +8,7 @@ import {
   ConnectionProfile,
 } from "../connection/catalog.ts";
 import { type ConnectionTarget, PersistedConnectionTarget } from "../connection/model.ts";
+import { LEGACY_CONNECT_AUTHORIZATION } from "@ocean/contracts/legacyNames";
 import * as TokenStore from "../authorization/tokenStore.ts";
 import { StoredPullRequestRoutingPermission } from "../connection/pullRequestRoutingPermissions.ts";
 
@@ -210,7 +211,7 @@ function withoutRemovedEntries(raw: unknown): unknown {
           !(
             typeof profile === "object" &&
             profile !== null &&
-            (profile as { authorization?: unknown }).authorization === "t3-connect"
+            (profile as { authorization?: unknown }).authorization === LEGACY_CONNECT_AUTHORIZATION
           ),
       )
     : document.profiles;

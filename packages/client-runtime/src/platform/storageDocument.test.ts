@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@ocean/contracts";
+import { LEGACY_CONNECT_AUTHORIZATION } from "@ocean/contracts/legacyNames";
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -187,7 +188,11 @@ describe("saved catalog documents from removed features", () => {
           [],
           [
             bearerProfile,
-            { ...bearerProfile, connectionId: "connect-1", authorization: "t3-connect" },
+            {
+              ...bearerProfile,
+              connectionId: "connect-1",
+              authorization: LEGACY_CONNECT_AUTHORIZATION,
+            },
           ],
         ),
       );
