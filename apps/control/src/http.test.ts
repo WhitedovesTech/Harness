@@ -743,11 +743,15 @@ test("limits accounts and downloads independently and resets windows", async () 
 
 test("limits IP requests without trusting forwarded headers", async () => {
   await using app = await start();
-  for (let i = 0; i < 600; i++) {
-    const response = await app.request("/v1/unknown", {
-      headers: { "x-forwarded-for": `192.0.2.${i % 255}` },
-    });
-    expect(response.status).toBe(404);
+  for (let batch = 0; batch < 600; batch += 50) {
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, (_, i) =>
+        app.request("/v1/unknown", {
+          headers: { "x-forwarded-for": `192.0.2.${(batch + i) % 255}` },
+        }),
+      ),
+    );
+    for (const response of responses) expect(response.status).toBe(404);
   }
   const response = await app.request("/v1/unknown", {
     headers: { "x-forwarded-for": "198.51.100.1" },
