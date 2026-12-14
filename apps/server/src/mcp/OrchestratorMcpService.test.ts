@@ -1,3 +1,4 @@
+import { LEGACY_THREAD_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -5455,7 +5456,7 @@ describe("OrchestratorMcpService thread lookup", () => {
       yield* Effect.gen(function* () {
         const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
         for (const link of [
-          `t3-thread://v2/${ref.environmentId}/${ref.threadId}`,
+          `${LEGACY_THREAD_LINK_PROTOCOL}://v2/${ref.environmentId}/${ref.threadId}`,
           formatThreadLink(ref, "Delegated task"),
           hostedThreadLink(ref),
         ]) {

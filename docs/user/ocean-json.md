@@ -21,7 +21,7 @@ Add `"$schema": "https://ocean.local/schema/ocean.json"` for editor autocomplete
   "iconPath": "assets/logo.svg",
   "defaultThreadEnvMode": "worktree",
   "worktreeSubmodules": "top-level",
-  "worktreeSparsePatternsPath": ".t3/sparse-checkout",
+  "worktreeSparsePatternsPath": ".ocean/sparse-checkout",
   "ignoreRepositories": ["vendor/big"],
   "scripts": [
     {
@@ -68,7 +68,7 @@ Import `ocean.json` scripts or define local actions in **Settings â†’ Projects â
 | Field                 | Description                                                                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                | Display name in the actions menu.                                                                                                         |
-| `command`             | Shell command run in a T3 terminal at the project root.                                                                                   |
+| `command`             | Shell command run in an Ocean terminal at the project root.                                                                               |
 | `icon`                | `"play"` (default), `"test"`, `"lint"`, `"configure"`, `"build"`, or `"debug"`.                                                           |
 | `runOnWorktreeCreate` | Runs automatically when a new worktree is created. Skipped for agent-initiated worktrees below **Full access**.                           |
 | `async`               | For `runOnWorktreeCreate` only: `true` (default) starts the agent immediately; `false` waits for the script to finish first.              |

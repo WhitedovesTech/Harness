@@ -266,15 +266,15 @@ def render_social_card() -> Image.Image:
 
 
 def main() -> None:
-    # Remove legacy t3-black-* files if present
+    # Remove legacy ocean-black-* files if present
     for old_name in [
-        "t3-black-web-apple-touch-180.png",
-        "t3-black-web-favicon-16x16.png",
-        "t3-black-web-favicon-32x32.png",
-        "t3-black-web-favicon.ico",
-        "t3-black-web-icon-192x192.png",
-        "t3-black-web-icon-512x512.png",
-        "t3-black-windows.ico",
+        "ocean-black-web-apple-touch-180.png",
+        "ocean-black-web-favicon-16x16.png",
+        "ocean-black-web-favicon-32x32.png",
+        "ocean-black-web-favicon.ico",
+        "ocean-black-web-icon-192x192.png",
+        "ocean-black-web-icon-512x512.png",
+        "ocean-black-windows.ico",
         "black-ios-1024.png",
         "black-macos-1024.png",
         "black-universal-1024.png",
@@ -377,7 +377,7 @@ def main() -> None:
     save_png(render_icon(1152, "nightly", rounded=True), mobile_assets / "android-splash-icon-nightly.png")
     save_png(render_icon(1152, "prod", rounded=True), mobile_assets / "android-splash-icon-prod.png")
 
-    widget_ocean = mobile_assets / "widget" / "T3Mark.svg"
+    widget_ocean = mobile_assets / "widget" / "OceanMark.svg"
     if widget_ocean.exists():
         widget_ocean.unlink()
     write_text(mobile_assets / "widget" / "OceanMark.svg", OCEAN_MARK_SVG)

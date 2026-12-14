@@ -93,7 +93,7 @@ class OceanNativeControlsModule : Module() {
     Function("getShowcaseScene") {
       val storedScene = appContext.reactContext
         ?.filesDir
-        ?.resolve("t3-showcase-scene")
+        ?.resolve("ocean-showcase-scene")
         ?.takeIf { it.isFile }
         ?.readText()
         ?.trim()
@@ -114,7 +114,7 @@ class OceanNativeControlsModule : Module() {
     Function("markShowcaseReady") { scene: String ->
       appContext.reactContext
         ?.filesDir
-        ?.resolve("t3-showcase-ready")
+        ?.resolve("ocean-showcase-ready")
         ?.writeText(scene)
     }
   }

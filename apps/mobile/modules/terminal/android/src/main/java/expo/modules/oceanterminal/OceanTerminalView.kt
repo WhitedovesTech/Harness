@@ -82,7 +82,7 @@ class OceanTerminalView(context: Context, appContext: AppContext) : ExpoView(con
     set(value) {
       if (field == value) return
       field = value
-      contentDescription = "t3-terminal-$value"
+      contentDescription = "ocean-terminal-$value"
       recreateTerminal()
     }
 

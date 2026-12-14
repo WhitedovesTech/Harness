@@ -730,14 +730,18 @@ describe("withMessageSenderNote", () => {
     senderThreadId: ThreadId.make("t"),
   } as const;
   it.each([
-    [thread, "Hi", '[Ocean: the agent in thread "t" sent this message, not the user.]\n\nHi'],
-    [thread, "", '[Ocean: the agent in thread "t" sent this message, not the user.]'],
+    [
+      thread,
+      "Hi",
+      '[Ocean: the agent in the Ocean thread "t" sent this message, not the user.]\n\nHi',
+    ],
+    [thread, "", '[Ocean: the agent in the Ocean thread "t" sent this message, not the user.]'],
     [thread, " /git/review staged", " /git/review staged"],
     [thread, "$deploy ship it", "$deploy ship it"],
     [
       thread,
       "$25 left",
-      '[Ocean: the agent in thread "t" sent this message, not the user.]\n\n$25 left',
+      '[Ocean: the agent in the Ocean thread "t" sent this message, not the user.]\n\n$25 left',
     ],
     [
       {
@@ -750,7 +754,7 @@ describe("withMessageSenderNote", () => {
         },
       },
       "Hi",
-      '[Ocean: the agent in thread "r" on linked environment "e" sent this message, not the user.]\n\nHi',
+      '[Ocean: the agent in the Ocean thread "r" on linked environment "e" sent this message, not the user.]\n\nHi',
     ],
     [
       { createdBy: "user", creationSource: "web", scheduledTaskId: ScheduledTaskId.make("s") },

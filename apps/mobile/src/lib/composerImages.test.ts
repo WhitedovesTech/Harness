@@ -1,3 +1,4 @@
+import { LEGACY_COMPOSER_ATTACHMENT_DIRECTORY } from "@ocean/contracts/legacyNames";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -127,7 +128,7 @@ vi.mock("./uuid", () => ({
 
 import { convertPastedImagesToAttachments, persistComposerAttachmentFile } from "./composerImages";
 
-const STORED = "file:///documents/t3-composer-attachments/attachment-id";
+const STORED = `file:///documents/${LEGACY_COMPOSER_ATTACHMENT_DIRECTORY}/attachment-id`;
 
 function oversizedPng(): string {
   const png = Buffer.alloc(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);

@@ -1,3 +1,4 @@
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import { describe, expect, it } from "vite-plus/test";
 import {
   CommandId,
@@ -179,7 +180,7 @@ describe("pending timeline messages", () => {
       path: "src/Checkout.tsx",
     };
     const context = { version: 1 as const, records: [record] };
-    const text = "[Checkout.tsx](t3-context://v1/mention/setup-file)";
+    const text = `[Checkout.tsx](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/mention/setup-file)`;
     const entries = appendPendingThreadMessages([], [], [{ ...pending("context"), text, context }]);
     const entry = entries[0];
     expect(entry?.type).toBe("message");

@@ -8,7 +8,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 
 ### Core concepts
 
-- **Host (Environment) vs. Clients**: A Ocean **server** runs on the machine that holds your code and provider CLIs (your laptop, desktop, workstation, or VPS). Your desktop app, browser, and phone are **clients** connected to one or more environments.
+- **Host (Environment) vs. Clients**: An Ocean **server** runs on the machine that holds your code and provider CLIs (your laptop, desktop, workstation, or VPS). Your desktop app, browser, and phone are **clients** connected to one or more environments.
 - **Ocean is not a harness**: It drives the agent harnesses you already have—Claude Code, Codex, Cursor, Grok Build, Google Antigravity, OpenCode, Kiro, Pi, Muse Code, fx, or any [ACP](./providers-acp.md) agent. You can switch providers or models mid-thread and even let one agent delegate tasks to another.
 - **Projects**: A project points to a folder on an environment (a single Git repo, a [multi-repo folder](./multi-repo-projects.md), or a plain folder). You can also start scratch threads [without a project](./thread-sidebar.md#start-without-a-project).
 - **Threads & Worktrees**: Each task gets its own **thread**. Run a thread in the project's main checkout, or choose **New worktree** to give it an isolated Git branch and working directory so multiple agents can work in parallel without stepping on each other.
@@ -28,7 +28,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 1. **Install Ocean** on the machine where your agents will run ([Install Ocean](./install.md)).
 2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
 3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `t3 up` on the host and pair over LAN or Tailscale ([Remote access](./remote-access.md)).
+4. **Optional — connect your phone or another computer**: Run `ocean up` on the host and pair over LAN or Tailscale ([Remote access](./remote-access.md)).
 
 ---
 
@@ -36,7 +36,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 
 ### Getting started
 
-- [Install Ocean](./install.md) — Desktop app, `t3` CLI, mobile app, WSL, and provider setup.
+- [Install Ocean](./install.md) — Desktop app, `ocean` CLI, mobile app, WSL, and provider setup.
 - [Welcome page](./welcome-page.md) — First-run setup and importing existing Claude, Codex, and Pi sessions.
 - [FAQ](./faq.md) — Common questions on pricing, subscriptions, privacy, limits, and troubleshooting.
 - [Threads from older Ocean versions](./thread-migration.md) — V1 → V2 database migration and recovery backups.
@@ -49,7 +49,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 - [Diffs and workspace files](./diffs.md) — Turn diffs, branch comparisons, commits view, file editor, and inline review comments.
 - [Source control](./source-control.md) — GitHub, GitLab, Forgejo/Gitea, Bitbucket, Azure DevOps, GitCafe, Cursor Origin, Linear issues, PR review guides, stacks, and PR watching.
 - [Activity log](./activity-log.md) — Inspecting tool calls, hiding work logs / Zen mode, and screen reader announcements.
-- [Subagents and delegation](./subagents.md) — Parallel T3-delegated and provider-native subagents.
+- [Subagents and delegation](./subagents.md) — Parallel Ocean-delegated and provider-native subagents.
 - [Context in portable handoffs](./portable-handoffs.md) — How conversation context transfers across provider switches and forks.
 - [Files in question answers](./question-attachments.md) — Attaching files and images when answering agent questions.
 - [Terminal](./terminal.md) — Integrated host terminals, scrollback limits, custom shells, and fish config.
@@ -68,7 +68,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 ### Projects, automation & customization
 
 - [Settings and project overrides](./project-settings.md) — Scope inheritance, pinning/archiving projects, worktree cleanup, scheduled tasks, and webhooks.
-- [Project configuration (`ocean.json`) and actions](./t3-json.md) — Checked-in repo config, setup/dev/settle scripts, and schema reference.
+- [Project configuration (`ocean.json`) and actions](./ocean-json.md) — Checked-in repo config, setup/dev/settle scripts, and schema reference.
 - [Projects with several repositories](./multi-repo-projects.md) — Multi-repo folders, external folders, submodules, and custom worktree layouts.
 - [Workflows](./workflows.md) — Durable multi-stage TypeScript workflows (Labs) with schedules, webhooks, and approvals.
 - [Text generation models](./text-generation.md) — Fast/cheap API models for titles, commits, PR descriptions, and voice cleanup.
@@ -93,7 +93,7 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 ### Remote, mobile & integrations
 
 - [Remote access](./remote-access.md) — LAN/Tailscale pairing, desktop SSH, multi-route failover, load balancing, and linked environments.
-- [Outside agents](./outside-agents.md) — Connecting Claude Code, Codex, ChatGPT, or bots to Ocean over MCP, plus `t3 thread` host scripting.
+- [Outside agents](./outside-agents.md) — Connecting Claude Code, Codex, ChatGPT, or bots to Ocean over MCP, plus `ocean thread` host scripting.
 - [Secrets](./secrets.md) — 1Password CLI references and private in-thread agent secret cards.
 - [Account Vault and project .env](./vault.md) — save reusable credentials for agents.
 - [1Password service account](./secrets-1password-service-account.md) — Headless 1Password setup with a service account token.
@@ -101,11 +101,11 @@ Ocean is an open-source control plane for coding agents. It gives the coding age
 
 ### Operations, monitoring & admin
 
-- [Running Ocean in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `t3 doctor`.
+- [Running Ocean in the background](./background-service.md) — Background user service, `service.env`, Linux OOM protection, and `ocean doctor`.
 - [Updating Ocean](./updating.md) — Updating desktop, servers, providers, Stable/Nightly tracks, and restart continuation.
 - [Usage and limits](./usage.md) — Token/cost tracking, custom model pricing, pooled subscription quotas, CLIProxyAPI hubs, and HTTP quota sources.
-- [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `t3 trace`.
-- [CLI reference (`t3`)](./cli.md) — Complete overview of `t3` subcommands.
+- [Maintenance, power, and diagnostics](./diagnostics.md) — Background activity profiles, keep awake, Diagnostics UI, and `ocean trace`.
+- [CLI reference (`ocean`)](./cli.md) — Complete overview of `ocean` subcommands.
 - [Product usage data and diagnostics](./telemetry.md) — Telemetry opt-outs, agent feedback, mobile diagnostics, and OTLP export.
-- [Triage an issue](./triage.md) — Letting an agent investigate a Ocean bug and draft an issue.
+- [Triage an issue](./triage.md) — Letting an agent investigate an Ocean bug and draft an issue.
 - [Managed policy](./managed-policy.md) — Machine-wide enterprise configuration via JSON, macOS profiles, and Windows GPO/registry.

@@ -477,8 +477,7 @@ export const EnvironmentConnectReachability = Schema.Union([
 export type EnvironmentConnectReachability = typeof EnvironmentConnectReachability.Type;
 
 /**
- * Sections of docs/user/t3-connect-troubleshooting.md. Each is the GitHub anchor of a
- * heading there; the test fails when a heading is renamed without updating this list.
+ * Anchors of the removed Ocean Connect troubleshooting guide. The wire type still carries them.
  */
 const OCEAN_CONNECT_TROUBLESHOOTING_SECTIONS = [
   "the-hosts-tunnel-is-offline",

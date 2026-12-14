@@ -105,7 +105,7 @@ const memorySample = Effect.fn("mobileMetrics.memory")(function* (
   label: string,
   out: string,
 ) {
-  const heap = yield* device.evaluate("__t3Behavior.heap()").pipe(
+  const heap = yield* device.evaluate("__oceanBehavior.heap()").pipe(
     Effect.map((value) => {
       // Older probes return the byte count itself.
       if (typeof value === "number") return value;
@@ -181,7 +181,7 @@ const measureOnce = Effect.fn("mobileMetrics.measureOnce")(function* (options: M
     long: { id: session.longThread, title: session.longTitle },
   };
   const supported = yield* device
-    .evaluate("typeof __t3Behavior.perfStart")
+    .evaluate("typeof __oceanBehavior.perfStart")
     .pipe(Effect.orElseSucceed(() => "undefined"));
   if (supported !== "function") {
     const reason = "this checkout's behavior probe has no perf window";
@@ -239,7 +239,7 @@ const measureOnce = Effect.fn("mobileMetrics.measureOnce")(function* (options: M
     soak.push({ iteration, case: name, heapMB: at.heapMB, processMB: at.processMB });
     // What the app retains, so heap growth can be traced to atoms or mounted components.
     const retention = yield* device
-      .evaluate("__t3Behavior.retention()")
+      .evaluate("__oceanBehavior.retention()")
       .pipe(Effect.orElseSucceed(() => null));
     if (typeof retention === "string")
       yield* Effect.promise(() =>

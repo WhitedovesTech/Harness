@@ -8,7 +8,7 @@ You need at least one installed, authenticated coding agent (provider) before st
 
 ## Command line
 
-Install the `t3` command to `~/.local/bin`:
+Install the `ocean` command to `~/.local/bin`:
 
 ```bash
 # macOS / Linux
@@ -20,23 +20,23 @@ curl -fsSL https://ocean.local/install.sh | sh
 irm https://ocean.local/install.ps1 | iex
 ```
 
-Set `OCEAN_CHANNEL=nightly` for nightly builds or `OCEAN_VERSION=<ver>` to pin a version. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
+Set `OCEAN_CHANNEL=nightly` for nightly builds or `OCEAN_VERSION=<ver>` to pin a version. To try once without installing, run `npx ocean@latest` (requires Node.js; always runs the latest stable release).
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `t3` (or `t3 ./my-project`)                                             |
-| Start server without browser  | `t3 serve`                                                              |
-| Set up remote access          | `t3 up` ([Remote access](./remote-access.md))                           |
-| Run in the background         | `t3 service install` ([Background service](./background-service.md))    |
-| Update                        | `t3 update`                                                             |
-| Reclaim database space        | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
-| Uninstall                     | `t3 uninstall`                                                          |
+| Task                          | Command                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| Start server and open web app | `ocean` (or `ocean ./my-project`)                                          |
+| Start server without browser  | `ocean serve`                                                              |
+| Set up remote access          | `ocean up` ([Remote access](./remote-access.md))                           |
+| Run in the background         | `ocean service install` ([Background service](./background-service.md))    |
+| Update                        | `ocean update`                                                             |
+| Reclaim database space        | `ocean doctor` ([Details](./background-service.md#reclaim-database-space)) |
+| Uninstall                     | `ocean uninstall`                                                          |
 
-If `t3` reports a server is already running, connect with `t3 pair` or pass a separate `--base-dir`. Run `t3 --help` for all commands.
+If `ocean` reports a server is already running, connect with `ocean pair` or pass a separate `--base-dir`. Run `ocean --help` for all commands.
 
 ### Intel Macs
 
-There is no standalone `t3` binary for Intel Macs. Build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
+There is no standalone `ocean` binary for Intel Macs. Build a server from source with `vp` ([development runbook](../operations/00_development.md#first-checkout)):
 
 ```bash
 git clone https://github.com/ocean-app/ocean
@@ -48,11 +48,11 @@ node apps/server/dist/bin.mjs
 
 The desktop app is a Tauri shell that bundles the server. Its installers are built and published by hand rather than by CI, so there is no download or package-manager install for it yet.
 
-### The `t3` command
+### The `ocean` command
 
-The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
+The desktop app bundles `ocean` and sets it up on first launch (manage anytime under **Settings → About → ocean command**). Use **Add to PATH** if needed, then open a new terminal.
 
-- **Open a folder in the running desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
+- **Open a folder in the running desktop app**: Run `ocean app` (or `ocean app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 
 ### Windows Subsystem for Linux
 
@@ -92,7 +92,7 @@ Open **Settings → Providers** (web or desktop), select the environment, and en
 If a working CLI times out during Ocean's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
 
 ```bash
-OCEAN_CODEX_PROBE_TIMEOUT_MS=60000 OCEAN_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
+OCEAN_CODEX_PROBE_TIMEOUT_MS=60000 OCEAN_CLAUDE_PROBE_TIMEOUT_MS=60000 ocean serve
 ```
 
 | Provider     | Environment variable                  |

@@ -254,7 +254,7 @@ public final class OceanTerminalView: ExpoView, UITextFieldDelegate, UIEditMenuI
 
   var terminalKey: String = "" {
     didSet {
-      accessibilityIdentifier = "t3-terminal-\(terminalKey)"
+      accessibilityIdentifier = "ocean-terminal-\(terminalKey)"
       if oldValue != terminalKey {
         resetSurface()
       }
@@ -966,7 +966,7 @@ public final class OceanTerminalView: ExpoView, UITextFieldDelegate, UIEditMenuI
   private func writeThemeConfigFile() -> String? {
     let configContents = "\(themeConfig)\nfont-size = \(String(format: "%g", Double(fontSize)))\n"
     let url = URL(fileURLWithPath: NSTemporaryDirectory())
-      .appendingPathComponent("t3-terminal-theme-\(appearance.rawValue).ghostty")
+      .appendingPathComponent("ocean-terminal-theme-\(appearance.rawValue).ghostty")
 
     do {
       if let existing = try? String(contentsOf: url, encoding: .utf8), existing == configContents {

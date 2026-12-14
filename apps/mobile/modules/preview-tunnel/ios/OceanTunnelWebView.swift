@@ -352,7 +352,7 @@ private struct WeakView {
 /// It is as long as `localhost`, so the proxy can swap the two in plain HTTP without
 /// changing a message's length.
 enum OceanLoopback {
-  static let standInHost = "t3lo.test"
+  static let standInHost = "oceanlo.test"
 
   static func isLoopbackHost(_ host: String) -> Bool {
     let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))

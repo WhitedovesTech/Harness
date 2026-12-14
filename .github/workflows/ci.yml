@@ -96,7 +96,7 @@ jobs:
         run: vp run --filter @ocean/source-control-github generate --check
 
       - name: Check generated Expo GraphQL operations
-        run: vp run --filter t3 generate --check
+        run: vp run --filter ocean generate --check
 
       - name: Check generated Linear GraphQL operations
         run: vp run --filter @ocean/issue-tracker-linear generate --check
@@ -153,7 +153,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           node apps/server/scripts/cli.ts build-exe
-          apps/server/dist-exe/t3 --version
+          apps/server/dist-exe/ocean --version
 
       # Browser tests run source modules; this boots the production chunk graph. The
       # build above already produced apps/web/dist, and the client waits about
@@ -198,7 +198,7 @@ jobs:
           cat "$RUNNER_TEMP/typecheck.log"
           exit "$(cat "$RUNNER_TEMP/typecheck-status")"
 
-  # Everything except `t3` (apps/server) and the web app, which has its own job
+  # Everything except `ocean` (apps/server) and the web app, which has its own job
   # below. `--parallel` drops the package dependency ordering that `vp run`
   # applies by default: these `test` tasks declare no `dependsOn` and resolve
   # workspace deps from source, so ordering only bought us idle runners between
@@ -234,7 +234,7 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@ocean/monorepo' --filter '!@ocean/web')
+          filters=(--filter '!ocean' --filter '!@ocean/monorepo' --filter '!@ocean/web')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done

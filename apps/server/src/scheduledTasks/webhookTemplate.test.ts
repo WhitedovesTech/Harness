@@ -1,3 +1,4 @@
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import { assert, describe, it } from "@effect/vitest";
 import { collectComposerContextReferences } from "@ocean/shared/composerContextReferences";
 import { SKILL_MENTION_PATTERN } from "@ocean/shared/composerInlineTokens";
@@ -62,8 +63,7 @@ describe("renderWebhookPrompt", () => {
   });
 
   it("keeps file, command, plugin and context mentions in a request inert", () => {
-    const text =
-      "see @secret.txt, [@sample](plugin://sample@debug) and [x](t3-context://v1/image/a), run /probe-skill now (@ext:x), mail dev@example.com\u3002@secret.txt";
+    const text = `see @secret.txt, [@sample](plugin://sample@debug) and [x](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/image/a), run /probe-skill now (@ext:x), mail dev@example.com\u3002@secret.txt`;
     const rendered = renderWebhookPrompt(
       "{{body.text}}",
       { ...githubPullRequest, bodyText: JSON.stringify({ text }) },

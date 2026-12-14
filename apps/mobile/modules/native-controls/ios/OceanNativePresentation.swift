@@ -75,7 +75,7 @@ final class OceanContextSheetSizeView: ExpoView {
         configuredSheet = sheet
         appliedHeight = contentHeight
         let height = contentHeight
-        let identifier = UISheetPresentationController.Detent.Identifier("t3-context-content")
+        let identifier = UISheetPresentationController.Detent.Identifier("ocean-context-content")
         sheet.animateChanges {
           sheet.detents = [.custom(identifier: identifier) { context in
             min(height, context.maximumDetentValue * 0.92)

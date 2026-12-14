@@ -573,7 +573,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                                 setExpanded((value) => ({ ...value, [section]: !value[section] }));
                             }}
                           >
-                            <Text className="text-sm font-t3-semibold text-foreground-muted">
+                            <Text className="text-sm font-ocean-semibold text-foreground-muted">
                               {gt("{section} ({count})", {
                                 section: m(SECTION_LABELS[item.section]),
                                 count:
