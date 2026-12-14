@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import {
   ASSISTANT_CITATION_CONTEXT_LENGTH,
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
@@ -33,8 +34,9 @@ const citation: AssistantCitation = {
   suffix: " After the quote.",
 };
 
-const legacyHref =
-  "t3-citation://v1/a/b/c?text=A+quote+%26+a+newline.%0A&start=0&end=21&prefix=&suffix=+Next.";
+const legacyHref = `${LEGACY_CITATION_LINK_PROTOCOL}://v1/a/b/c?text=A+quote+%26+a+newline.%0A&start=0&end=21&prefix=&suffix=+Next.`;
+// What the current writer emits for the same citation.
+const currentHref = legacyHref.replace(`${LEGACY_CITATION_LINK_PROTOCOL}:`, "ocean-citation:");
 const legacyCitation: AssistantCitation = {
   version: 1,
   environmentId: EnvironmentId.make("a"),
@@ -56,16 +58,18 @@ function readProviderContext(expanded: string): unknown {
 describe("assistant citation references", () => {
   it("preserves legacy v1 link bytes without adding a comment", () => {
     expect(parseAssistantCitationHref(legacyHref)).toStrictEqual(legacyCitation);
-    expect(formatAssistantCitationHref(legacyCitation)).toBe(legacyHref);
-    expect(formatAssistantCitationHref({ ...legacyCitation, comment: undefined })).toBe(legacyHref);
-    expect(serializeAssistantCitation(legacyCitation)).toBe(`[Assistant quote](${legacyHref})`);
+    expect(formatAssistantCitationHref(legacyCitation)).toBe(currentHref);
+    expect(formatAssistantCitationHref({ ...legacyCitation, comment: undefined })).toBe(
+      currentHref,
+    );
+    expect(serializeAssistantCitation(legacyCitation)).toBe(`[Assistant quote](${currentHref})`);
   });
 
   it("round-trips complete quote data without a server origin", () => {
     const href = formatAssistantCitationHref(citation);
     expect(parseAssistantCitationHref(href)).toEqual(citation);
     expect(href).toMatch(
-      /^t3-citation:\/\/v1\/environment%2Fremote\/thread%3Aone\/assistant%3Fone\?/,
+      /^ocean-citation:\/\/v1\/environment%2Fremote\/thread%3Aone\/assistant%3Fone\?/,
     );
     expect(href).not.toContain("localhost");
     const marker = serializeAssistantCitation(citation);
@@ -91,11 +95,11 @@ describe("assistant citation references", () => {
   });
 
   it.each([
-    "t3-citation://v2/a/b/c?text=quote&start=0&end=5&prefix=&suffix=",
-    "t3-citation://v1/a/b/c?text=quote&start=5&end=0&prefix=&suffix=",
-    "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&text=other",
-    "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&unknown=value",
-    "t3-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&comment=one&comment=two",
+    "ocean-citation://v2/a/b/c?text=quote&start=0&end=5&prefix=&suffix=",
+    "ocean-citation://v1/a/b/c?text=quote&start=5&end=0&prefix=&suffix=",
+    "ocean-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&text=other",
+    "ocean-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&unknown=value",
+    "ocean-citation://v1/a/b/c?text=quote&start=0&end=5&prefix=&suffix=&comment=one&comment=two",
   ])("leaves invalid or unsupported references unchanged: %s", (href) => {
     expect(parseAssistantCitationHref(href)).toBeNull();
     const prompt = `[Assistant quote](${href})`;
@@ -180,7 +184,7 @@ describe("assistant citation references", () => {
 
       expect(cleared).toStrictEqual(legacyCitation);
       expect(cleared).not.toHaveProperty("comment");
-      expect(formatAssistantCitationHref(cleared)).toBe(legacyHref);
+      expect(formatAssistantCitationHref(cleared)).toBe(currentHref);
       expect(withAssistantCitationComment(legacyCitation, comment)).toStrictEqual(legacyCitation);
       expect(original.comment).toBe("Please change this");
     },
@@ -218,7 +222,7 @@ describe("assistant citation references", () => {
     expect(expanded).toContain("citation.comment is a user-authored request or comment");
     expect(expanded.match(/<\/assistant_citations>/g)).toHaveLength(1);
     expect(expanded).not.toContain("<other>");
-    expect(expanded).not.toContain("t3-citation://");
+    expect(expanded).not.toContain("ocean-citation://");
   });
 
   it("includes bound comments in plain-text titles and stash previews without escaping", () => {
