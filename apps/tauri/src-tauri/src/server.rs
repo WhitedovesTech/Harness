@@ -17,6 +17,7 @@ const READINESS_PATH: &str = "/.well-known/t3/desktop-readiness";
 
 type HmacSha256 = Hmac<Sha256>;
 
+#[cfg(test)]
 fn readiness_proof(secret: &str, challenge: &str) -> String {
     let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
     mac.update(format!("t3-desktop-readiness:{challenge}").as_bytes());
@@ -129,11 +130,13 @@ pub fn rewrite_pairing_url(raw: &str, expected_port: u16) -> Result<String, Stri
 }
 
 /// Resolve the Node executable: `OCEAN_NODE_BIN`, bundled `node/node.exe` (or `node/node`), or `node` on PATH.
+#[cfg(debug_assertions)]
 pub fn resolve_node_bin(resource_dir: Option<&Path>) -> PathBuf {
     let env_override = std::env::var("OCEAN_NODE_BIN").ok();
     resolve_node_bin_from(resource_dir, env_override.as_deref())
 }
 
+#[cfg(any(debug_assertions, test))]
 pub fn resolve_node_bin_from(resource_dir: Option<&Path>, env_override: Option<&str>) -> PathBuf {
     if let Some(explicit) = env_override.map(str::trim).filter(|s| !s.is_empty()) {
         return PathBuf::from(explicit);
@@ -173,6 +176,7 @@ pub fn is_exact_managed_origin(url: &Url, server_port: u16) -> bool {
 }
 
 /// Resolve `apps/server/dist/bin.mjs` from env override, bundled resources, or workspace.
+#[cfg(debug_assertions)]
 pub fn resolve_server_entry(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     if let Ok(explicit) = std::env::var("OCEAN_SERVER_ENTRY") {
         let trimmed = explicit.trim();
