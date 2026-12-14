@@ -56,10 +56,10 @@ function BudgetMeter({
   return (
     <View className="gap-1.5 rounded-xl bg-subtle p-3">
       <View className="flex-row justify-between gap-2">
-        <Text className="shrink text-sm font-t3-medium text-foreground">
+        <Text className="shrink text-sm font-app-medium text-foreground">
           {budget.label ?? gt("Local quota")}
         </Text>
-        <Text className="text-sm font-t3-medium text-foreground">
+        <Text className="text-sm font-app-medium text-foreground">
           {gt("{remaining}% left", { remaining: progress.remainingPercent })}
         </Text>
       </View>
@@ -131,7 +131,7 @@ function ProviderMeter({
       <View className="flex-row items-center gap-2">
         <ProviderIcon provider={provider.driver} size={20} />
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-t3-medium text-foreground">{label}</Text>
+          <Text className="text-base font-app-medium text-foreground">{label}</Text>
           <Text className="text-xs text-foreground-muted">{environmentLabel}</Text>
         </View>
       </View>
@@ -169,7 +169,7 @@ function ProviderMeter({
             const modelBudget = budgets[usageBudgetTargetId(provider.driver, model.model)];
             return (
               <View key={model.model} className="gap-1.5 border-t border-border-subtle pt-2">
-                <Text className="text-sm font-t3-medium text-foreground">{model.model}</Text>
+                <Text className="text-sm font-app-medium text-foreground">{model.model}</Text>
                 <Text className="text-xs text-foreground-muted">
                   {gt("{tokens} tokens · {cost}", {
                     tokens: formatTokens(model.totalTokens),

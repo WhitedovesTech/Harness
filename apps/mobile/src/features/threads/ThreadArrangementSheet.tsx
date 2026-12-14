@@ -596,7 +596,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
                   >
                     <Text
                       numberOfLines={visiblePreview.destination?.section ? 1 : 2}
-                      className="text-base font-t3-medium"
+                      className="text-base font-app-medium"
                     >
                       {visiblePreview.thread.title}
                     </Text>
