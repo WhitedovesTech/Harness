@@ -91,13 +91,13 @@ it.live(
       expect(result._tag, "an unavailable cleanup shell must fail uninstall").toBe("Failure");
       const [, args, options] = spawned[0]!;
       expect(args.at(-1)).toBe(
-        '""%T3_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
+        '""%OCEAN_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%OCEAN_UNINSTALL_RUNTIME%""',
       );
       expect(options).toMatchObject({
         cwd: String.raw`C:\Windows\System32`,
         env: {
-          T3_UNINSTALL_PING: String.raw`C:\Windows\System32\ping.exe`,
-          T3_UNINSTALL_RUNTIME: runtimeDir,
+          OCEAN_UNINSTALL_PING: String.raw`C:\Windows\System32\ping.exe`,
+          OCEAN_UNINSTALL_RUNTIME: runtimeDir,
         },
       });
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NetService.layer))),
@@ -115,7 +115,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("ocean uninstall 
       label: "leaves a service that serves another home by the time it is removed",
       otherFromRead: 2,
       removed: [],
-      output: "Left the background service: it now serves another T3 home.",
+      output: "Left the background service: it now serves another Ocean home.",
     },
   ])("$label", (input) =>
     Effect.gen(function* () {

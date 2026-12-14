@@ -64,7 +64,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
     }),
   );
 
-  it.effect("keeps the arguments, so root runs setup on the same T3 home", () =>
+  it.effect("keeps the arguments, so root runs setup on the same Ocean home", () =>
     Effect.gen(function* () {
       const args = ["--base-dir", "/srv/ocean home"];
       const bin = yield* pathWithT3;
@@ -101,8 +101,8 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
       yield* fs.writeFileString(shim, "#!/bin/sh\n", { mode: 0o755 });
       const desktop = {
-        node: "/tmp/.mount_T3abc/ocean",
-        entry: "/tmp/.mount_T3abc/resources/app.asar/apps/server/dist/bin.mjs",
+        node: "/tmp/.mount_Oceanabc/ocean",
+        entry: "/tmp/.mount_Oceanabc/resources/app.asar/apps/server/dist/bin.mjs",
         env: { OCEAN_CLI_PATH: shim },
       };
 
@@ -192,14 +192,17 @@ it.layer(NodeServices.layer)("host CLI commands", (it) => {
         'ocean doctor "--base-dir" "C:\\Users\\Jane Doe\\.ocean"',
       );
       expect(
-        (yield* resolveHostCliCommand("doctor", ["--base-dir", "C:\\T3\\\u201CArchive\u201D"]).pipe(
+        (yield* resolveHostCliCommand("doctor", [
+          "--base-dir",
+          "C:\\Ocean\\\u201CArchive\u201D",
+        ]).pipe(
           Effect.provideService(HostProcess.Platform, "win32"),
           Effect.provideService(HostProcess.Environment, { PATH: "" }),
           Effect.provideService(HostProcess.ExecutablePath, "C:\\ocean.exe"),
           Effect.provideService(HostProcess.Arguments, ["C:\\ocean.exe", "C:\\bin.mjs"]),
           Effect.provideService(HostProcess.IsExecutable, false),
         )).command,
-      ).toBe('ocean doctor "--base-dir" "C:\\T3\\\u201C\u201CArchive\u201D\u201D"');
+      ).toBe('ocean doctor "--base-dir" "C:\\Ocean\\\u201C\u201CArchive\u201D\u201D"');
       expect((yield* hostCommand("linux", { OCEAN_CLI_PATH: shim })).command).toMatch(
         / doctor --base-dir 'C:\\Users\\Jane Doe\\\.ocean'$/,
       );

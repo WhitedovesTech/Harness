@@ -87,7 +87,7 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
           runner.run({
             command: npmPath,
             // Named fields keep the output small; the full package document grows with every release.
-            args: ["view", "--global", "--json", `t3@${spec}`, "version", "ocean"],
+            args: ["view", "--global", "--json", `ocean@${spec}`, "version", "ocean"],
             timeout: Duration.seconds(15),
             maxOutputBytes: 256 * 1024,
           }),
