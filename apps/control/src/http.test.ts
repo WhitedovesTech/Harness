@@ -494,6 +494,24 @@ test("Tauri manifests and installer downloads require a user session and a publi
   expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
   expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
   expect(await stored()).toBe(false);
+  // The file is gone, so the withdrawn row cannot be made latest again and offers no actions.
+  expect((await admin.form("releases/publish", { id })).status).toBe(409);
+  const withdrawnPage = await (await admin.read("releases")).text();
+  expect(withdrawnPage).toContain("Withdrawn");
+  expect(withdrawnPage).not.toContain('action="/admin/releases/publish"');
+  expect(withdrawnPage).not.toContain('action="/admin/releases/withdraw"');
+});
+
+test("a fresh Control database records release withdrawal", async () => {
+  await using app = await start();
+  using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+  expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+  expect(
+    db
+      .prepare("PRAGMA table_info(releases)")
+      .all()
+      .map((column) => column.name),
+  ).toContain("withdrawn_at");
 });
 
 test("a client that stalls its request body is cut off", async () => {
