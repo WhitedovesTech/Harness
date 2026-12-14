@@ -1,27 +1,32 @@
 import {
-  T3_PROJECT_FILE_NAME,
+  PROJECT_CONFIG_FILE_NAME,
   type EnvironmentId,
-  type T3ProjectFile,
-  type T3ProjectFileScript,
+  type ProjectConfig,
+  type ProjectConfigScript,
 } from "@ocean/contracts";
-import { parseT3ProjectFile } from "@ocean/shared/t3ProjectFile";
+import { parseProjectConfig } from "@ocean/shared/projectConfig";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 
-const NO_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
+const NO_SCRIPTS: ReadonlyArray<ProjectConfigScript> = [];
 
-export interface T3ProjectFileState {
+export interface ProjectConfigState {
   status: "loading" | "missing" | "invalid" | "valid";
-  file: T3ProjectFile | null;
-  scripts: ReadonlyArray<T3ProjectFileScript>;
+  file: ProjectConfig | null;
+  scripts: ReadonlyArray<ProjectConfigScript>;
   refresh: () => void;
 }
 
-export function useT3ProjectFileState(
+export function useProjectConfigState(
   environmentId: EnvironmentId,
   cwd: string | null,
-): T3ProjectFileState {
-  const query = useProjectFileQuery(environmentId, cwd ?? "", T3_PROJECT_FILE_NAME, cwd !== null);
+): ProjectConfigState {
+  const query = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    PROJECT_CONFIG_FILE_NAME,
+    cwd !== null,
+  );
   const contents = query.data && !query.data.truncated ? query.data.contents : null;
   const isPending = query.isPending;
   const refresh = query.refresh;
@@ -33,7 +38,7 @@ export function useT3ProjectFileState(
       refresh,
     } as const;
   }
-  const file = parseT3ProjectFile(contents);
+  const file = parseProjectConfig(contents);
   if (file === null) {
     return { status: "invalid", file: null, scripts: NO_SCRIPTS, refresh } as const;
   }
