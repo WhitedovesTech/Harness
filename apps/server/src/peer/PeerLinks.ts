@@ -228,7 +228,7 @@ const probeFailure = (
   }
   return new PeerLinkError({
     reason: "not_an_ocean_environment",
-    message: `${origin} answered, but not as a Ocean environment this version understands.`,
+    message: `${origin} answered, but not as an Ocean environment this version understands.`,
   });
 };
 
@@ -554,7 +554,7 @@ const make = Effect.gen(function* () {
     if (!linkLimitsHold(peer)) {
       return yield* new PeerLinkError({
         reason: "incompatible",
-        message: `${peer.label} runs a Ocean version that cannot keep a linked agent's limits. Update it, then link again.`,
+        message: `${peer.label} runs an Ocean version that cannot keep a linked agent's limits. Update it, then link again.`,
       });
     }
     const issued = yield* signIn(primary, input, `${LINK_CLIENT_NAME_PREFIX}${self.label}`);
@@ -777,7 +777,7 @@ const make = Effect.gen(function* () {
       if (!linkLimitsHold(peer)) {
         return yield* new PeerLinkError({
           reason: "incompatible",
-          message: `${link.label} runs a Ocean version that cannot keep a linked agent's limits. Update it, then link again.`,
+          message: `${link.label} runs an Ocean version that cannot keep a linked agent's limits. Update it, then link again.`,
         });
       }
       return {

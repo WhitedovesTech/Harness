@@ -152,7 +152,7 @@ it.each([
   ["a single quote", "/home/theo/Theo's Ocean"],
   ["a backslash", "/home/theo/Ocean\\Data"],
   ["a newline", "/home/theo/Ocean\nData"],
-])("renders a loadable unit, or refuses, for a Ocean home with %s", (_, baseDir) => {
+])("renders a loadable unit, or refuses, for an Ocean home with %s", (_, baseDir) => {
   let unit: string;
   try {
     unit = BootService.renderBootServiceUnit({

@@ -1169,7 +1169,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  it.effect("a git read in flight during a Ocean git action does not outlive it", () =>
+  it.effect("a git read in flight during an Ocean git action does not outlive it", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("ocean-git-manager-");
       yield* initRepo(repoDir);
