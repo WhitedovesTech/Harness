@@ -21,3 +21,4 @@ export const LEGACY_COMPOSER_ATTACHMENT_DIRECTORY = "t3-composer-attachments";
 export const LEGACY_CONNECT_AUTHORIZATION = "t3-connect";
 export const LEGACY_MCP_SERVER_LABELS = ["t3-code", "t3_code"] as const;
 export const LEGACY_PROMPT_TAG_PREFIX = "t3_code_";
+export const LEGACY_MCP_TOOL_PREFIX = "t3_";
