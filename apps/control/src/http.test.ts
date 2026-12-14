@@ -494,6 +494,24 @@ test("Tauri manifests and installer downloads require a user session and a publi
   expect((await app.api("GET", check + "1.0.0", undefined, token)).status).toBe(204);
   expect((await app.api("GET", "/downloads/" + id, undefined, token)).status).toBe(404);
   expect(await stored()).toBe(false);
+  // The file is gone, so the withdrawn row cannot be made latest again and offers no actions.
+  expect((await admin.form("releases/publish", { id })).status).toBe(409);
+  const withdrawnPage = await (await admin.read("releases")).text();
+  expect(withdrawnPage).toContain("Withdrawn");
+  expect(withdrawnPage).not.toContain('action="/admin/releases/publish"');
+  expect(withdrawnPage).not.toContain('action="/admin/releases/withdraw"');
+});
+
+test("a fresh Control database records release withdrawal", async () => {
+  await using app = await start();
+  using db = new NodeSqlite.DatabaseSync(NodePath.join(app.directory, "control.sqlite"));
+  expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+  expect(
+    db
+      .prepare("PRAGMA table_info(releases)")
+      .all()
+      .map((column) => column.name),
+  ).toContain("withdrawn_at");
 });
 
 test("a client that stalls its request body is cut off", async () => {
@@ -725,11 +743,15 @@ test("limits accounts and downloads independently and resets windows", async () 
 
 test("limits IP requests without trusting forwarded headers", async () => {
   await using app = await start();
-  for (let i = 0; i < 600; i++) {
-    const response = await app.request("/v1/unknown", {
-      headers: { "x-forwarded-for": `192.0.2.${i % 255}` },
-    });
-    expect(response.status).toBe(404);
+  for (let batch = 0; batch < 600; batch += 50) {
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, (_, i) =>
+        app.request("/v1/unknown", {
+          headers: { "x-forwarded-for": `192.0.2.${(batch + i) % 255}` },
+        }),
+      ),
+    );
+    for (const response of responses) expect(response.status).toBe(404);
   }
   const response = await app.request("/v1/unknown", {
     headers: { "x-forwarded-for": "198.51.100.1" },

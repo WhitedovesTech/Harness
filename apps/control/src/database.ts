@@ -104,11 +104,14 @@ function openDatabase(filename: string) {
     db.exec("PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF; PRAGMA journal_mode = WAL;");
     transaction(() => {
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version === 0) db.exec(migration);
-      if (version === 0 || version === 1) {
-        db.exec("ALTER TABLE devices ADD COLUMN last_ip TEXT; PRAGMA user_version = 2;");
-      } else if (version !== 2) {
+      if (typeof version !== "number" || version > 3) {
         throw new Error("Unsupported Ocean Control database version.");
+      }
+      if (version === 0) db.exec(migration);
+      if (version <= 1)
+        db.exec("ALTER TABLE devices ADD COLUMN last_ip TEXT; PRAGMA user_version = 2;");
+      if (version <= 2) {
+        db.exec("ALTER TABLE releases ADD COLUMN withdrawn_at INTEGER; PRAGMA user_version = 3;");
       }
     });
   } catch (error) {

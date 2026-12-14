@@ -17,6 +17,18 @@ const repoRoot = NodePath.resolve(tauriRoot, "../..");
 const defaultOutDir = NodePath.join(tauriRoot, "src-tauri/resources");
 const defaultCacheDir = NodePath.join(tauriRoot, ".cache/node");
 
+// NTREA: A shipped script or stylesheet may not point at a source map, at a line start or as
+// trailing code on its last line. A mid-file string literal is not a directive.
+const SOURCE_MAP_SCANNED_FILE = /\.(?:js|mjs|cjs|css)$/;
+const SOURCE_MAP_DIRECTIVE = /\/[/*][#@][ \t]*sourceMappingURL=/;
+const SOURCE_MAP_LINE_START = /^[ \t]*\/[/*][#@][ \t]*sourceMappingURL=/m;
+export function hasSourceMapReference(fileName, text) {
+  if (!SOURCE_MAP_SCANNED_FILE.test(fileName)) return false;
+  if (SOURCE_MAP_LINE_START.test(text)) return true;
+  const lastLine = text.split(/\r?\n/).findLast((line) => line.trim() !== "") ?? "";
+  return SOURCE_MAP_DIRECTIVE.test(lastLine);
+}
+
 export const DEFAULT_NODE_VERSION = "24.23.0";
 const PINNED_NODE_SHA256 = {
   "node-v24.23.0-win-x64.zip": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
@@ -474,8 +486,8 @@ export async function stageServer(options = {}) {
         else if (entry.isFile()) {
           if (entry.name.endsWith(".map")) throw new Error(`Source map in release: ${path}`);
           if (
-            /\.(?:js|mjs|css)$/.test(entry.name) &&
-            /^[ \t]*\/[/*][#@][ \t]*sourceMappingURL=/m.test(await NodeFSP.readFile(path, "utf8"))
+            SOURCE_MAP_SCANNED_FILE.test(entry.name) &&
+            hasSourceMapReference(entry.name, await NodeFSP.readFile(path, "utf8"))
           ) {
             throw new Error(`Source map reference in release: ${path}`);
           }

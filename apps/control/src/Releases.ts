@@ -42,6 +42,7 @@ interface Release {
   readonly size: number;
   readonly created_at: number;
   readonly published_at: number | null;
+  readonly withdrawn_at: number | null;
   readonly latest: number;
 }
 
@@ -119,6 +120,8 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
       db.transaction(() => {
         const release = db.get<Release>("SELECT * FROM releases WHERE id = ?", id);
         if (!release) throw new ControlError({ code: "not_found" });
+        // A withdrawn row's artifact file is gone, so it must not be pointed at again.
+        if (release.withdrawn_at !== null) throw new ControlError({ code: "conflict" });
         db.run("UPDATE releases SET latest = 0 WHERE target = ? AND latest = 1", release.target);
         db.run(
           "UPDATE releases SET latest = 1, published_at = COALESCE(published_at, ?) WHERE id = ?",
@@ -133,7 +136,11 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
     const withdrawn = yield* attempt(() => {
       const release = db.get<{ id: string }>("SELECT id FROM releases WHERE id = ?", id);
       if (!release) throw new ControlError({ code: "not_found" });
-      const result = db.run("UPDATE releases SET latest = 0, published_at = NULL WHERE id = ?", id);
+      const result = db.run(
+        "UPDATE releases SET latest = 0, published_at = NULL, withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?",
+        clock.currentTimeMillisUnsafe(),
+        id,
+      );
       if (!result.changes) throw new ControlError({ code: "not_found" });
       return release;
     });
