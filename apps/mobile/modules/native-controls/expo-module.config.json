@@ -1,0 +1,20 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OceanNativeControlsModule", "OceanKeyboardCommandsModule"],
+    "appDelegateSubscribers": [
+      "OceanWorkspaceOrientationSubscriber",
+      "OceanMenuDismissTouchGateSubscriber",
+      "OceanBackgroundGraceSubscriber"
+    ]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.oceannativecontrols.OceanNativeControlsModule",
+      "expo.modules.oceannativecontrols.OceanWorkspaceNavigationModule",
+      "expo.modules.oceannativecontrols.OceanKeyboardCommandsModule",
+      "expo.modules.oceannativecontrols.OceanFoldPostureModule",
+      "expo.modules.oceannativecontrols.OceanSecretInputModule"
+    ]
+  }
+}
