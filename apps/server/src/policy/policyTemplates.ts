@@ -249,7 +249,7 @@ export function windowsAdmx(): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
-    <target prefix="ocean" namespace="T3Tools.Policies.Ocean" />
+    <target prefix="ocean" namespace="Ocean.Policies.App" />
   </policyNamespaces>
   <resources minRequiredRevision="1.0" />
   <supportedOn>

@@ -427,7 +427,7 @@ export async function stageServer(options = {}) {
 
   // The server resolves dist/resource-monitor/<platform>-<arch>/; without it Usage > System stays empty.
   // This bundle targets win-x64 only, like the Node runtime above.
-  const monitorName = "t3-resource-monitor.exe";
+  const monitorName = "ocean-resource-monitor.exe";
   const monitorCrate = NodePath.join(repoRoot, "native/resource-monitor");
   console.log("[stage-server] Building the native resource monitor...");
   runSyncChecked("cargo", ["build", "--release", "--locked"], { cwd: monitorCrate });
