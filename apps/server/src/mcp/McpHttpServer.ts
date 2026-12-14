@@ -60,7 +60,7 @@ import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
 import { HTML_RENDER_TOOL_NAME } from "@ocean/shared/htmlRender";
-import { compactT3McpToolOutput } from "@ocean/shared/toolOutput";
+import { compactOceanMcpToolOutput } from "@ocean/shared/toolOutput";
 import * as McpProviderSessions from "@ocean/provider-core/server/McpProviderSessions";
 import { MCP_TOOL_EXPOSURE_HEADER } from "@ocean/provider-core/server/mcpSession";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
@@ -1305,7 +1305,7 @@ const withToolResultCapture = Effect.fn("McpHttpServer.withToolResultCapture")(f
               }
               const output =
                 exit._tag === "Success"
-                  ? compactT3McpToolOutput(toolName, exit.value)
+                  ? compactOceanMcpToolOutput(toolName, exit.value)
                   : { isError: true };
               return output === undefined
                 ? Effect.void

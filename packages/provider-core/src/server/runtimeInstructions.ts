@@ -8,7 +8,7 @@ export { resolveContextLevel } from "../contextLevel.ts";
 export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `ocean_feedback` only when the user asks you to send Ocean feedback.",
-  auto: "`ocean_feedback` reports are wanted and cheap. Send one, then continue, when a Ocean tool or `ocean` command fails or gives a wrong result, the user corrects how you use Ocean, or a Ocean capability you looked for is missing. Once per problem; also when the user asks. Only about Ocean, never the user's code or other tools.",
+  auto: "`ocean_feedback` reports are wanted and cheap. Send one, then continue, when an Ocean tool or `ocean` command fails or gives a wrong result, the user corrects how you use Ocean, or an Ocean capability you looked for is missing. Once per problem; also when the user asks. Only about Ocean, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
 
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */

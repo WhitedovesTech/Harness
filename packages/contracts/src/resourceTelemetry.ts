@@ -31,7 +31,7 @@ export const ResourceTelemetryProcessCategory = Schema.Literals([
   "terminal-root",
   "desktop-shell",
   "resource-monitor",
-  "unknown-t3",
+  "unknown-ocean",
 ]);
 export type ResourceTelemetryProcessCategory = typeof ResourceTelemetryProcessCategory.Type;
 
@@ -444,7 +444,7 @@ export const ResourceTelemetryGroups = Schema.Struct({
   backend: ResourceTelemetryAggregate,
   desktopShell: ResourceTelemetryAggregate,
   monitor: ResourceTelemetryAggregate,
-  allT3: ResourceTelemetryAggregate,
+  allOcean: ResourceTelemetryAggregate,
 });
 export type ResourceTelemetryGroups = typeof ResourceTelemetryGroups.Type;
 

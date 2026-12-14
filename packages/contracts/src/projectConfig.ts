@@ -28,7 +28,7 @@ export const ProjectConfigScript = Schema.Struct({
     description: "Display name for the script, shown in the Ocean scripts menu.",
   }),
   command: trimmedNonEmpty({
-    description: "Shell command executed in a Ocean terminal at the project root.",
+    description: "Shell command executed in an Ocean terminal at the project root.",
   }),
   icon: Schema.optionalKey(
     ProjectScriptIcon.annotate({
@@ -50,7 +50,7 @@ export const ProjectConfigScript = Schema.Struct({
   stopOnSettle: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:
-        "When true, T3 stops this action's terminal and child processes when its thread settles.",
+        "When true, Ocean stops this action's terminal and child processes when its thread settles.",
     }),
   ),
   async: Schema.optionalKey(
@@ -136,7 +136,7 @@ export const ProjectConfig = Schema.Struct({
     trimmedNonEmpty(
       {
         description:
-          'Repository-relative path to a git sparse-checkout pattern file in non-cone syntax (e.g. ".t3/sparse-checkout"). New worktrees check out only the files it matches. Both files are read from the branch being checked out; a missing pattern file fails the worktree instead of checking out everything.',
+          'Repository-relative path to a git sparse-checkout pattern file in non-cone syntax (e.g. ".ocean/sparse-checkout"). New worktrees check out only the files it matches. Both files are read from the branch being checked out; a missing pattern file fails the worktree instead of checking out everything.',
       },
       PROJECT_CONFIG_PATH_MAX_LENGTH,
     ),
@@ -149,7 +149,7 @@ export const ProjectConfig = Schema.Struct({
       .check(Schema.isMaxLength(PROJECT_CONFIG_MAX_SCRIPTS)),
   ),
 }).annotate({
-  title: "T3 project file",
+  title: "Ocean project file",
   description:
     "Checked-in project configuration for Ocean (ocean.json at the repository root). See https://ocean.local for documentation.",
 });

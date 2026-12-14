@@ -36,6 +36,7 @@ import {
   type ComposerPromptEditorHandle,
   type ComposerPromptEditorProps,
 } from "./ComposerPromptEditorTiptap";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
@@ -458,7 +459,7 @@ it("keeps replacement behavior at a prose mention boundary", async () => {
 
 // CDP drives Chrome's own IME path, which skips deleting a range bounded by an uneditable chip.
 describe("an IME composition over a selection with a chip", () => {
-  const chip = "[Seed · 2](t3-context://v1/thread/thread_seed)";
+  const chip = `[Seed · 2](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/thread/thread_seed)`;
   it.each([
     { range: "text and the chip after it", anchor: 1, head: 6, composed: `あ ${chip} RIGHT` },
     { range: "a chip and the text after it", anchor: 5, head: 7, composed: `LEFTあ${chip} RIGHT` },

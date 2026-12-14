@@ -23,7 +23,7 @@ const DOCUMENT_ICON_COLORS: Readonly<Record<string, string>> = {
   "ocean-file-icon-epub": "light-dark(#693acf, #9d6afb)",
 };
 
-const T3_FILE_ICON_SPRITE = `
+const OCEAN_FILE_ICON_SPRITE = `
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
   <!-- Lucide Film icon, ISC license. -->
   <symbol id="ocean-file-icon-video" viewBox="0 0 24 24">
@@ -36,7 +36,7 @@ const T3_FILE_ICON_SPRITE = `
     <path fill="currentColor" d="M27.2 16c0-6.19-5.01-11.2-11.2-11.2C9.81 4.8 4.8 9.81 4.8 16S9.81 27.2 16 27.2c6.19 0 11.2-5.01 11.2-11.2Zm-5.6 2.1a1.4 1.4 0 1 1 0 2.8h-4.2a1.4 1.4 0 1 1 0-2.8Zm-11.2-6.8c.622-.373 1.42-.208 1.84.361l.079.119 2.1 3.5.088.171c.15.351.15.748 0 1.1l-.088.171-2.1 3.5a1.4 1.4 0 0 1-2.4-1.44L11.59 16l-1.67-2.78-.067-.127c-.302-.642-.075-1.42.547-1.79ZM30 16c0 7.73-6.27 14-14 14S2 23.73 2 16 8.27 2 16 2s14 6.27 14 14Z" />
   </symbol>
   <!-- Lucide Loader Circle icon, ISC license. -->
-  <symbol id="t3-tree-icon-loading" viewBox="0 0 24 24">
+  <symbol id="ocean-tree-icon-loading" viewBox="0 0 24 24">
     <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M21 12a9 9 0 1 1-6.219-8.56" />
   </symbol>
   <!-- Lucide Diff icon, ISC license. -->
@@ -147,10 +147,10 @@ const T3_FILE_ICON_SPRITE = `
   </symbol>
 </svg>`;
 
-export const T3_PIERRE_ICONS = {
+export const OCEAN_PIERRE_ICONS = {
   set: "complete",
   colored: true,
-  spriteSheet: T3_FILE_ICON_SPRITE,
+  spriteSheet: OCEAN_FILE_ICON_SPRITE,
   byFileName: {
     "package.json": "file-tree-builtin-npm",
     "tsconfig.json": "file-tree-builtin-typescript",
@@ -244,7 +244,7 @@ export const T3_PIERRE_ICONS = {
   },
 } satisfies FileTreeIcons;
 
-const completeIconResolver = createFileTreeIconResolver(T3_PIERRE_ICONS);
+const completeIconResolver = createFileTreeIconResolver(OCEAN_PIERRE_ICONS);
 
 const LANGUAGE_EXTENSION_ALIASES: Record<string, string> = {
   bash: "sh",
@@ -335,6 +335,6 @@ export function ensurePierreIconSprite(): void {
   container.style.height = "0";
   container.style.overflow = "hidden";
   container.style.pointerEvents = "none";
-  container.innerHTML = `${getBuiltInSpriteSheet("complete")}${T3_FILE_ICON_SPRITE}`;
+  container.innerHTML = `${getBuiltInSpriteSheet("complete")}${OCEAN_FILE_ICON_SPRITE}`;
   document.body.prepend(container);
 }

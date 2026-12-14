@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { serializeAssistantCitation } from "./assistantCitations.ts";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "./composerContextReferences.ts";
 import { searchableMessageSegments, searchablePlanSegments } from "./threadFindText.ts";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 it("excludes review attachments rendered as context chips", () => {
   const text = [
@@ -51,7 +52,7 @@ it("excludes structured context chips without joining text across them", () => {
     searchableMessageSegments({
       role: "user",
       streaming: false,
-      text: "before[hidden label](t3-context://v1/terminal/terminal_1)after",
+      text: `before[hidden label](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/terminal/terminal_1)after`,
       context: { version: 1, records: [] },
     }),
   ).toEqual(["before", "after"]);

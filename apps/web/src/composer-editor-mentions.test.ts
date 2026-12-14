@@ -7,6 +7,7 @@ import {
   splitPromptIntoComposerSegments,
 } from "./composer-editor-mentions";
 import { formatTerminalContextReference } from "./lib/terminalContext";
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 const terminalReference = formatTerminalContextReference({
   id: "ctx-1",
@@ -154,7 +155,7 @@ describe("splitPromptIntoComposerSegments", () => {
   });
 
   it("keeps malformed citation links as editable text", () => {
-    const prompt = "[Assistant quote](t3-citation://v1/env/thread/message?text=missing+metadata)";
+    const prompt = `[Assistant quote](${LEGACY_CITATION_LINK_PROTOCOL}://v1/env/thread/message?text=missing+metadata)`;
 
     expect(splitPromptIntoComposerSegments(prompt)).toEqual([{ type: "text", text: prompt }]);
   });

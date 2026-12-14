@@ -119,7 +119,7 @@ describe("tailscale", () => {
             ),
           ),
         );
-        assert.isFalse(reachable, `HTTP ${status} without a Ocean descriptor`);
+        assert.isFalse(reachable, `HTTP ${status} without an Ocean descriptor`);
       }
     }),
   );

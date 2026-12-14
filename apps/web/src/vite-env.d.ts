@@ -19,7 +19,7 @@ interface ImportMeta {
 declare global {
   interface Window {
     /** Dev builds only, from DevReplayHost. Agents call these from the browser console. */
-    t3dev?: {
+    oceanDev?: {
       readonly replayScenarios: () => ReadonlyArray<string>;
       readonly replay: (scenario?: string) => Promise<ThreadId>;
     };

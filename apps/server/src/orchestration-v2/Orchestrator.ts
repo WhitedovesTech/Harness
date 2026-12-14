@@ -8418,7 +8418,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           candidate.queueHeld === true &&
           candidate.queueBlockedByBackgroundWork == null,
       );
-      // Buffered wakes need a Ocean run for output the CLI already started producing.
+      // Buffered wakes need an Ocean run for output the CLI already started producing.
       // Stop still holds wakes that arrive before the active run settles.
       const wakeSkipsHold =
         !worktreeSetupUnresolved &&

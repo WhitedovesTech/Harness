@@ -214,7 +214,7 @@ const latestRecordedMigrationId = Effect.gen(function* () {
 const layerOceanHome = ServerConfig.layerTest(process.cwd(), { prefix: "ocean-sqlite-cli-" });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig", (it) => {
-  it.effect("does not migrate a Ocean home a running server owns", () =>
+  it.effect("does not migrate an Ocean home a running server owns", () =>
     Effect.gen(function* () {
       const recorded = Math.max(...migrationManifest.map(([id]) => id)) - 1;
       yield* migrateTo(recorded);

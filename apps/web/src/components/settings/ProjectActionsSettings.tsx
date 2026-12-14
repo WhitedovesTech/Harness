@@ -75,11 +75,11 @@ export function ProjectActionsSettings() {
   );
 
   const representativeMember = target?.projectId ? memberById.get(target.projectId) : undefined;
-  const t3File = useProjectConfigState(
+  const oceanFile = useProjectConfigState(
     representativeMember?.environmentId ?? EnvironmentId.make("none"),
     representativeMember?.workspaceRoot ?? null,
   );
-  const importableScripts = t3File.scripts.filter(
+  const importableScripts = oceanFile.scripts.filter(
     (fileScript) =>
       !scripts.some(
         (script) =>
@@ -197,7 +197,7 @@ export function ProjectActionsSettings() {
           onEdit={(script) => setRequest(editorRequestForScript(script, keybindings))}
         />
       )}
-      {t3File.status === "invalid" ? (
+      {oceanFile.status === "invalid" ? (
         <SettingsRow
           title={gt("ocean.json is invalid")}
           description={gt(

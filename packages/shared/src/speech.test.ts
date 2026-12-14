@@ -71,7 +71,7 @@ describe("resolveSpeechVocabulary", () => {
     const resolved = resolveSpeechVocabulary({
       personal,
       project: [{ term: "effect", aliases: ["a fact"] }],
-      hints: ["  T3   Code ", "word1", "", "x".repeat(51), "t3 code"],
+      hints: ["  Ocean   Code ", "word1", "", "x".repeat(51), "ocean code"],
     });
     expect(resolved.speechHints).toEqual(["Ocean"]);
     expect(resolved.speechCustomWords).toHaveLength(100);

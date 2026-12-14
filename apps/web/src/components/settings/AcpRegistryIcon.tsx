@@ -11,7 +11,7 @@ import {
 import { cn } from "../../lib/utils";
 import { bundledAcpRegistryIconSource } from "./acpRegistryBundledIcons";
 
-const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
+const ACP_REGISTRY_ICON_CACHE = "ocean-acp-registry-icons-v1";
 const MAX_ICON_BYTES = 512 * 1_024;
 const inFlightIcons = new Map<string, Promise<Blob>>();
 

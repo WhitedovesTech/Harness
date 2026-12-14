@@ -159,7 +159,7 @@ function linking(environment: FleetEnvironmentInput): FleetLinking {
 
 /**
  * One node per machine however often it is named: an environment listed twice, a link repeated
- * in a list, a Ocean Connect machine the client also saved, and a link to a machine the client
+ * in a list, an Ocean Connect machine the client also saved, and a link to a machine the client
  * knows all land on the same node. Each saved route is its own edge from the client.
  */
 export function buildFleetGraph(input: {

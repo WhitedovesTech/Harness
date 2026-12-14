@@ -43,7 +43,7 @@ import { type SelfInvocation, selfInvocationArgs } from "@ocean/shared/nodeRunti
 import { resolveOceanMcpToolId } from "@ocean/shared/oceanMcpToolPresentation";
 import {
   compactDynamicToolOutput,
-  compactT3McpToolOutput,
+  compactOceanMcpToolOutput,
   htmlRenderFromToolItem,
   mcpToolResultOutput,
 } from "@ocean/shared/toolOutput";
@@ -5760,7 +5760,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   );
                 }
               } else if (callInputKey !== undefined) {
-                const reportedError = compactT3McpToolOutput(resolvedOceanTool, output);
+                const reportedError = compactOceanMcpToolOutput(resolvedOceanTool, output);
                 context.blockedInputRecoveryKeys.add(callInputKey);
                 // Only drain when the failed call reported an explicit output to match;
                 // a bare failure without output must not consume a sibling's cached record.
@@ -5805,7 +5805,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               callInputKey !== undefined &&
               !isError
             ) {
-              const reportedOutput = compactT3McpToolOutput(resolvedOceanTool, output);
+              const reportedOutput = compactOceanMcpToolOutput(resolvedOceanTool, output);
               // ACP runtimes may omit or summarize MCP results, including across repeated or
               // interleaved in_progress updates. Claims are keyed by (callId, tool, inputHash).
               const claimedOutput = context.claimedToolResults.get(callInputKey);

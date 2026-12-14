@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@ocean/contracts";
 import * as DateTime from "effect/DateTime";
-import { compactT3McpToolOutput } from "@ocean/shared/toolOutput";
+import { compactOceanMcpToolOutput } from "@ocean/shared/toolOutput";
 
 import {
   resolveViewedImageAsset,
@@ -165,7 +165,7 @@ describe("resolveWorkEntryToolPresentation", () => {
       resolveWorkEntryToolPresentation({
         label: `ocean.${tool}`,
         toolLifecycleStatus: "completed",
-        toolData: { output: compactT3McpToolOutput(`ocean.${tool}`, output) },
+        toolData: { output: compactOceanMcpToolOutput(`ocean.${tool}`, output) },
       })?.displayName;
     expect(row("pull_request_create", { number: 470, created: false })).toBe(
       "Found 1 open pull request",

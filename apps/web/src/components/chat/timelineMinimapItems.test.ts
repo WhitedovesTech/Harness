@@ -8,6 +8,7 @@ import {
 } from "@ocean/shared/composerContextReferences";
 
 import { deriveTimelineMinimapItems, resolveTimelineMinimapPreview } from "./timelineMinimapItems";
+import { LEGACY_THREAD_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 describe("deriveTimelineMinimapItems", () => {
   it.each(["", "Ultrathink:\n"])(
@@ -45,8 +46,7 @@ describe("resolveTimelineMinimapPreview", () => {
       id: "turn-1",
       rowIndex: 0,
       userText: null,
-      assistantText:
-        "Started <t3-thread://v2/env-1/thread-1> and [Fix CI](t3-thread://v2/env-1/t2).",
+      assistantText: `Started <${LEGACY_THREAD_LINK_PROTOCOL}://v2/env-1/thread-1> and [Fix CI](${LEGACY_THREAD_LINK_PROTOCOL}://v2/env-1/t2).`,
     });
     expect(preview?.assistantText).toBe("Started a thread and Fix CI.");
   });

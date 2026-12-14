@@ -8,6 +8,10 @@ import { threadContextRecord } from "@ocean/shared/composerContextReferences";
 import { describe, expect, it } from "vite-plus/test";
 
 import { importPastedComposerText } from "./composerInlineTokenPaste";
+import {
+  LEGACY_CONTEXT_LINK_PROTOCOL,
+  LEGACY_THREAD_LINK_PROTOCOL,
+} from "@ocean/contracts/legacyNames";
 
 const thread = {
   environmentId: EnvironmentId.make("env-1"),
@@ -17,7 +21,7 @@ const clipboard = (data: Record<string, string>) => ({
   getData: (type: string) => data[type] ?? "",
 });
 const chip = (title: string) =>
-  `[${title}](t3-context://v1/thread/${threadContextRecord(thread, title).contextId})`;
+  `[${title}](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/thread/${threadContextRecord(thread, title).contextId})`;
 
 /** Imports every record it is offered, as the composer does for a thread its agent can read. */
 const importAll =
@@ -42,9 +46,9 @@ describe("importPastedComposerText", () => {
     expect(imported.map((fragment) => fragment.records)).toEqual([target.fragment!.records]);
   });
 
-  it("makes a chip of a v2 link pasted without T3's clipboard format", () => {
+  it("makes a chip of a v2 link pasted without Ocean's clipboard format", () => {
     const text = importPastedComposerText(
-      clipboard({ "text/plain": "[Login](t3-thread://v2/env-1/thread-1)" }),
+      clipboard({ "text/plain": `[Login](${LEGACY_THREAD_LINK_PROTOCOL}://v2/env-1/thread-1)` }),
       importAll([]),
     );
     expect(text).toBe(chip("Login"));

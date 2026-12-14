@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ProviderInstanceId, type ModelCapabilities } from "@ocean/contracts";
+import { LEGACY_DEFAULT_VARIANT_CHOICE_ID } from "@ocean/contracts/legacyNames";
 
 import {
   applyClaudePromptEffortPrefix,
@@ -8,6 +9,7 @@ import {
   createModelCapabilities,
   createModelSelection,
   DEFAULT_VARIANT_CHOICE_ID,
+  isDefaultVariantChoiceId,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
   getProviderOptionDescriptors,
@@ -282,5 +284,14 @@ describe("withImplicitFastModeDefault", () => {
     expect(withImplicitFastModeDefault(caps, [{ id: "fastMode", value: true }])).toEqual([
       { id: "fastMode", value: true },
     ]);
+  });
+});
+
+describe("isDefaultVariantChoiceId", () => {
+  it("accepts the current default and the id saved before the rename", () => {
+    expect(isDefaultVariantChoiceId(DEFAULT_VARIANT_CHOICE_ID)).toBe(true);
+    expect(isDefaultVariantChoiceId(LEGACY_DEFAULT_VARIANT_CHOICE_ID)).toBe(true);
+    expect(isDefaultVariantChoiceId("high")).toBe(false);
+    expect(isDefaultVariantChoiceId(undefined)).toBe(false);
   });
 });

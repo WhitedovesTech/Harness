@@ -374,6 +374,6 @@ export function resolveAccessEnvironmentId(input: {
   );
 }
 
-/** A short name for a Ocean Connect device: its label, or what it runs on. */
+/** A short name for an Ocean Connect device: its label, or what it runs on. */
 
-/** How a Ocean Connect device describes itself. It can say anything, so the code is what to trust. */
+/** How an Ocean Connect device describes itself. It can say anything, so the code is what to trust. */

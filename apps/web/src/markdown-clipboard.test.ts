@@ -15,6 +15,7 @@ import {
 import type { Element as HastElement, ElementContent, Root } from "hast";
 
 import { markdownTree } from "./markdown/wordsHast";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 // Copied Markdown read back as the chat reads it, to check it says what was copied.
 const elementsOf = (node: Root | HastElement) =>
@@ -165,7 +166,7 @@ function renderedCodeBlock(lines: ReadonlyArray<string>): FakeElement {
 
 describe("serializeRenderedMarkdownFragment", () => {
   it("copies a popover context reference once, without its details or nested label", () => {
-    const reference = "[Review comment](t3-context://v1/review-comment/review-1)";
+    const reference = `[Review comment](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/review-comment/review-1)`;
     const container = new FakeElement("DIV").append(
       new FakeText("Fix "),
       new FakeElement("BUTTON", [], { "data-markdown-copy": reference }).append(
@@ -239,7 +240,7 @@ describe("serializeRenderedMarkdownFragment", () => {
   });
 
   it.each([
-    String.raw`see C:\me\.t3\shot.png`,
+    String.raw`see C:\me\.ocean\shot.png`,
     String.raw`C:\work\_build`,
     "C:/work/_build/out.txt",
     String.raw`C:\work\a-_b.txt`,

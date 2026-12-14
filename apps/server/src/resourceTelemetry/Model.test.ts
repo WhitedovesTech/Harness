@@ -135,7 +135,7 @@ describe("resource telemetry process model", () => {
     expect(result.groups.backend.processCount).toBe(4);
     expect(result.groups.monitor.processCount).toBe(1);
     expect(result.groups.monitor.processStarts).toBe(1);
-    expect(result.groups.allT3.processStarts).toBe(5);
+    expect(result.groups.allOcean.processStarts).toBe(5);
   });
 
   it("classifies desktop shell descendants and keeps the server's children out of the shell group", () => {
@@ -197,8 +197,8 @@ describe("resource telemetry process model", () => {
       processStarts: 2,
     });
     expect(result.groups.monitor.processCount).toBe(1);
-    expect(result.groups.allT3.currentCpuPercent).toBe(511);
-    expect(result.groups.allT3.currentRssBytes).toBe(6_144);
+    expect(result.groups.allOcean.currentCpuPercent).toBe(511);
+    expect(result.groups.allOcean.currentRssBytes).toBe(6_144);
   });
 
   it("classifies desktop shell descendants without double-counting the shell root", () => {
