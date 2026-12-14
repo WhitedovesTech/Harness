@@ -3,7 +3,9 @@ import { AccountError } from "@ocean/contracts/account";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { expect } from "vite-plus/test";
-import { makeSessionStorage, type sessionStoreBackend } from "./sessionStorage.ts";
+import * as HostProcess from "@ocean/shared/HostProcess";
+import { spawnPiped } from "../process/SpawnWorker.ts";
+import { makeSessionStorage, pipeCommand, type sessionStoreBackend } from "./sessionStorage.ts";
 
 const address = "https://control.example.test";
 const now = Date.parse("2026-01-01T00:00:00.000Z");
@@ -140,5 +142,32 @@ it.effect("disables resume even if the keyring locks before credential deletion"
     setAccessible(true);
     expect(yield* open().load(address, now)).toEqual(Option.none());
     expect(yield* backend.get()).toEqual(Option.none());
+  }),
+);
+
+// A helper's stdout stays open while a sibling launched at the same moment inherits it on Windows,
+// so the helper must complete on exit and output alone, not wait for the sibling to close the pipe.
+it.live("reads the helper while a sibling launched through the worker is still running", () =>
+  Effect.gen(function* () {
+    const platform = HostProcess.Platform.defaultValue();
+    const helper = (mode: "none" | "payload") =>
+      pipeCommand(platform, process.execPath, [
+        "-e",
+        'if (process.argv[1] === "none") process.exit(2); process.stdout.write("payload");',
+        mode,
+      ]);
+    for (let round = 0; round < 10; round++) {
+      const sibling = spawnPiped(process.execPath, ["-e", "process.stdin.resume()"], {
+        windowsHide: true,
+      });
+      const exited = new Promise<void>((resolve) => sibling.once("exit", () => resolve()));
+      const none = yield* helper("none").pipe(Effect.timeout("10 seconds"));
+      const payload = yield* helper("payload").pipe(Effect.timeout("10 seconds"));
+      expect(Option.isNone(none)).toBe(true);
+      expect(Option.getOrUndefined(payload)?.toString()).toBe("payload");
+      expect(sibling.exitCode).toBeNull();
+      sibling.kill();
+      yield* Effect.promise(() => exited);
+    }
   }),
 );

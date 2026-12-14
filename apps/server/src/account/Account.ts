@@ -127,7 +127,7 @@ const make = Effect.gen(function* () {
     .digest("hex");
   const sessionStorage = makeSessionStorage(
     store,
-    sessionStoreBackend(secureStoreExecutable, secureStoreSlot),
+    sessionStoreBackend(secureStoreExecutable, secureStoreSlot, platform),
     platform,
   );
   const savedAddress = yield* store.get(addressFile);
