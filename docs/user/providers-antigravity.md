@@ -1,6 +1,6 @@
 # Antigravity
 
-Ocean runs Google's official Antigravity ACP agent on your selected environment, with a T3-managed CLI installation and sign-in separate from your terminal or IDE.
+Ocean runs Google's official Antigravity ACP agent on your selected environment, with an Ocean-managed CLI installation and sign-in separate from your terminal or IDE.
 
 ## Set up Antigravity
 
