@@ -15,6 +15,10 @@
       "types": "./src/control.ts",
       "import": "./src/control.ts"
     },
+    "./legacyNames": {
+      "types": "./src/legacyNames.ts",
+      "import": "./src/legacyNames.ts"
+    },
     "./account": {
       "types": "./src/account.ts",
       "import": "./src/account.ts"
