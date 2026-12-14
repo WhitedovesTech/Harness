@@ -26,7 +26,10 @@ type Entry = OceanCliSync.OceanMcpServerConfig;
 interface FileState {
   readonly previous: string | undefined;
   readonly root: Record<string, unknown>;
-  readonly servers: Record<string, Entry>;
+  /** Every entry as written in the file, so saving never drops one Ocean cannot read. */
+  readonly servers: Record<string, unknown>;
+  readonly readable: Record<string, Entry>;
+  readonly skipped: ReadonlyArray<string>;
 }
 
 const fail = (reason: string, cause?: unknown) =>
@@ -137,13 +140,16 @@ const make = Effect.gen(function* () {
       return yield* fail("Ocean's MCP config is not a valid JSON object.");
     }
     const raw = root.mcpServers;
+    const { servers: readable, skipped } = OceanCliSync.readableOceanMcpServers(raw);
     return {
       previous,
       root,
       servers:
         raw !== null && typeof raw === "object" && !Array.isArray(raw)
-          ? { ...(raw as Record<string, Entry>) }
+          ? { ...(raw as Record<string, unknown>) }
           : {},
+      readable,
+      skipped,
     } satisfies FileState;
   });
 
@@ -171,10 +177,11 @@ const make = Effect.gen(function* () {
   });
 
   const list = Effect.fn("OceanMcpServers.list")(function* () {
-    const { servers } = yield* readState();
-    const entries = Object.entries(servers)
-      .filter(([, cfg]) => cfg.url !== undefined || cfg.command !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right));
+    const { readable, skipped } = yield* readState();
+    for (const name of skipped) {
+      yield* Effect.logWarning(`Skipped malformed MCP server "${name}" in Ocean's mcp.json.`);
+    }
+    const entries = Object.entries(readable).sort(([left], [right]) => left.localeCompare(right));
     const mapped = yield* Effect.forEach(entries, ([name, cfg]) => toServer(name, cfg));
     return { servers: mapped } satisfies OceanMcpServerListResult;
   });
@@ -185,7 +192,7 @@ const make = Effect.gen(function* () {
         const state = yield* readState();
         const message = validationMessage(input);
         if (message !== undefined) return yield* fail(message);
-        const existing = state.servers[input.name];
+        const existing = state.readable[input.name];
         if (input.mode === "create" && existing !== undefined) {
           return yield* fail(`A server named ${input.name} already exists.`);
         }

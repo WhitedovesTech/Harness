@@ -136,6 +136,41 @@ it.effect("upsert creates a server and keeps or clears environment values", () =
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("lists and edits valid servers when one entry in mcp.json is malformed", () => {
+  const { layer, syncCalls } = testLayer();
+  return Effect.gen(function* () {
+    const service = yield* OceanMcpServers.OceanMcpServers;
+    const config = yield* ServerConfig.ServerConfig;
+    yield* Effect.promise(() =>
+      writeServers(config.baseDir, {
+        broken: null,
+        notAnObject: "docs",
+        badArgs: { command: "node", args: "not-a-list" },
+        docs: { url: "https://docs.test/mcp", enabled: true },
+      }),
+    );
+
+    const listed = yield* service.list;
+    expect(listed.servers.map((server) => server.name)).toEqual(["docs"]);
+
+    yield* service.upsert({
+      mode: "update",
+      name: "docs",
+      url: "https://docs.test/v2",
+      enabled: true,
+    });
+    const after = yield* Effect.promise(() => readServers(config.baseDir));
+    expect(after.docs).toMatchObject({ url: "https://docs.test/v2" });
+    expect(after).toHaveProperty("broken", null);
+    expect(after).toHaveProperty("notAnObject", "docs");
+    expect(after).toHaveProperty("badArgs");
+    expect(syncCalls.count).toBe(1);
+
+    const removed = yield* service.remove({ name: "badArgs" });
+    expect(removed.servers.map((server) => server.name)).toEqual(["docs"]);
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect("rejects invalid server input", () => {
   const { layer, syncCalls } = testLayer();
   return Effect.gen(function* () {

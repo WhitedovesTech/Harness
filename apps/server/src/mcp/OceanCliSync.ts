@@ -569,6 +569,48 @@ async function syncSkillsAcrossClis(
   }
 }
 
+const isOptional = (value: unknown, check: (value: unknown) => boolean) =>
+  value === undefined || check(value);
+const isString = (value: unknown): value is string => typeof value === "string";
+
+function isOceanMcpServerConfig(value: unknown): value is OceanMcpServerConfig {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const cfg = value as Record<string, unknown>;
+  return (
+    (isString(cfg.url) || isString(cfg.command)) &&
+    isOptional(cfg.url, isString) &&
+    isOptional(cfg.command, isString) &&
+    isOptional(cfg.args, (args) => Array.isArray(args) && args.every(isString)) &&
+    isOptional(
+      cfg.env,
+      (env) =>
+        env !== null &&
+        typeof env === "object" &&
+        !Array.isArray(env) &&
+        Object.values(env).every(isString),
+    ) &&
+    isOptional(cfg.enabled, (enabled) => typeof enabled === "boolean")
+  );
+}
+
+/**
+ * The entries Ocean can act on from an `mcpServers` value. A malformed entry is skipped and named in
+ * `skipped`; callers keep it in the file, so one bad entry never deletes or rewrites its neighbours.
+ */
+export function readableOceanMcpServers(raw: unknown): {
+  readonly servers: Record<string, OceanMcpServerConfig>;
+  readonly skipped: ReadonlyArray<string>;
+} {
+  const servers: Record<string, OceanMcpServerConfig> = {};
+  const skipped: string[] = [];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { servers, skipped };
+  for (const [name, value] of Object.entries(raw)) {
+    if (isOceanMcpServerConfig(value)) servers[name] = value;
+    else skipped.push(name);
+  }
+  return { servers, skipped };
+}
+
 async function loadOrUpdateOceanMcpFile(
   mcpJsonPath: string,
   obscuraBinaryPath: string | null,
@@ -586,11 +628,11 @@ async function loadOrUpdateOceanMcpFile(
     existing.mcpServers !== null &&
     typeof existing.mcpServers === "object" &&
     !Array.isArray(existing.mcpServers)
-      ? { ...(existing.mcpServers as Record<string, OceanMcpServerConfig>) }
+      ? { ...(existing.mcpServers as Record<string, unknown>) }
       : {};
 
   if (obscuraBinaryPath) {
-    const prev = rawServers.obscura;
+    const prev = readableOceanMcpServers(rawServers).servers.obscura;
     const isExplicitlyDisabled = prev?.enabled === false;
     rawServers.obscura = {
       command: obscuraBinaryPath,
@@ -608,18 +650,18 @@ async function loadOrUpdateOceanMcpFile(
   ) {
     await recordWrite?.(mcpJsonPath);
   }
-  return rawServers;
+  const { servers, skipped } = readableOceanMcpServers(rawServers);
+  for (const name of skipped) {
+    warn(`Skipped malformed MCP server "${name}" in ${mcpJsonPath}; its entry was left unchanged.`);
+  }
+  return servers;
 }
 
 async function readOceanMcpServers(
   mcpJsonPath: string,
 ): Promise<Record<string, OceanMcpServerConfig>> {
   const root = parseJsonObject(await readOptionalText(mcpJsonPath));
-  if (root === undefined) return {};
-  const raw = root.mcpServers;
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw)
-    ? (raw as Record<string, OceanMcpServerConfig>)
-    : {};
+  return readableOceanMcpServers(root?.mcpServers).servers;
 }
 
 export async function syncOceanCliEnvironment(

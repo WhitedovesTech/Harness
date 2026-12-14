@@ -592,3 +592,51 @@ it("keeps asking for a re-sync until a sync has applied the current offline set"
   expect(offlineSetNeedsSync(offline, new Set(["figma"]))).toBe(false);
   expect(offlineSetNeedsSync(offline, new Set())).toBe(true);
 });
+
+it.effect("syncs valid servers past a malformed entry and leaves that entry in mcp.json", () =>
+  Effect.promise(async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-cli-sync-malformed-"));
+    try {
+      const baseDir = NodePath.join(root, ".ocean");
+      const homeDir = NodePath.join(root, "home");
+      const claudeConfig = NodePath.join(homeDir, ".claude.json");
+      await NodeFSP.mkdir(baseDir, { recursive: true });
+      await NodeFSP.mkdir(homeDir, { recursive: true });
+      await NodeFSP.writeFile(claudeConfig, "{}\n", "utf8");
+      const mcpFile = NodePath.join(baseDir, "mcp.json");
+      const original = JSON.stringify(
+        {
+          mcpServers: {
+            broken: null,
+            notAnObject: 5,
+            good: { url: "https://good.example.test/mcp", enabled: true },
+          },
+        },
+        null,
+        2,
+      );
+      await NodeFSP.writeFile(mcpFile, `${original}\n`, "utf8");
+
+      const { warnings } = await syncOceanCliEnvironment({
+        baseDir,
+        homeDir,
+        obscuraBinaryPath: null,
+        isPortReachable: async () => false,
+      });
+
+      const claude = JSON.parse(await NodeFSP.readFile(claudeConfig, "utf8")) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(claude.mcpServers.good).toEqual({
+        type: "http",
+        url: "https://good.example.test/mcp",
+      });
+      expect(claude.mcpServers).not.toHaveProperty("broken");
+      expect(await NodeFSP.readFile(mcpFile, "utf8")).toBe(`${original}\n`);
+      expect(warnings.some((warning) => warning.includes('"broken"'))).toBe(true);
+      expect(warnings.some((warning) => warning.includes('"notAnObject"'))).toBe(true);
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  }),
+);
