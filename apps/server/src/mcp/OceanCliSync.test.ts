@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { expect } from "vite-plus/test";
 import {
   makeCliSyncWriteTracker,
+  offlineSetNeedsSync,
   syncOceanCliEnvironment,
   writeTextAtomicIfUnchanged,
 } from "./OceanCliSync.ts";
@@ -581,3 +582,13 @@ it.effect("strips a removed server and its env from every agent config, keeping 
     }
   }),
 );
+
+it("keeps asking for a re-sync until a sync has applied the current offline set", () => {
+  const offline = new Set(["figma"]);
+  // The first sync failed, so nothing is applied; each probe keeps asking for a sync.
+  expect(offlineSetNeedsSync(undefined, offline)).toBe(true);
+  expect(offlineSetNeedsSync(undefined, offline)).toBe(true);
+  // Once a sync applies the set, an unchanged probe needs nothing.
+  expect(offlineSetNeedsSync(offline, new Set(["figma"]))).toBe(false);
+  expect(offlineSetNeedsSync(offline, new Set())).toBe(true);
+});

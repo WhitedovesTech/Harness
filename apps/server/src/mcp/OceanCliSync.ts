@@ -155,6 +155,14 @@ function sameServerSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean 
   return true;
 }
 
+/** `applied` is the offline set of the last sync that completed; `undefined` means none has. */
+export function offlineSetNeedsSync(
+  applied: ReadonlySet<string> | undefined,
+  probed: ReadonlySet<string>,
+): boolean {
+  return applied === undefined || !sameServerSet(applied, probed);
+}
+
 function tomlBasicString(value: string): string {
   return JSON.stringify(value);
 }
@@ -732,9 +740,11 @@ export class OceanCliSync extends Context.Service<
       const requests = yield* Queue.unbounded<ReadonlyArray<string> | null>();
       const semaphore = yield* Semaphore.make(1);
 
-      // The re-probe below compares against the offline set the last complete sync used, not its own
-      // first probe, so a server that changed in between still triggers a re-sync.
+      // Only a completed sync records its offline set. The re-probe compares against that, so a sync
+      // that failed is retried on the next probe even though the probed set did not change.
       const lastOffline = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
+      // A re-probe retry waits in the queue until the consumer takes it; never queue a second one.
+      const retryQueued = yield* Ref.make(false);
       // Removed servers are no longer in mcp.json, so their names wait here until a sync applies them.
       const retired = yield* Ref.make<ReadonlySet<string>>(new Set());
       const sync = Effect.gen(function* () {
@@ -782,12 +792,10 @@ export class OceanCliSync extends Context.Service<
         );
         if (!hasLoopbackServer(servers)) return;
         const offline = yield* Effect.promise(() => probeOfflineServers(servers, checkTcpPort));
-        const changed = yield* Ref.modify(
-          lastOffline,
-          (previous) =>
-            [previous !== undefined && !sameServerSet(previous, offline), offline] as const,
-        );
-        if (changed) yield* Queue.offer(requests, null);
+        const applied = yield* Ref.get(lastOffline);
+        if (!offlineSetNeedsSync(applied, offline)) return;
+        if (yield* Ref.getAndSet(retryQueued, true)) return;
+        yield* Queue.offer(requests, null);
       }).pipe(
         Effect.catchCause((cause) => Effect.logWarning("OceanCliSync probe failed", { cause })),
         Effect.repeat(Schedule.spaced("30 seconds")),
@@ -844,6 +852,7 @@ export class OceanCliSync extends Context.Service<
               Effect.flatMap((files) =>
                 semaphore.withPermits(1)(
                   Effect.gen(function* () {
+                    yield* Ref.set(retryQueued, false);
                     if (
                       files === null ||
                       (yield* Effect.promise(() => writeTracker.hasExternalChange(files)))
