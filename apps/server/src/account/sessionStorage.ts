@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { ServerSecretStore } from "../auth/ServerSecretStore.ts";
+import { spawnPiped } from "../process/SpawnWorker.ts";
 
 const legacyFile = "control-session";
 const resumeFile = "control-session-resume";
@@ -20,15 +21,28 @@ const decode = Schema.decodeEffect(StoredSession);
 const encode = Schema.encodeEffect(StoredSession);
 const unavailable = () => new AccountError({ code: "unavailable" });
 
-function pipeCommand(command: string, args: string[], input?: Uint8Array) {
+export function pipeCommand(
+  platform: NodeJS.Platform,
+  command: string,
+  args: string[],
+  input?: Uint8Array,
+) {
   return Effect.tryPromise({
     try: (signal) =>
       new Promise<Option.Option<Buffer>>((resolve, reject) => {
-        const child = NodeChildProcess.spawn(command, args, {
+        const options = {
           windowsHide: true,
-          stdio: ["pipe", "pipe", "ignore"],
           signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-        });
+        };
+        // A direct Windows spawn can run beside a worker's launch and hand the worker's child this
+        // helper's stdout, which then never reaches EOF. Launch through the spawn lock instead.
+        const child =
+          platform === "win32"
+            ? spawnPiped(command, args, options)
+            : NodeChildProcess.spawn(command, args, {
+                ...options,
+                stdio: ["pipe", "pipe", "ignore"],
+              });
         const chunks: Buffer[] = [];
         let size = 0;
         child.stdout.on("data", (chunk: Buffer) => {
@@ -42,6 +56,9 @@ function pipeCommand(command: string, args: string[], input?: Uint8Array) {
         child.on("error", reject);
         child.stdin.on("error", reject);
         child.stdout.on("error", reject);
+        // `close` waits for stderr too, and the helper's diagnostics are not used.
+        child.stderr?.on("error", reject);
+        child.stderr?.resume();
         child.on("close", (code) => {
           try {
             if (code === 2 && size === 0) resolve(Option.none());
@@ -57,13 +74,17 @@ function pipeCommand(command: string, args: string[], input?: Uint8Array) {
   });
 }
 
-export function sessionStoreBackend(executable: string | undefined, slot: string) {
+export function sessionStoreBackend(
+  executable: string | undefined,
+  slot: string,
+  platform: NodeJS.Platform,
+) {
   // The standalone Windows CLI can consume an existing DPAPI file even without the desktop helper.
   const legacyScript =
     "Add-Type -AssemblyName System.Security; $data = [Convert]::FromBase64String([Console]::In.ReadToEnd()); [Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($data, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)))";
   const run = (operation: string, input?: Uint8Array) =>
     executable
-      ? pipeCommand(executable, ["--account-secure-store", operation, slot], input)
+      ? pipeCommand(platform, executable, ["--account-secure-store", operation, slot], input)
       : Effect.fail(unavailable());
   const write = (operation: "set" | "delete", input?: Uint8Array) =>
     run(operation, input).pipe(
@@ -79,6 +100,7 @@ export function sessionStoreBackend(executable: string | undefined, slot: string
       executable
         ? run("unprotect-legacy", bytes)
         : pipeCommand(
+            platform,
             "powershell.exe",
             ["-NoProfile", "-NonInteractive", "-Command", legacyScript],
             Buffer.from(Buffer.from(bytes).toString("base64"), "ascii"),
