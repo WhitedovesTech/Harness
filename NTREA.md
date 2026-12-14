@@ -92,7 +92,7 @@ Find every marked spot with `git grep -n "NTREA:"`. Each section lists owning fi
 **What it covers:**
 
 - Shipping builds set `OCEAN_TAURI_RELEASE=1`. Both Vite configs then produce no source maps.
-- `stage-server.mjs` fails a release when any `.map` file or `sourceMappingURL` directive remains in the staged server or web output.
+- `stage-server.mjs` fails a release when any `.map` file remains, or when a `.js`, `.mjs`, `.cjs` or `.css` file in the staged server output has a `sourceMappingURL` directive at a line start or on its last non-empty line.
 - The managed shipping child removes `VITE_DEV_SERVER_URL`, `OCEAN_DEV_AUTH_TOKEN`, `NODE_OPTIONS`, and `NODE_PATH`, and sets `OCEAN_TAURI_SHIPPING=1`.
 - The server refuses a development URL when it runs as a shipping build.
 - Not covered by this control: the Cargo release profile (`strip`, `lto`) and ordinary panic unwinding and crash logs. Keep those as they are.
