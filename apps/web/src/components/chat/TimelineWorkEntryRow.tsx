@@ -20,7 +20,7 @@ import {
   toolGroupAction,
   workEntryViewedImagePath,
 } from "@ocean/client-runtime/work-log/presentation";
-import { t3ToolResultIndicatesFailure } from "@ocean/client-runtime/t3ToolSummary";
+import { t3ToolResultIndicatesFailure } from "@ocean/client-runtime/oceanToolSummary";
 import {
   turnItemHasDetail,
   turnItemNeedsDetailFetch,

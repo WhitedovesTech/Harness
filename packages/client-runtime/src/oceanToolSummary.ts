@@ -2,7 +2,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import type { OceanMcpToolSummaryAction } from "@ocean/shared/oceanMcpToolPresentation";
 
-export interface T3ToolSummaryCall {
+export interface OceanToolSummaryCall {
   readonly input: unknown;
   readonly output: unknown;
   readonly outcome: "completed" | "failed" | "unfinished";
@@ -73,7 +73,7 @@ export function t3ToolResultIndicatesFailure(output: unknown): boolean {
 // A row's static past-tense verb ("Opened a pull request") is wrong when the call reports another outcome.
 export function t3ToolOutcomeLabel(
   action: OceanMcpToolSummaryAction,
-  call: T3ToolSummaryCall,
+  call: OceanToolSummaryCall,
   resolve: MFunctionType = mFallback,
 ): string | undefined {
   if (
@@ -98,7 +98,7 @@ export function t3ToolOutcomeLabel(
           : Array.isArray(output?.checks) &&
             (output.checks.length === 0 ||
               output.checks.some((check) => asRecord(check)?.rerun !== true));
-  return contradicted ? summarizeT3ToolCalls(action, [call], resolve).label : undefined;
+  return contradicted ? summarizeOceanToolCalls(action, [call], resolve).label : undefined;
 }
 
 function countEntities(ids: ReadonlyArray<string | undefined>): number {
@@ -127,9 +127,9 @@ function pullRequestCount(
   return count;
 }
 
-export function summarizeT3ToolCalls(
+export function summarizeOceanToolCalls(
   action: OceanMcpToolSummaryAction,
-  calls: ReadonlyArray<T3ToolSummaryCall>,
+  calls: ReadonlyArray<OceanToolSummaryCall>,
   resolve: MFunctionType = mFallback,
 ): { label: string; failedCount: number } {
   const results = calls.map((call) => {

@@ -207,9 +207,9 @@
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"
     },
-    "./t3ToolSummary": {
-      "types": "./src/t3ToolSummary.ts",
-      "default": "./src/t3ToolSummary.ts"
+    "./oceanToolSummary": {
+      "types": "./src/oceanToolSummary.ts",
+      "default": "./src/oceanToolSummary.ts"
     },
     "./state/auth": {
       "types": "./src/state/auth.ts",
