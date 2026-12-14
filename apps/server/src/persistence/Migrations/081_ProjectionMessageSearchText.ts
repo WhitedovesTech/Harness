@@ -1,3 +1,4 @@
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -18,13 +19,15 @@ export default Effect.gen(function* () {
   // Only messages holding a citation link read differently. The raw check
   // first skips parsing the JSON of every other message.
   const pageSize = 500;
+  const legacyCitationPattern = `%${LEGACY_CITATION_LINK_PROTOCOL}://%`;
+  const citationPattern = "%ocean-citation://%";
   let afterMessageId = "";
   while (true) {
     const rows = yield* sql<{ readonly message_id: string; readonly text: string }>`
       SELECT message_id, json_extract(payload_json, '$.text') AS text
       FROM orchestration_v2_projection_messages
       WHERE message_id > ${afterMessageId}
-        AND payload_json LIKE '%t3-citation://%'
+        AND (payload_json LIKE ${citationPattern} OR payload_json LIKE ${legacyCitationPattern})
         AND json_type(payload_json, '$.text') = 'text'
       ORDER BY message_id
       LIMIT ${pageSize}

@@ -3,9 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, ProjectId } from "@ocean/contracts";
+import { LEGACY_ISSUE_SAVED_VIEWS_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 
 import { issueListPreferences, IssueListPreferencesSchema } from "./issueListPreferences";
-import { issueViewMatches } from "./issueSavedViews";
+import { ISSUE_SAVED_VIEWS, issueViewMatches } from "./issueSavedViews";
 
 const decodePreferences = Schema.decodeOption(IssueListPreferencesSchema);
 
@@ -48,5 +49,12 @@ describe("saved issue views", () => {
     const stored = issueListPreferences({ ...preferences, hideProjects: many });
     const restored = decodePreferences(stored);
     expect(restored._tag === "Some" && restored.value.hideProjects).toEqual(many.slice(0, 1_000));
+  });
+});
+
+describe("saved issue view storage", () => {
+  it("writes the current key and reads the pre-rename key only as a fallback", () => {
+    expect(ISSUE_SAVED_VIEWS.storageKey).toBe("ocean.issues.savedViews");
+    expect(ISSUE_SAVED_VIEWS.legacyStorageKey).toBe(LEGACY_ISSUE_SAVED_VIEWS_STORAGE_KEY);
   });
 });

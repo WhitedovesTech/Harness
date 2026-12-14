@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { LEGACY_ISSUE_LIST_PREFERENCES_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 import {
   EnvironmentId,
   ISSUE_LIST_MAX_EXCLUDED_PROJECTS,
@@ -32,7 +33,7 @@ const DEFAULT_ISSUE_LIST_PREFERENCES = {
   status: "open",
 } as const satisfies IssueListPreferences;
 
-const STORAGE_KEY = "t3.issues.preferences";
+const STORAGE_KEY = "ocean.issues.preferences";
 
 const BoundedPreference = Schema.String.check(Schema.isMaxLength(200));
 export const IssueListPreferencesSchema = Schema.Struct({
@@ -84,12 +85,16 @@ export function issueListPreferences(search: {
 
 export function readIssueListPreferences(): IssueListPreferences {
   try {
-    const raw = storage()?.getItem(STORAGE_KEY);
+    const current = storage();
+    const canonical = current?.getItem(STORAGE_KEY) ?? null;
+    const raw = canonical ?? current?.getItem(LEGACY_ISSUE_LIST_PREFERENCES_STORAGE_KEY) ?? null;
     if (!raw) return DEFAULT_ISSUE_LIST_PREFERENCES;
     const decoded = decodePreferences(JSON.parse(raw));
-    return decoded._tag === "Some"
-      ? issueListPreferences(decoded.value)
-      : DEFAULT_ISSUE_LIST_PREFERENCES;
+    if (decoded._tag !== "Some") return DEFAULT_ISSUE_LIST_PREFERENCES;
+    const preferences = issueListPreferences(decoded.value);
+    // Saved once under the current key, so the old key is never read again.
+    if (canonical === null) writeIssueListPreferences(preferences);
+    return preferences;
   } catch {
     return DEFAULT_ISSUE_LIST_PREFERENCES;
   }

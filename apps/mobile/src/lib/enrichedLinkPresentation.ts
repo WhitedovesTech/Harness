@@ -1,4 +1,5 @@
 import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@ocean/contracts";
+import { LEGACY_THREAD_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import {
   composerChipSizeSuffix,
   contextChipIcon,
@@ -16,7 +17,11 @@ import {
   formatComposerContextHref,
   parseComposerContextHref,
 } from "@ocean/shared/composerContextReferences";
-import { hasThreadLinks, parseThreadLinkHref } from "@ocean/shared/threadLinks";
+import {
+  hasThreadLinks,
+  parseThreadLinkHref,
+  THREAD_LINK_PROTOCOL,
+} from "@ocean/shared/threadLinks";
 import { EXTENSIONLESS_FILE_NAMES } from "@ocean/shared/markdownLinks";
 
 export function enrichedContextLinkPresentation(
@@ -56,6 +61,12 @@ export interface ThreadChipTarget {
   readonly link: boolean;
 }
 
+// Matches a thread link's destination in either its current or its pre-rename scheme.
+const THREAD_LINK_HREF_IN_MARKDOWN = new RegExp(
+  String.raw`\]\(<?((?:${THREAD_LINK_PROTOCOL}|${LEGACY_THREAD_LINK_PROTOCOL}):\/\/v[12]\/[^\s>)]+)>?\)`,
+  "g",
+);
+
 export function threadChipTargets(
   environmentId: EnvironmentId,
   markdown: string,
@@ -63,7 +74,7 @@ export function threadChipTargets(
 ): ReadonlyArray<ThreadChipTarget> {
   const targets = new Map<string, ThreadChipTarget>();
   if (hasThreadLinks(markdown)) {
-    for (const [, href = ""] of markdown.matchAll(/\]\(<?(t3-thread:\/\/v[12]\/[^\s>)]+)>?\)/g)) {
+    for (const [, href = ""] of markdown.matchAll(THREAD_LINK_HREF_IN_MARKDOWN)) {
       const link = parseThreadLinkHref(href);
       if (link) {
         targets.set(href, {

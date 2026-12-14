@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { LEGACY_CHATGPT_SHARING_WELCOME_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 import { usesChatGptSharing } from "@ocean/shared/usageLimits";
 import { T, Var } from "gt-react";
 import { useState } from "react";
@@ -15,10 +16,13 @@ import {
 } from "../ui/dialog";
 import { ChatGptUsageButton } from "./ChatGptUsageButton";
 
-const STORAGE_KEY = "t3:chatgpt-sharing-welcome:v1";
+const STORAGE_KEY = "ocean:chatgpt-sharing-welcome:v1";
 function readAcknowledgedProfiles(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const stored =
+      localStorage.getItem(STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_CHATGPT_SHARING_WELCOME_STORAGE_KEY);
+    const value: unknown = JSON.parse(stored ?? "[]");
     return Array.isArray(value)
       ? value.filter((key): key is string => typeof key === "string")
       : [];

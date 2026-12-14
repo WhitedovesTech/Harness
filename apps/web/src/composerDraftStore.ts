@@ -1,3 +1,4 @@
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -2240,7 +2241,10 @@ function normalizePersistedDraftsByThreadId(
       }
     }
     const migratedPrompt = promptCandidate.replace(
-      /!?\[([^\]\r\n]*)\]\(t3-context:\/\/v1\/([a-z-]+)\/([^/()\r\n]+)\)/g,
+      new RegExp(
+        String.raw`!?\[([^\]\r\n]*)\]\(${LEGACY_CONTEXT_LINK_PROTOCOL}:\/\/v1\/([a-z-]+)\/([^/()\r\n]+)\)`,
+        "g",
+      ),
       (source, label: string, kind: string, id: string) => {
         const contextId = contextIds.get(`${kind}/${id}`);
         return contextId ? formatInlineContextReference({ kind, contextId, label }) : source;

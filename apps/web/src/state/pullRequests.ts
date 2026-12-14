@@ -1,6 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@ocean/client-runtime/source-control-clients";
 import {
+  LEGACY_PULL_REQUEST_DETAIL_INDEX_KEY,
+  LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX,
+  LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY,
+  LEGACY_PULL_REQUEST_LIST_SCOPE_KEY_PREFIX,
+  LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX,
+} from "@ocean/contracts/legacyNames";
+import {
   applyPullRequestSummaryEdits,
   createLinkedPullRequestSummaryAtomFamily,
   createPullRequestEnvironmentAtoms,
@@ -265,9 +272,18 @@ function snapshotStorage(): Storage | undefined {
 
 type ListAnswerStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-const LIST_SCOPE_INDEX_KEY = "t3.pullRequests.listScopes";
-const LIST_SCOPE_KEY_PREFIX = "t3.pullRequests.listScope:";
-const LEGACY_SNAPSHOT_KEY_PREFIX = "t3.pullRequests.list:";
+const LIST_SCOPE_INDEX_KEY = "ocean.pullRequests.listScopes";
+const LIST_SCOPE_KEY_PREFIX = "ocean.pullRequests.listScope:";
+// Derived caches written under pre-rename keys; nothing reads them, so they are removed.
+const LEGACY_DERIVED_KEY_PREFIXES = [
+  LEGACY_PULL_REQUEST_LIST_SNAPSHOT_KEY_PREFIX,
+  LEGACY_PULL_REQUEST_LIST_SCOPE_KEY_PREFIX,
+  LEGACY_PULL_REQUEST_DETAIL_KEY_PREFIX,
+];
+const LEGACY_DERIVED_INDEX_KEYS = [
+  LEGACY_PULL_REQUEST_LIST_SCOPE_INDEX_KEY,
+  LEGACY_PULL_REQUEST_DETAIL_INDEX_KEY,
+];
 const LIST_ANSWER_MAX_ENTRIES = 99;
 /**
  * A scope holds a page of rows per environment, so only the scopes visited most recently are
@@ -302,14 +318,20 @@ function readListScope(storage: ListAnswerStorage | undefined, key: string) {
   return Option.getOrElse(decodeListScope(raw), (): Record<string, PullRequestListResult> => ({}));
 }
 
-/** The single composite snapshot this replaced is never read again. */
+/** The single composite snapshot this replaced, and every pre-rename cache, is never read again. */
 function sweepLegacySnapshots(storage: ListAnswerStorage): void {
   if (sweptStorages.has(storage)) return;
   sweptStorages.add(storage);
   const legacy: string[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key?.startsWith(LEGACY_SNAPSHOT_KEY_PREFIX)) legacy.push(key);
+    if (
+      key !== null &&
+      (LEGACY_DERIVED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+        LEGACY_DERIVED_INDEX_KEYS.includes(key))
+    ) {
+      legacy.push(key);
+    }
   }
   for (const key of legacy) storage.removeItem(key);
 }

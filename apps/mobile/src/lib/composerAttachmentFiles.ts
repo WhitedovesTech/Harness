@@ -1,4 +1,11 @@
-export const COMPOSER_ATTACHMENT_DIRECTORY = "t3-composer-attachments";
+import { LEGACY_COMPOSER_ATTACHMENT_DIRECTORY } from "@ocean/contracts/legacyNames";
+
+export const COMPOSER_ATTACHMENT_DIRECTORY = "ocean-composer-attachments";
+// Files saved before the rename stay where they are; their drafts keep resolving to them.
+const ATTACHMENT_DIRECTORIES = [
+  COMPOSER_ATTACHMENT_DIRECTORY,
+  LEGACY_COMPOSER_ATTACHMENT_DIRECTORY,
+];
 
 const UUID_PATTERN = "[a-f\\d]{8}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{12}";
 const GENERATED_FILE_NAME = new RegExp(`^${UUID_PATTERN}-`, "i");
@@ -29,13 +36,19 @@ function ownedFileLocation(uri: string) {
   if (path === null) {
     return null;
   }
-  const separator = `/${COMPOSER_ATTACHMENT_DIRECTORY}/`;
-  const index = path.lastIndexOf(separator);
-  const name = index < 0 ? "" : path.slice(index + separator.length);
+  let match: { directory: string; index: number } | null = null;
+  for (const directory of ATTACHMENT_DIRECTORIES) {
+    const index = path.lastIndexOf(`/${directory}/`);
+    if (index >= 0 && (match === null || index > match.index)) match = { directory, index };
+  }
+  if (match === null) {
+    return null;
+  }
+  const name = path.slice(match.index + match.directory.length + 2);
   if (!name || name === "." || name.includes("/")) {
     return null;
   }
-  return { documentPath: path.slice(0, index), name };
+  return { documentPath: path.slice(0, match.index), directory: match.directory, name };
 }
 
 export function composerAttachmentFileReferenceKey(uri: string): string {
@@ -49,7 +62,7 @@ export function composerAttachmentFileReferenceKey(uri: string): string {
   const documentPath = containerPrefix
     ? `${containerPrefix}<app>/Documents`
     : location.documentPath;
-  return `file://${documentPath}/${COMPOSER_ATTACHMENT_DIRECTORY}/${encodeURIComponent(location.name)}`;
+  return `file://${documentPath}/${location.directory}/${encodeURIComponent(location.name)}`;
 }
 
 export function retainComposerAttachmentFile(uri: string, onLastRelease: () => void): () => void {
@@ -96,6 +109,6 @@ export function resolveOwnedComposerAttachmentFileUri(
     }
   }
   const resolved = new URL(documentDirectoryUri);
-  resolved.pathname = `${resolved.pathname.replace(/\/+$/, "")}/${COMPOSER_ATTACHMENT_DIRECTORY}/${encodeURIComponent(location.name)}`;
+  resolved.pathname = `${resolved.pathname.replace(/\/+$/, "")}/${location.directory}/${encodeURIComponent(location.name)}`;
   return resolved.href;
 }
