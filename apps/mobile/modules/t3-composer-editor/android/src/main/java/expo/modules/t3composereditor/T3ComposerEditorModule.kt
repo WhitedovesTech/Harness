@@ -54,7 +54,7 @@ internal object T3ComposerClipboard {
         ClipData.newHtmlText(
           "Ocean",
           text,
-          "<pre data-t3-context-fragment=\"$encoded\">$escaped</pre>"
+          "<pre data-ocean-context-fragment=\"$encoded\">$escaped</pre>"
         )
       }
     )
@@ -75,7 +75,7 @@ internal object T3ComposerClipboard {
       "text" to text,
       "html" to html,
       "fragment" to
-        if (!html.contains("data-t3-context-fragment=")) copied?.second.orEmpty() else ""
+        if (!html.contains("data-ocean-context-fragment=")) copied?.second.orEmpty() else ""
     )
   }
 }
