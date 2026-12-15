@@ -486,9 +486,10 @@ const make = Effect.gen(function* () {
             }
             // Removing a shared hardlink leaves its blocks allocated.
             if (stat.type !== "File" || Option.getOrElse(stat.nlink, () => 1n) !== 1n) return empty;
+            // Effect's Windows stat reports blocks as 0, so a file with bytes counts as its size.
             const bytes = Option.match(stat.blocks, {
               onNone: () => Number(stat.size),
-              onSome: (blocks) => Number(blocks * 512n),
+              onSome: (blocks) => (blocks > 0n ? Number(blocks * 512n) : Number(stat.size)),
             });
             return { ...empty, bytes };
           }),
