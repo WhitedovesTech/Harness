@@ -564,7 +564,10 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
       const discovered = [
         { name: "api", path: path.resolve("repo", "dist", "api"), discovered: true },
       ];
-      const tracked = [{ name: "api", path: `${path.resolve("repo")}/dist/api` }];
+      const tracked = [
+        { name: "api", path: `${path.resolve("repo")}/dist/api` },
+        { name: "api", path: `${path.resolve("repo")}/dist/./api/` },
+      ];
       assert.deepEqual(WorkspaceFolders.mergeProjectFolders(discovered, tracked), discovered);
     }).pipe(Effect.provide(NodeServices.layer)),
   );

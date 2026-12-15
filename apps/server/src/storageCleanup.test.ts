@@ -1190,6 +1190,7 @@ it.live("removes a task folder's clean worktrees and keeps the one with uncommit
         "rev-parse",
         "--absolute-git-dir",
       ])).stdout.trim();
+      // chmod cannot make a Windows directory undeletable, so the stuck-metadata case is POSIX-only.
       if (HostProcess.Platform.defaultValue() !== "win32") {
         // Git deletes the checkout, then fails on metadata it cannot delete.
         const stuck = NodePath.join(adminDir, "scratch");
@@ -1221,6 +1222,7 @@ it.live("removes a task folder's clean worktrees and keeps the one with uncommit
         ]);
       } else {
         yield* service.runNow;
+        expect(yield* fs.exists(root)).toBe(false);
       }
       expect(yield* fs.exists(adminDir)).toBe(false);
       expect(yield* fs.readFileString(NodePath.join(api.path, "tracked.txt"))).toBe("original\n");

@@ -51,6 +51,10 @@ describe("resolveOceanMcpToolPresentation", () => {
       expect(resolveOceanMcpToolPresentation(`${label}-thread_abc_delegate_task`), label).toEqual(
         delegate,
       );
+      expect(
+        resolveOceanMcpToolPresentation(`${label}-thread_abc_${LEGACY_MCP_TOOL_PREFIX}thread_read`),
+        label,
+      ).toEqual(read);
     }
     expect(resolveOceanMcpToolPresentation(`${LEGACY_MCP_TOOL_PREFIX}thread_read`)).toEqual(read);
   });

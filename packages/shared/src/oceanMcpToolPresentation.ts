@@ -538,7 +538,11 @@ function parseOceanMcpToolName(value: string): string | null {
   if (!OPENCODE_THREAD_SERVER_PREFIX.test(label)) return null;
   let longest: string | null = null;
   for (const tool of Object.keys(OCEAN_MCP_TOOLS)) {
-    if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
+    const legacy = tool.startsWith("ocean_")
+      ? `${LEGACY_MCP_TOOL_PREFIX}${tool.slice("ocean_".length)}`
+      : null;
+    const matches = label.endsWith(`_${tool}`) || (legacy !== null && label.endsWith(`_${legacy}`));
+    if (matches && tool.length > (longest?.length ?? 0)) longest = tool;
   }
   return longest;
 }
