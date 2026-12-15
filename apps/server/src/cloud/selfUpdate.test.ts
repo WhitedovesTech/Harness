@@ -406,6 +406,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       const releaseDownload = yield* Deferred.make<void>();
       const sawDownloading = yield* Deferred.make<void>();
       const accepted = yield* Deferred.make<void>();
+      const updateDone = yield* Deferred.make<void>();
       const { selfUpdate, order } = yield* makeHarness({
         beforeDownload: Deferred.await(releaseDownload),
         requestUpdate: () =>
@@ -414,7 +415,15 @@ it.layer(NodeServices.layer)("server self update", (it) => {
           }).pipe(Effect.andThen(Deferred.succeed(accepted, undefined)), Effect.as("launcher-id")),
       });
 
-      const consumed = yield* ServerSelfUpdate.updateProgressStream(selfUpdate, {
+      const trackedSelfUpdate = {
+        ...selfUpdate,
+        update: (...args: Parameters<ServerSelfUpdate.ServerSelfUpdate["Service"]["update"]>) =>
+          selfUpdate
+            .update(...args)
+            .pipe(Effect.ensuring(Deferred.succeed(updateDone, undefined).pipe(Effect.ignore))),
+      };
+
+      const consumed = yield* ServerSelfUpdate.updateProgressStream(trackedSelfUpdate, {
         targetVersion: "1.1.0",
       }).pipe(
         Stream.tap((event) =>
@@ -438,6 +447,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
       );
+      yield* Deferred.await(updateDone);
     }),
   );
 });
