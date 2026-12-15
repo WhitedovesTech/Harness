@@ -16,6 +16,7 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import { fromLenientJson } from "@ocean/shared/schemaJson";
 import { PROJECT_CONFIG_FILE_NAME } from "@ocean/contracts";
 import { parseProjectConfig } from "@ocean/shared/projectConfig";
+// @effect-diagnostics nodeBuiltinImport:off - mergeProjectFolders is a pure synchronous helper.
 import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
