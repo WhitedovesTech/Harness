@@ -11,7 +11,7 @@ describe("MCP app links", () => {
       return new URL(mcpHandoffAction(app, MCP_URL)!.link);
     };
     const poke = opened("poke");
-    expect(poke.searchParams.get("name")).toBe("Ocean");
+    expect(poke.searchParams.get("name")).toBe("Ocean Code");
     expect(poke.searchParams.get("url")).toBe(MCP_URL);
     const claude = opened("claude");
     expect(claude.searchParams.get("connectorName")).toBe("Ocean");
