@@ -1,8 +1,7 @@
 # Environment authentication
 
-The environment issues its own sessions and enforces their capabilities. Cloud identity and relay
-credentials belong to a separate trust boundary, described in [Ocean Connect](./06_t3-connect.md). A relay
-token is never an environment login. See [SECURITY.md](../../SECURITY.md) for the overall threat
+The environment issues its own sessions and enforces their capabilities. Cloud identity belongs to a
+separate trust boundary; an account token is never an environment login. See [SECURITY.md](../../SECURITY.md) for the overall threat
 model.
 
 ## Scoped sessions and delegation
@@ -13,17 +12,16 @@ model.
   returns a credential to the caller requires `access:write` and every scope that credential
   carries: a pairing link, an MCP sign-in approval, a link code from a linked environment, and a
   guest link (which reads a thread). Revoking is not capped by the caller's scopes. Admitting a
-  Ocean Connect device is not delegation; see [Ocean Connect](./06_t3-connect.md).
 - **Why the default grant includes management scopes.** `terminal:operate` and
-  `orchestration:operate` already grant OS-user execution (which can invoke `t3 auth session issue`),
-  so withholding access or relay management from the default grant would not be a real boundary.
+  `orchestration:operate` already grant OS-user execution (which can invoke `ocean auth session issue`),
+  so withholding access or management from the default grant would not be a real boundary.
   Narrower clients receive explicit scopes.
 - **No recoverable secrets in read models.** Only the creation response returns a raw pairing
   credential; access listings expose metadata only.
 - **DPoP binding.** Browser cookies, bearer tokens, and DPoP tokens share the scoped session model.
   DPoP binds tokens to a client proof key; an invalid proof must fail rather than fall back to
   bearer auth. Plain paired DPoP sessions renew in place so live sockets and Sharing & access rows
-  stay stable; Ocean Connect, CLI, and desktop sessions never self-renew so revoking/unlinking cuts
+  stay stable; CLI and desktop sessions never self-renew so revoking/unlinking cuts
   them off.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
@@ -46,8 +44,7 @@ model.
 - **Guest links are not sessions.** [GuestShareService](../../apps/server/src/guest/GuestShareService.ts)
   issues HMAC tokens bound to one share in the thread projection—never `SessionStore` rows—so no
   RPC, WebSocket, or MCP route can accept one. Closing, replacing, or archiving the share revokes
-  every token. Guest routes also require Ocean Connect to still serve the link's hostname (never rely
-  on the request `Host` header alone).
+  every token. Guest routes never rely on the request `Host` header alone.
 - **MCP clients (`mcp-client`) are a separate audience.** Outside agents authenticate on `/mcp` via
   PKCE OAuth ([McpOAuth](../../apps/server/src/auth/McpOAuth.ts)), with stateless client
   registration so unauthenticated callers cannot grow server state. Users grant read-only access or
@@ -127,7 +124,7 @@ model.
   What those files go on to run, such as a package script or a file they source, is not part of
   the digest, so an approval is for the named files and not for everything the push executes.
 - **Peer-link client pairing.** Only a full-access peer link may mint a one-time client pairing on
-  the linked environment (since full-access agents can already run `t3 auth pairing create`). The
+  the linked environment (since full-access agents can already run `ocean auth pairing create`). The
   linked side enforces this itself, and the operation stays a human-triggered RPC/HTTP route rather
   than an MCP tool. The same route mints a code that links another environment at a chosen access
   level, and the linking side's RPC requires the caller to hold that level's scopes.
@@ -152,7 +149,7 @@ Beast Mode is off after every server start, whatever was saved, so a restart nev
 
 ## The environment is the filesystem boundary
 
-Control sign-in is optional and is not part of environment authorization. A paired environment session alone opens workspace WebSockets and handles workspace HTTP and MCP requests, so the app works with no Control account and while Control is unreachable; the account service's heartbeat runs forked and never delays host startup. Cloud-only operations still require an actually signed-in Control session inside the account service itself: synced Vault entries, the device list, desktop update access, and the cloud speech key all refuse (or, for updates, return no access) while signed out, and a session Control rejects is cleared. `/.well-known/t3/account-sign-in` answers `{ required: false }` on current hosts; older hosts answered `required: true` while signed out, and clients still honor that only to point at the older host's sign-in instead of blaming the network. Changing the host's account requires an environment session with `access:write`. Workspace transports close when the host session ends, while the pairing credential remains available for signing back in.
+Control sign-in is optional and is not part of environment authorization. A paired environment session alone opens workspace WebSockets and handles workspace HTTP and MCP requests, so the app works with no Control account and while Control is unreachable; the account service's heartbeat runs forked and never delays host startup. Cloud-only operations still require an actually signed-in Control session inside the account service itself: synced Vault entries, the device list, desktop update access, and the cloud speech key all refuse (or, for updates, return no access) while signed out, and a session Control rejects is cleared. `/.well-known/ocean/account-sign-in` answers `{ required: false }` on current hosts; older hosts answered `required: true` while signed out, and clients still honor that only to point at the older host's sign-in instead of blaming the network. Changing the host's account requires an environment session with `access:write`. Workspace transports close when the host session ends, while the pairing credential remains available for signing back in.
 
 The Tauri shell doubles as the host's [credential helper](../../apps/tauri/src-tauri/src/secure_store.rs) and exchanges secrets with its server over private pipes. It stores one credential per host state directory in Windows Credential Manager, macOS Keychain, or Linux Secret Service. The host only resumes credentials with a local nonsecret resume marker, so a failed write cannot revive an older session. Without a helper or working keyring, CLI and headless hosts sign in for the lifetime of the process and show a restart notice.
 

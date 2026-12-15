@@ -3,7 +3,6 @@ import { scopedProjectKey, scopeProjectRef } from "@ocean/client-runtime/environ
 import {
   Outlet,
   Link,
-  redirect,
   createRootRoute,
   type ErrorComponentProps,
   useLocation,
@@ -23,7 +22,6 @@ import { FirstRunGate } from "../components/onboarding/FirstRunGate";
 import { SnapShotCoordinator } from "../components/desktop/SnapShotCoordinator";
 import { DesktopAppActivationCoordinator } from "../components/desktop/DesktopAppActivationCoordinator";
 import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkCoordinator";
-import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { TauriCaption } from "../components/TauriCaption";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
@@ -32,7 +30,6 @@ import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
 import { SharedTooltipProvider } from "../components/ui/shared-tooltip";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
-import { isElectron } from "../env";
 import { useClientSettings } from "../hooks/useSettings";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -41,7 +38,6 @@ import {
 } from "@ocean/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
 import { resolveInitialServerAuthGateState } from "../environments/primary";
-import { GUEST_PAGE_PATH } from "../guestPage";
 import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
@@ -50,9 +46,7 @@ import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../state/serv
 import { readProject } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 
-import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
-import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
 
 // Dialog and toast hosts are not part of the first paint: each reads its pending state from a
 // store/atom on mount, so loading their chunks after the shell keeps the startup chunk smaller
@@ -62,19 +56,9 @@ const CustomSnoozeDialogHost = lazy(() =>
     default: module.CustomSnoozeDialogHost,
   })),
 );
-const GuestShareDialogHost = lazy(() =>
-  import("../components/chat/GuestShareControls").then((module) => ({
-    default: module.GuestShareDialogHost,
-  })),
-);
 const VaultDialogHost = lazy(() =>
   import("../components/chat/VaultDialog").then((module) => ({
     default: module.VaultDialogHost,
-  })),
-);
-const UseInAnotherAppDialogHost = lazy(() =>
-  import("../components/mcp/UseInAnotherAppDialog").then((module) => ({
-    default: module.UseInAnotherAppDialogHost,
   })),
 );
 const AddProjectToMachineDialogHost = lazy(() =>
@@ -92,16 +76,6 @@ const WorktreeLayoutApprovalDialogHost = lazy(() =>
     default: module.WorktreeLayoutApprovalDialogHost,
   })),
 );
-const ConnectOnboardingDialog = lazy(() =>
-  import("../components/cloud/ConnectOnboardingDialog").then((module) => ({
-    default: module.ConnectOnboardingDialog,
-  })),
-);
-const RelayClientInstallDialog = lazy(() =>
-  import("../components/cloud/RelayClientInstallDialog").then((module) => ({
-    default: module.RelayClientInstallDialog,
-  })),
-);
 const SshPasswordPromptDialog = lazy(() =>
   import("../components/desktop/SshPasswordPromptDialog").then((module) => ({
     default: module.SshPasswordPromptDialog,
@@ -117,11 +91,6 @@ const ProjectCloneToastCoordinator = lazy(() =>
     default: module.ProjectCloneToastCoordinator,
   })),
 );
-const ConnectDeviceApprovalCoordinator = lazy(() =>
-  import("../components/ConnectDeviceApprovalCoordinator").then((module) => ({
-    default: module.ConnectDeviceApprovalCoordinator,
-  })),
-);
 const ThemeEditorHost = lazy(() =>
   import("../components/settings/ThemeEditorHost").then((module) => ({
     default: module.ThemeEditorHost,
@@ -130,16 +99,6 @@ const ThemeEditorHost = lazy(() =>
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    // Guest links open on the owner's tunnel host in a browser with no T3 session, and must
-    // not trigger pairing or an environment connection.
-    if (location.pathname === GUEST_PAGE_PATH) {
-      return {
-        authGateState: {
-          status: "guest",
-        } as const,
-      };
-    }
-
     if (location.pathname === "/pair" && hasHostedPairingRequest(new URL(window.location.href))) {
       return {
         authGateState: {
@@ -164,14 +123,6 @@ export const Route = createRootRoute({
       void import("../observability/clientTracing")
         .then((module) => module.configureClientTracing())
         .catch(() => {});
-    }
-    if (
-      authGateState.status === "authenticated" &&
-      getDesktopSnapShotBridge() &&
-      shouldResumeSnapShotSetupOnStartup() &&
-      location.pathname !== "/settings/snap-shot"
-    ) {
-      throw redirect({ to: "/settings/snap-shot", replace: true });
     }
     return {
       authGateState,
@@ -271,14 +222,7 @@ function RootRouteBranch() {
     authGateState.status === "hosted-static",
   );
 
-  if (pathname === GUEST_PAGE_PATH) return <Outlet />;
-
-  if (
-    pathname === "/pair" ||
-    pathname === "/connect" ||
-    pathname === "/connect-agent" ||
-    pathname === "/approve-agent"
-  ) {
+  if (pathname === "/pair") {
     return <Outlet />;
   }
 
@@ -316,10 +260,7 @@ function RootRouteBranch() {
           <DesktopWebLinkCoordinator />
         </>
       ) : null}
-      {isElectron ? <RunningThreadKeepAlive /> : null}
       <Suspense fallback={null}>
-        <RelayClientInstallDialog />
-        <ConnectOnboardingDialog />
         <SshPasswordPromptDialog />
       </Suspense>
       <SnapShotCoordinator />
@@ -328,13 +269,10 @@ function RootRouteBranch() {
         <ConfirmDialogHost />
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
-        <GuestShareDialogHost />
         <VaultDialogHost />
         <ProjectCloneToastCoordinator />
         <BeastModeCoordinator />
-        <ConnectDeviceApprovalCoordinator />
         <AddProjectToMachineDialogHost />
-        <UseInAnotherAppDialogHost />
       </Suspense>
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>

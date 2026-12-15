@@ -20,7 +20,6 @@ import {
   type ShortcutKeyboardLayoutMap,
   shortcutKeyFromEvent as sharedShortcutKeyFromEvent,
 } from "@ocean/shared/keybindings";
-import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
 import { projectScriptIdFromCommand } from "./projectScripts";
 import { getKeyboardLayoutMap } from "./keyboardLayout";
@@ -76,8 +75,8 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
     terminalOpen: false,
     previewFocus: false,
     previewOpen: false,
-    isWeb: !isElectron,
-    isDesktop: isElectron,
+    isWeb: true,
+    isDesktop: false,
     editableFocus: false,
     isMac: isMacPlatform(resolvePlatform(options)),
     ...options?.context,

@@ -20,19 +20,5 @@ export async function requestMicrophone(
     }
     return stream;
   };
-  try {
-    return await open();
-  } catch (error) {
-    const desktop = window.desktopBridge;
-    if (
-      signal?.aborted ||
-      !(error instanceof DOMException) ||
-      (error.name !== "NotFoundError" && error.name !== "NotReadableError") ||
-      desktop?.getClientPlatform() !== "linux" ||
-      !(await desktop.restartAudioService?.().catch(() => false))
-    )
-      throw error;
-    signal?.throwIfAborted();
-    return open();
-  }
+  return open();
 }

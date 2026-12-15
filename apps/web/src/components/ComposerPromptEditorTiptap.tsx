@@ -1,4 +1,4 @@
-import { useNativeFileDrag } from "../useNativeFileDrag";
+import { nativeFileDragProps } from "../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@ocean/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
@@ -297,7 +297,7 @@ function ComposerMentionNodeView({ node }: NodeViewProps) {
   const gt = useGT();
   const actions = use(ComposerContextActionsContext);
   const path = (node.attrs.path as string) ?? "";
-  const nativeDrag = useNativeFileDrag(actions.environmentId, () =>
+  const nativeDrag = nativeFileDragProps(actions.environmentId, () =>
     resolvePathLinkTarget(path, actions.cwd ?? ""),
   );
   const chip = (

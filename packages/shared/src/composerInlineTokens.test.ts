@@ -8,6 +8,7 @@ import {
 } from "./composerInlineTokens.ts";
 import { markdownMathRanges } from "./markdownMath.ts";
 import { serializeComposerFileLink } from "./composerTrigger.ts";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 const collectComposerInlineTokens = (
   text: string,
@@ -203,11 +204,15 @@ describe("collectComposerInlineTokens", () => {
 
   it("leaves a context reference link alone", () => {
     expect(
-      collectComposerInlineTokens("see [checkout.png](t3-context://v1/image/ctx_abc) ok"),
+      collectComposerInlineTokens(
+        `see [checkout.png](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/image/ctx_abc) ok`,
+      ),
     ).toEqual([]);
-    expect(collectComposerInlineTokens("see ![ctx_abc](t3-context://v1/image/ctx_abc) ok")).toEqual(
-      [],
-    );
+    expect(
+      collectComposerInlineTokens(
+        `see ![ctx_abc](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/image/ctx_abc) ok`,
+      ),
+    ).toEqual([]);
   });
 
   it("keeps skill and mention sources inside TeX out of the context chip list", () => {
@@ -344,8 +349,11 @@ describe("collectComposerInlineTokens", () => {
 
   it.each([
     [`${serializeComposerFileLink("app/routes/posts.$postId.tsx")} sets $x_i$`, ["$x_i$"]],
-    ["[Fix $x$ parsing](t3-context://v1/thread/thread_1) sets $x_i$", ["$x_i$"]],
-    ["Use $ui with [posts.$b.tsx](t3-context://v1/file/ctx_1) ", []],
+    [
+      `[Fix $x$ parsing](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/thread/thread_1) sets $x_i$`,
+      ["$x_i$"],
+    ],
+    [`Use $ui with [posts.$b.tsx](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/ctx_1) `, []],
   ])("ignores TeX delimiters inside file links and context references: %s", (text, formulas) => {
     expect(composerMathRanges(text, markdownMathRanges).map((formula) => formula.source)).toEqual(
       formulas,

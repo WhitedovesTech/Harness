@@ -6,7 +6,7 @@ import {
 import {
   DEFAULT_SERVER_SETTINGS,
   type ScopedProjectRef,
-  type T3ProjectFile,
+  type ProjectConfig,
   type ThreadId,
 } from "@ocean/contracts";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
@@ -44,7 +44,7 @@ import {
 } from "../lib/chatThreadActions";
 import type { EnvironmentProject } from "@ocean/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
-import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
+import { peekProjectConfig, readProjectConfig } from "../lib/projectConfigDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -204,7 +204,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
         destinationDraftId,
       });
-    const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
+    const envModeFor = (projectFile: ProjectConfig | null): DraftThreadEnvMode =>
       resolveNewThreadEnvMode({
         projectSettings: resolveProjectSettings(
           targetServerSettings,
@@ -241,8 +241,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           .get(environmentSummaries.connectedEnvironmentIdsAtom)
           .includes(project.environmentId);
       if (!consultProjectFile) return { envMode: envModeFor(null), applyProjectFile: () => {} };
-      const projectFileRead = readT3ProjectFile(project.environmentId, project.workspaceRoot);
-      const cachedProjectFile = peekT3ProjectFile(project.environmentId, project.workspaceRoot);
+      const projectFileRead = readProjectConfig(project.environmentId, project.workspaceRoot);
+      const cachedProjectFile = peekProjectConfig(project.environmentId, project.workspaceRoot);
       if (cachedProjectFile !== undefined) {
         return { envMode: envModeFor(cachedProjectFile), applyProjectFile: () => {} };
       }

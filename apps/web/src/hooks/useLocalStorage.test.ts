@@ -45,3 +45,31 @@ describe("local storage errors", () => {
     expect(getLocalStorageItem("read-key", Schema.String)).toBe("saved value");
   });
 });
+
+describe("legacy key fallback", () => {
+  const schema = Schema.Array(Schema.String);
+  const legacyKey = "ocean.legacy.views";
+  const currentKey = "ocean.views";
+
+  it("reads the legacy key only while the current key is absent", async () => {
+    const storage = createStorage();
+    storage.setItem(legacyKey, JSON.stringify(["old"]));
+    vi.stubGlobal("window", { localStorage: storage, dispatchEvent: () => true });
+    const { getLocalStorageItem, writeLocalStorageValue } = await import("./useLocalStorage");
+
+    expect(getLocalStorageItem(currentKey, schema, legacyKey)).toEqual(["old"]);
+    writeLocalStorageValue(currentKey, ["new"], [], schema, legacyKey);
+    expect(getLocalStorageItem(currentKey, schema, legacyKey)).toEqual(["new"]);
+    expect(storage.getItem(legacyKey)).toBe(JSON.stringify(["old"]));
+  });
+
+  it("builds an update from the legacy value rather than the initial value", async () => {
+    const storage = createStorage();
+    storage.setItem(legacyKey, JSON.stringify(["old"]));
+    vi.stubGlobal("window", { localStorage: storage, dispatchEvent: () => true });
+    const { getLocalStorageItem, writeLocalStorageValue } = await import("./useLocalStorage");
+
+    writeLocalStorageValue(currentKey, (current) => [...current, "added"], [], schema, legacyKey);
+    expect(getLocalStorageItem(currentKey, schema)).toEqual(["old", "added"]);
+  });
+});

@@ -30,7 +30,6 @@ import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
-import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useEnvironmentQuery } from "~/state/query";
@@ -55,11 +54,11 @@ const fullscreenSupported =
   typeof HTMLElement !== "undefined" && "popover" in HTMLElement.prototype;
 
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
-// Exclude activation left by input elsewhere in T3.
+// Exclude activation left by input elsewhere in Ocean.
 const PAGE_ACTIVATION_MS = 5_000;
 
 // Frame input does not bubble here. An app can refocus itself, so focus
-// alone cannot exclude activation from input elsewhere in T3.
+// alone cannot exclude activation from input elsewhere in Ocean.
 let lastPageInputAt = Number.NEGATIVE_INFINITY;
 if (typeof window !== "undefined") {
   const note = () => {
@@ -248,10 +247,10 @@ export function McpAppFrame(props: {
                 height: frameRef.current?.clientHeight || window.innerHeight,
               }
             : { width: current.width, maxHeight: MCP_APP_MAX_HEIGHT },
-        platform: isElectron ? "desktop" : "web",
+        platform: "web",
         locale: navigator.language,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        userAgent: `t3-code/${APP_VERSION}`,
+        userAgent: `ocean-code/${APP_VERSION}`,
         deviceCapabilities: {
           touch: window.matchMedia("(pointer: coarse)").matches,
           hover: window.matchMedia("(hover: hover)").matches,
@@ -267,7 +266,7 @@ export function McpAppFrame(props: {
       flushSync(() => setDisplayMode("inline"));
       const approved = await requestConfirmDialog(message);
       if (approved === undefined) {
-        throw new McpAppHostRefusal({ message: "T3 could not ask for approval here." });
+        throw new McpAppHostRefusal({ message: "Ocean could not ask for approval here." });
       }
       return approved;
     };

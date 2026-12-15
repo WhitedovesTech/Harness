@@ -230,7 +230,7 @@ const fnmLoginShell = (dir: string) => {
 
 effectIt.effect("re-reading an fnm login shell does not pile up its multishell folders", () =>
   Effect.gen(function* () {
-    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fnm-"));
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ocean-fnm-"));
     const env: NodeJS.ProcessEnv = { SHELL: fnmLoginShell(dir), PATH: "/usr/bin" };
 
     for (let read = 0; read < 3; read++) {

@@ -1,6 +1,6 @@
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
-import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
+import type { ComposerTextPaste } from "../../native/OceanComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@ocean/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@ocean/client-runtime/state/runtime";
@@ -16,7 +16,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
-  type ServerConfig as T3ServerConfig,
+  type ServerConfig as OceanServerConfig,
   type UsageLimitsReport,
 } from "@ocean/contracts";
 import {
@@ -40,7 +40,6 @@ import {
 import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
-import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
   getComposerDraftSnapshot,
@@ -155,7 +154,7 @@ export interface ThreadComposerProps {
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
-  readonly serverConfig: T3ServerConfig | null;
+  readonly serverConfig: OceanServerConfig | null;
   readonly queueCount: number;
   readonly activeThreadBusy: boolean;
   /** Sending declines a pending approval and redirects the agent, so `/side` is plain text. */
@@ -584,12 +583,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       return;
     }
     if (sent.value === null) return;
-    // Arm after send so preference reads and native Activity startup do not delay tap-frame feedback.
-    armAgentAwarenessLiveActivityForLocalWork({
-      environmentId: props.environmentId,
-      threadTitle: props.selectedThread.title,
-      projectTitle: props.environmentLabel ?? "Ocean",
-    });
   };
 
   const nativeImageSubmit = useSubmitAfterNativeImages({
@@ -1023,7 +1016,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   ))}
                   {stripAttachments.length > compactAttachmentLimit ? (
                     <View className="size-[30px] items-center justify-center rounded-lg bg-subtle-strong">
-                      <Text className="text-foreground-muted text-2xs font-t3-bold">
+                      <Text className="text-foreground-muted text-2xs font-app-bold">
                         +{stripAttachments.length - compactAttachmentLimit}
                       </Text>
                     </View>

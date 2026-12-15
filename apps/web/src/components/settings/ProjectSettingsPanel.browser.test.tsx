@@ -1,8 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import type {
-  DeleteProjectInput,
-  UpdateProjectInput,
-} from "@ocean/client-runtime/state/projects";
+import type { DeleteProjectInput, UpdateProjectInput } from "@ocean/client-runtime/state/projects";
 import {
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
@@ -164,7 +161,7 @@ const session = (scopes: ReadonlyArray<AuthEnvironmentScope>): AuthSessionState 
     policy: "remote-reachable",
     bootstrapMethods: ["one-time-token"],
     sessionMethods: ["bearer-access-token"],
-    sessionCookieName: "t3_session",
+    sessionCookieName: "ocean_session",
   },
 });
 const writable = () => AsyncResult.success(session([AuthOrchestrationOperateScope]));
@@ -520,7 +517,7 @@ describe("project identity reset", () => {
     ...project,
     isScratch: true,
     title: "Notes",
-    workspaceRoot: "/t3/scratch",
+    workspaceRoot: "/ocean/scratch",
     projectIcon: { kind: "emoji", emoji: "📝" },
   });
 

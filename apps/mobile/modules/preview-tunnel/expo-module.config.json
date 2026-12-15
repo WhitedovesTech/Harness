@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["OceanPreviewTunnelModule"] },
+  "android": { "modules": ["expo.modules.oceanpreviewtunnel.OceanPreviewTunnelModule"] }
+}

@@ -54,7 +54,7 @@ const CLIENT_TRACING_RESOURCE = {
     "service.namespace": "ocean",
     "service.instance.id": ClientTracer.serviceInstanceId,
     ...releaseResourceAttributes(RELEASE_CHANNEL),
-    "service.runtime": "t3-web",
+    "service.runtime": "ocean-web",
     "ocean.client.surface": isDesktopApp() ? "desktop" : "web",
     "service.version": APP_VERSION,
     ...browserResourceAttributes(),

@@ -812,7 +812,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       // Every start repeats the backfill, so it reads only the most recently updated threads.
       const older = Array.from({ length: 100 }, (_, index) => ({
         ...threadShell(`old-${index}`),
-        branch: `t3/old-${index}`,
+        branch: `ocean/old-${index}`,
         worktreePath: `/workspace/worktrees/old-${index}`,
         settledAt: NOW,
         updatedAt: DateTime.subtract(NOW, { minutes: index + 1 }),

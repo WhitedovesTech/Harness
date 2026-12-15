@@ -1,11 +1,5 @@
-import {
-  EMPTY_SHELL_STATE,
-  type EnvironmentShellSummary,
-} from "@ocean/client-runtime/state/shell";
-import {
-  BearerConnectionProfile,
-  BearerConnectionTarget,
-} from "@ocean/client-runtime/connection";
+import { EMPTY_SHELL_STATE, type EnvironmentShellSummary } from "@ocean/client-runtime/state/shell";
+import { BearerConnectionProfile, BearerConnectionTarget } from "@ocean/client-runtime/connection";
 import { EnvironmentId } from "@ocean/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
@@ -24,7 +18,6 @@ function environment(
     environmentId: ENVIRONMENT_ID,
     label: "Julius's MacBook Pro",
     displayUrl: "https://environment.example.test",
-    relayManaged: false,
     entry: {
       target: new BearerConnectionTarget({
         environmentId: ENVIRONMENT_ID,

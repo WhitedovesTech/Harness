@@ -7,7 +7,6 @@ import {
   Menu,
   MenuItem,
   MenuPopup,
-  MenuShortcut,
   MenuRadioGroup,
   MenuRadioItem,
   MenuGroup,
@@ -37,9 +36,6 @@ export interface PreviewMoreMenuActions {
   readonly resetZoom: () => void;
   readonly clearCookies: () => void;
   readonly clearCache: () => void;
-  readonly openDevTools?: () => void;
-  readonly toggleNativePictureInPicture?: () => void;
-  readonly find?: () => void;
 }
 
 interface Props {
@@ -49,9 +45,7 @@ interface Props {
   colorScheme: DesktopPreviewColorScheme;
   deviceToolbarVisible: boolean;
   onToggleDeviceToolbar: () => void;
-  nativePictureInPicture: boolean;
   profileName: string | undefined;
-  findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
 }
 
@@ -84,9 +78,7 @@ export function PreviewMoreMenu({
   colorScheme,
   deviceToolbarVisible,
   onToggleDeviceToolbar,
-  nativePictureInPicture,
   profileName,
-  findShortcutLabel,
   move,
 }: Props) {
   const gt = useGT();
@@ -97,27 +89,9 @@ export function PreviewMoreMenu({
     <Menu>
       <MenuTriggerButton />
       <MenuPopup align="end" sideOffset={6}>
-        {actions.find ? (
-          <MenuItem onClick={actions.find} disabled={disabled}>
-            <T>Find on page</T>
-            {findShortcutLabel ? <MenuShortcut>{findShortcutLabel}</MenuShortcut> : null}
-          </MenuItem>
-        ) : null}
         <MenuItem onClick={actions.hardReload} disabled={disabled}>
           <T>Hard reload</T>
         </MenuItem>
-        {actions.openDevTools ? (
-          <MenuItem onClick={actions.openDevTools} disabled={disabled}>
-            <T>Open DevTools</T>
-          </MenuItem>
-        ) : null}
-        {actions.toggleNativePictureInPicture ? (
-          <MenuItem onClick={actions.toggleNativePictureInPicture} disabled={disabled}>
-            {nativePictureInPicture
-              ? gt("Close separate preview window")
-              : gt("Open separate preview window")}
-          </MenuItem>
-        ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
         <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
           {deviceToolbarVisible ? gt("Hide device toolbar") : gt("Show device toolbar")}

@@ -120,7 +120,11 @@ vi.mock("../../state/entities", () => ({
       [
         "environment",
         {
-          environment: { platform: { os: "linux" }, capabilities: {} },
+          // The clone folders are built from baseDirectory, so the environment must use its path style.
+          environment: {
+            platform: { os: /^[A-Za-z]:[\\/]/.test(state.baseDirectory) ? "windows" : "linux" },
+            capabilities: {},
+          },
           newProjectsRoot: state.newProjectsRoot,
           settings: { addProjectBaseDirectory: state.baseDirectory },
         },
@@ -359,7 +363,7 @@ function cloneAction() {
 describe("clone project permissions", () => {
   beforeEach(async () => {
     state.baseDirectory = await NodeFSP.mkdtemp(
-      NodePath.join(NodeOS.tmpdir(), "t3-clone-permissions-"),
+      NodePath.join(NodeOS.tmpdir(), "ocean-clone-permissions-"),
     );
     state.scopes = new Set([AuthSourceControlWriteScope]);
     state.projects = [];
@@ -636,7 +640,7 @@ describe("add project source environment", () => {
 });
 
 describe("local project navigation", () => {
-  function setup(baseDirectory = "/tmp/t3-mobile-audit-fixture") {
+  function setup(baseDirectory = "/tmp/ocean-mobile-audit-fixture") {
     state.navigationState = undefined;
     state.scopes = new Set([AuthOrchestrationOperateScope]);
     state.baseDirectory = baseDirectory;
@@ -663,7 +667,7 @@ describe("local project navigation", () => {
     projected.resolve(null);
     await submission;
 
-    expect(state.projects).toEqual(["/tmp/t3-mobile-audit-fixture"]);
+    expect(state.projects).toEqual(["/tmp/ocean-mobile-audit-fixture"]);
     expect(state.dispatch).not.toHaveBeenCalled();
     expect(state.alert).toHaveBeenCalledExactlyOnceWith(
       "Project added",
@@ -705,7 +709,7 @@ describe("local project navigation", () => {
     projected.resolve({ environmentId: "environment", id: "project" });
     await submission;
 
-    expect(state.projects).toEqual(["/tmp/t3-mobile-audit-fixture"]);
+    expect(state.projects).toEqual(["/tmp/ocean-mobile-audit-fixture"]);
     expect(navigation.getState()).toEqual(remaining);
     expect(state.dispatch).not.toHaveBeenCalled();
   });
@@ -808,7 +812,7 @@ describe("local project navigation", () => {
       const submission = submit();
       created.resolve(AsyncResult.success(undefined));
       await created.promise;
-      expect(state.projects).toEqual(["/tmp/t3-mobile-audit-fixture"]);
+      expect(state.projects).toEqual(["/tmp/ocean-mobile-audit-fixture"]);
       expect(navigation.getState()).toBe(before);
       projected.resolve({ environmentId: "environment", id: "project" });
       await submission;
@@ -818,7 +822,7 @@ describe("local project navigation", () => {
         draft: {
           environmentId: "environment",
           projectId: "project",
-          title: "t3-mobile-audit-fixture",
+          title: "ocean-mobile-audit-fixture",
         },
       });
       navigation.back();

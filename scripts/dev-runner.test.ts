@@ -65,7 +65,7 @@ afterAll(() => NodeFS.rmSync(devServerHome, { recursive: true, force: true }));
 
 const devServerInput = {
   mode: "dev:server",
-  t3Home: devServerHome,
+  devHome: devServerHome,
   browser: undefined,
   autoBootstrapProjectFromCwd: undefined,
   logWebSocketEvents: undefined,
@@ -80,13 +80,13 @@ const devServerInput = {
 
 it.layer(NodeServices.layer)("dev-runner", (it) => {
   describe("createDevRunnerEnv", () => {
-    it.effect("forwards the reusable auth token to web dev and removes it for desktop", () =>
+    it.effect("forwards the reusable auth token to web dev", () =>
       Effect.gen(function* () {
         const input = {
           baseEnv: { OCEAN_DEV_AUTH_TOKEN: "reusable-dev-auth-token-that-is-long-enough" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -95,10 +95,8 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         } as const;
         const web = yield* createDevRunnerEnv({ ...input, mode: "dev" });
-        const desktop = yield* createDevRunnerEnv({ ...input, mode: "dev:desktop" });
 
         assert.equal(web.OCEAN_DEV_AUTH_TOKEN, input.baseEnv.OCEAN_DEV_AUTH_TOKEN);
-        assert.equal(desktop.OCEAN_DEV_AUTH_TOKEN, undefined);
       }),
     );
 
@@ -108,7 +106,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           mode: "dev",
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -132,12 +130,12 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
           baseEnv: {
-            T3_SERVICE_LAUNCHER_CONTEXT: '{"childVersion":"9.9.9"}',
-            T3_BOOT_SERVICE_UNIT: "ocean.service",
+            OCEAN_SERVICE_LAUNCHER_CONTEXT: '{"childVersion":"9.9.9"}',
+            OCEAN_BOOT_SERVICE_UNIT: "ocean.service",
           },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -146,8 +144,8 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         });
 
-        assert.equal(env.T3_SERVICE_LAUNCHER_CONTEXT, undefined);
-        assert.equal(env.T3_BOOT_SERVICE_UNIT, undefined);
+        assert.equal(env.OCEAN_SERVICE_LAUNCHER_CONTEXT, undefined);
+        assert.equal(env.OCEAN_BOOT_SERVICE_UNIT, undefined);
       }),
     );
 
@@ -163,7 +161,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             },
             serverOffset: 0,
             webOffset: 0,
-            t3Home: undefined,
+            devHome: undefined,
             browser: undefined,
             autoBootstrapProjectFromCwd: undefined,
             logWebSocketEvents: undefined,
@@ -186,7 +184,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           baseEnv: { HOST: "0.0.0.0" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -199,14 +197,14 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("drops an inherited OCEAN_HOST and OCEAN_LAN from a parent T3 server", () =>
+    it.effect("drops an inherited OCEAN_HOST and OCEAN_LAN from a parent Ocean server", () =>
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
           baseEnv: { OCEAN_PORT: "3773", OCEAN_HOST: "0.0.0.0", OCEAN_LAN: "true" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -223,7 +221,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
   });
 
   describe("cli", () => {
-    it("ignores the parent T3 server's OCEAN_PORT and OCEAN_HOST", () => {
+    it("ignores the parent Ocean server's OCEAN_PORT and OCEAN_HOST", () => {
       const result = NodeChildProcess.spawnSync(
         process.execPath,
         ["scripts/dev-runner.ts", "dev:server", "--dry-run"],
@@ -515,7 +513,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.provideService(FileSystem.FileSystem, {
               ...fs,
               exists: (file) =>
-                NodePath.basename(file) === "t3-resource-monitor"
+                NodePath.basename(file) === "ocean-resource-monitor"
                   ? Effect.succeed(
                       built !== undefined && NodePath.basename(NodePath.dirname(file)) === built,
                     )
@@ -541,10 +539,10 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
-          baseEnv: { OCEAN_HOME: "/home/user/.t3" },
+          baseEnv: { OCEAN_HOME: "/home/user/.ocean" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          devHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -557,19 +555,19 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("expands a home-relative T3 home the way the server does", () =>
+    it.effect("expands a home-relative Ocean home the way the server does", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         // path.resolve gives a POSIX-looking home the current drive on Windows, so build the home
         // from the platform's own absolute path.
         const home = path.resolve("/home/dev");
-        const homeFor = (t3Home: string) =>
+        const homeFor = (devHome: string) =>
           createDevRunnerEnv({
             mode: "dev",
             baseEnv: {},
             serverOffset: 0,
             webOffset: 0,
-            t3Home,
+            devHome,
             browser: undefined,
             autoBootstrapProjectFromCwd: undefined,
             logWebSocketEvents: undefined,
@@ -581,16 +579,16 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.map((env) => env.OCEAN_HOME),
           );
 
-        assert.equal(yield* homeFor("~/t3-dev"), path.join(home, "t3-dev"));
+        assert.equal(yield* homeFor("~/ocean-dev"), path.join(home, "ocean-dev"));
         assert.equal(yield* homeFor("~"), home);
-        assert.equal(yield* homeFor("~\\t3-dev"), path.join(home, "t3-dev"));
-        assert.equal(yield* homeFor("  ~/t3-dev  "), path.join(home, "t3-dev"));
-        assert.equal(yield* homeFor("~someone/t3-dev"), path.resolve("~someone/t3-dev"));
-        assert.equal(yield* homeFor("relative/t3-dev"), path.resolve("relative/t3-dev"));
-        assert.equal(yield* homeFor("/tmp/t3-dev"), path.resolve("/tmp/t3-dev"));
-        // An explicit ~/.t3 would put state in the live userdata; leaving it implicit selects ~/.t3/dev.
-        assert.equal(yield* homeFor("~/.t3"), undefined);
-        assert.equal(yield* homeFor(`${path.join(home, ".t3")}${path.sep}`), undefined);
+        assert.equal(yield* homeFor("~\\ocean-dev"), path.join(home, "ocean-dev"));
+        assert.equal(yield* homeFor("  ~/ocean-dev  "), path.join(home, "ocean-dev"));
+        assert.equal(yield* homeFor("~someone/ocean-dev"), path.resolve("~someone/ocean-dev"));
+        assert.equal(yield* homeFor("relative/ocean-dev"), path.resolve("relative/ocean-dev"));
+        assert.equal(yield* homeFor("/tmp/ocean-dev"), path.resolve("/tmp/ocean-dev"));
+        // An explicit ~/.ocean would put state in the live userdata; leaving it implicit selects ~/.ocean/dev.
+        assert.equal(yield* homeFor("~/.ocean"), undefined);
+        assert.equal(yield* homeFor(`${path.join(home, ".ocean")}${path.sep}`), undefined);
       }),
     );
 
@@ -749,7 +747,6 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
     it.effect.each([
       { mode: "dev", share: false },
       { mode: "dev:web", share: true },
-      { mode: "dev:desktop", share: true },
     ] as const)("rejects --built for $mode with share=$share", ({ mode, share }) => {
       const spawnerLayer = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
@@ -800,10 +797,10 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       });
     });
 
-    describe("t3 home precedence", () => {
+    describe("ocean home precedence", () => {
       const makeWorktree = Effect.acquireRelease(
         Effect.sync(() => {
-          const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-devrunner-"));
+          const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ocean-devrunner-"));
           NodeFS.writeFileSync(
             NodePath.join(root, ".git"),
             "gitdir: /elsewhere/.git/worktrees/x\n",
@@ -814,7 +811,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       );
 
       const spawnedHome = (input: {
-        readonly t3Home: string | undefined;
+        readonly devHome: string | undefined;
         readonly cwd: string;
         readonly ambientHome: string | undefined;
       }) =>
@@ -832,11 +829,11 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             }),
           );
 
-          yield* runDevRunnerWithInput({ ...devServerInput, t3Home: input.t3Home }).pipe(
+          yield* runDevRunnerWithInput({ ...devServerInput, devHome: input.devHome }).pipe(
             Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
             Effect.provideService(HostProcess.Platform, "linux"),
             Effect.provideService(HostProcess.WorkingDirectory, input.cwd),
-            // No ~/.t3 here, so these runs never seed from this machine's install.
+            // No ~/.ocean here, so these runs never seed from this machine's install.
             Effect.provideService(HostProcess.HomeDirectory, NodePath.join(input.cwd, "home")),
             Effect.provideService(
               HostProcess.Environment,
@@ -852,7 +849,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = yield* spawnedHome({
-            t3Home: path.join(root, "explicit-home"),
+            devHome: path.join(root, "explicit-home"),
             cwd: root,
             ambientHome: path.join(root, "ambient-home"),
           });
@@ -865,34 +862,34 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = yield* spawnedHome({
-            t3Home: "   ",
+            devHome: "   ",
             cwd: root,
             ambientHome: path.join(root, "ambient-home"),
           });
-          assert.equal(home, path.join(path.resolve(root), ".t3"));
+          assert.equal(home, path.join(path.resolve(root), ".ocean"));
         }).pipe(Effect.scoped),
       );
 
-      it.effect("prefers the worktree .t3 over an ambient OCEAN_HOME", () =>
+      it.effect("prefers the worktree .ocean over an ambient OCEAN_HOME", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = yield* spawnedHome({
-            t3Home: undefined,
+            devHome: undefined,
             cwd: root,
             ambientHome: path.join(root, "ambient-home"),
           });
-          assert.equal(home, path.join(path.resolve(root), ".t3"));
+          assert.equal(home, path.join(path.resolve(root), ".ocean"));
         }).pipe(Effect.scoped),
       );
 
-      it.effect("seeds a worktree database from ~/.t3 only when it has none", () =>
+      it.effect("seeds a worktree database from ~/.ocean only when it has none", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = path.join(root, "home");
-          NodeFS.mkdirSync(path.join(home, ".t3", "userdata"), { recursive: true });
-          NodeFS.writeFileSync(path.join(home, ".t3", "userdata", "statev2.sqlite"), "");
+          NodeFS.mkdirSync(path.join(home, ".ocean", "userdata"), { recursive: true });
+          NodeFS.writeFileSync(path.join(home, ".ocean", "userdata", "statev2.sqlite"), "");
 
           const spawnedArgs = (seed: boolean | undefined) =>
             Effect.gen(function* () {
@@ -906,7 +903,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
                   return Effect.succeed(mockProcess(0));
                 }),
               );
-              yield* runDevRunnerWithInput({ ...devServerInput, t3Home: undefined, seed }).pipe(
+              yield* runDevRunnerWithInput({ ...devServerInput, devHome: undefined, seed }).pipe(
                 Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
                 Effect.provideService(HostProcess.Platform, "linux"),
                 Effect.provideService(HostProcess.WorkingDirectory, root),
@@ -922,11 +919,11 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
           assert.deepStrictEqual(yield* spawnedArgs(false), []);
           const [seedArgs] = yield* spawnedArgs(undefined);
-          assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", path.join(root, ".t3")]);
+          assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", path.join(root, ".ocean")]);
 
           // Either database means the worktree already has data.
           for (const name of ["state.sqlite", "statev2.sqlite"]) {
-            const file = path.join(root, ".t3", "userdata", name);
+            const file = path.join(root, ".ocean", "userdata", name);
             NodeFS.mkdirSync(path.dirname(file), { recursive: true });
             NodeFS.writeFileSync(file, "");
             assert.deepStrictEqual(yield* spawnedArgs(undefined), []);
@@ -947,7 +944,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             const path = yield* Path.Path;
             const root = yield* makeWorktree;
             const home = path.join(root, "home");
-            const source = path.join(home, ".t3", "userdata", "statev2.sqlite");
+            const source = path.join(home, ".ocean", "userdata", "statev2.sqlite");
             NodeFS.mkdirSync(path.dirname(source), { recursive: true });
             NodeFS.writeFileSync(source, "");
             const spawned: Array<ReadonlyArray<string>> = [];
@@ -960,7 +957,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               }),
             );
 
-            yield* runDevRunnerWithInput({ ...devServerInput, t3Home: undefined }).pipe(
+            yield* runDevRunnerWithInput({ ...devServerInput, devHome: undefined }).pipe(
               Effect.provide([
                 emptyConfigLayer,
                 netServiceLayer,
@@ -1015,7 +1012,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const root = yield* makeWorktree;
           const ambientHome = path.join(root, "ambient-home");
           const home = yield* spawnedHome({
-            t3Home: undefined,
+            devHome: undefined,
             cwd: NodeOS.tmpdir(),
             ambientHome,
           });

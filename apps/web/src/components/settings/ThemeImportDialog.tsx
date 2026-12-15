@@ -323,20 +323,6 @@ function ThemeImportBody({
   };
 
   const openFilePicker = () => {
-    const bridge = window.desktopBridge;
-    if (bridge) {
-      void bridge.pickThemeFiles().then((picked) => {
-        if (!picked || picked.length === 0) return;
-        readThemeFiles(
-          picked.map((file) => ({
-            name: file.name,
-            size: file.size,
-            text: () => Promise.resolve(file.text),
-          })),
-        );
-      });
-      return;
-    }
     fileInputRef.current?.click();
   };
 

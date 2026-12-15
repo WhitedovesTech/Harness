@@ -5,6 +5,7 @@ import type {
 } from "@ocean/contracts";
 import { commandItemOutput } from "@ocean/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@ocean/shared/mcpApp";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 import {
   mcpToolResultOutput,
   toolOutputImageBlocks,
@@ -199,7 +200,11 @@ function dynamicToolOutputText(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>,
 ): string | null {
   const output = item.output;
-  if (!isRecord(output) || !(MCP_APP_OUTPUT_KEY in output) || !("result" in output)) {
+  if (
+    !isRecord(output) ||
+    (!(MCP_APP_OUTPUT_KEY in output) && !(LEGACY_MCP_APP_OUTPUT_KEY in output)) ||
+    !("result" in output)
+  ) {
     return formatToolValue(output, item.viewedImagePath !== undefined);
   }
   const result = output.result;

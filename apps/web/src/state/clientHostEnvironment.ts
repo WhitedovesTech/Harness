@@ -3,17 +3,9 @@ import type { EnvironmentId } from "@ocean/contracts";
 import { Atom } from "effect/reactivity";
 import { isLoopbackHostname } from "../environments/primary/target";
 import { environmentPresentations } from "./presentation";
-import { hostEnvironmentIdAtom } from "./primaryEnvironment";
 
-export function isClientHostEnvironment(
-  environmentId: EnvironmentId,
-  hostEnvironmentId: string | null,
-  target: ConnectionTarget | null,
-  isDesktopRenderer: boolean,
-): boolean {
-  if (isDesktopRenderer && environmentId === hostEnvironmentId) return true;
+export function isClientHostEnvironment(target: ConnectionTarget | null): boolean {
   if (target?._tag !== "PrimaryConnectionTarget") return false;
-  if (isDesktopRenderer) return true;
   try {
     return isLoopbackHostname(new URL(target.httpBaseUrl).hostname);
   } catch {
@@ -25,10 +17,7 @@ export const clientHostEnvironmentAtom = Atom.family((environmentId: Environment
   Atom.make((get) => {
     if (environmentId === null) return false;
     return isClientHostEnvironment(
-      environmentId,
-      get(hostEnvironmentIdAtom),
       get(environmentPresentations.presentationAtom(environmentId))?.entry.target ?? null,
-      window.desktopBridge !== undefined,
     );
   }),
 );

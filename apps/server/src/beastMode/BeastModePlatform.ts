@@ -10,6 +10,8 @@ export interface PcScreenshot {
   readonly imageWidth: number;
   readonly imageHeight: number;
   /** The display's own pixels, which input coordinates are in. */
+  readonly screenX: number;
+  readonly screenY: number;
   readonly screenWidth: number;
   readonly screenHeight: number;
 }

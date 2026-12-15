@@ -27,7 +27,6 @@ jobs:
     outputs:
       typecheck: ${{ steps.detect.outputs.typecheck }}
       build: ${{ steps.detect.outputs.build }}
-      desktop_launch: ${{ steps.detect.outputs.desktop_launch }}
       test: ${{ steps.detect.outputs.test }}
       test_packages: ${{ steps.detect.outputs.test_packages }}
       test_web: ${{ steps.detect.outputs.test_web }}
@@ -55,7 +54,7 @@ jobs:
         id: detect
         uses: ./.github/actions/ci-changes
 
-  # Lint and the desktop build each get a runner so they run side by side.
+  # Lint and the build each get a runner so they run side by side.
   # Typecheck shares the build's install. Lint always runs: it formats every
   # file, docs included. The `Check` job at the end of this file passes only
   # when every other job passes or was skipped by `changes`.
@@ -73,7 +72,7 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
       - name: Reject repository-owned PR assets
@@ -87,18 +86,7 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-
-      # electron's install.js (run by ensure:electron) reads this cache before it
-      # downloads from GitHub. The key changes only with the Electron version.
-      - name: Cache Electron download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
-
-      - name: Ensure Electron runtime is installed
-        run: vp run --filter @ocean/desktop ensure:electron
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
       # Files/dependencies are repo-wide; export checks cover clean workspaces only.
       - name: Check unused code
@@ -108,7 +96,7 @@ jobs:
         run: vp run --filter @ocean/source-control-github generate --check
 
       - name: Check generated Expo GraphQL operations
-        run: vp run --filter t3 generate --check
+        run: vp run --filter ocean generate --check
 
       - name: Check generated Linear GraphQL operations
         run: vp run --filter @ocean/issue-tracker-linear generate --check
@@ -135,52 +123,19 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
-
-      - uses: ./.github/actions/setup-apt-mirrors
-        if: needs.changes.outputs.build != 'false'
-
-      # Runs in the background while Vite+ installs; the step before the build waits for it.
-      # Xvfb is for the desktop launch check below.
-      - name: Start installing browser secret helper build libraries
-        if: needs.changes.outputs.build != 'false'
-        run: |
-          # Fetch only the indexes these main and universe packages need. The full set is ~42 MB,
-          # which a slow mirror can stretch past the wait below.
-          sudo sed -i -e 's|http://|https://|g' -e 's/^Components: .*/Components: main universe/' \
-            /etc/apt/blacksmith-ubuntu-mirrors.txt /etc/apt/sources.list.d/ubuntu.sources
-          (
-            set +e
-            sudo apt-get update -o Acquire::Languages=none \
-              -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
-              -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
-              sudo apt-get install -y libsecret-1-dev pkg-config xvfb
-            echo "$?" > "$RUNNER_TEMP/apt-status"
-          ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
 
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-
-      # electron's install.js (run by ensure:electron) reads this cache before it
-      # downloads from GitHub. The key changes only with the Electron version.
-      - name: Cache Electron download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
-
-      - name: Ensure Electron runtime is installed
-        id: electron
-        run: vp run --filter @ocean/desktop ensure:electron
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
       # Runs in the background while the build runs, and reports in the last
       # step: neither result hides the other.
       - name: Start typecheck
         id: typecheck
-        if: ${{ !cancelled() && steps.electron.outcome == 'success' && needs.changes.outputs.typecheck != 'false' }}
+        if: ${{ !cancelled() && needs.changes.outputs.typecheck != 'false' }}
         run: |
           (
             set +e
@@ -188,52 +143,20 @@ jobs:
             echo "$?" > "$RUNNER_TEMP/typecheck-status"
           ) > "$RUNNER_TEMP/typecheck.log" 2>&1 < /dev/null &
 
-      - name: Finish installing browser secret helper build libraries
-        id: apt
-        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
-        timeout-minutes: 5
-        run: |
-          until test -s "$RUNNER_TEMP/apt-status"; do sleep 1; done
-          cat "$RUNNER_TEMP/apt.log"
-          exit "$(cat "$RUNNER_TEMP/apt-status")"
-
-      - name: Build desktop pipeline
+      - name: Build web client and server
         id: build
-        if: ${{ !cancelled() && steps.electron.outcome == 'success' && steps.apt.outcome == 'success' && needs.changes.outputs.build != 'false' }}
-        run: vp run build:desktop
-
-      - name: Verify preload bundle output
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node apps/desktop/scripts/verify-preload-bundle.mjs
+        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
+        run: vp run --filter ocean build
 
       # Release-only otherwise; build-exe rejects imports a single-executable cannot resolve.
       - name: Build CLI single-executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           node apps/server/scripts/cli.ts build-exe
-          apps/server/dist-exe/t3 --version
-
-      # The release launch check, run unpackaged against the same old-state fixture, for
-      # startup and sidebar changes. Packaging and signing stay release-only.
-      - name: Open the seeded thread in the built desktop app
-        id: desktop_launch
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.desktop_launch != 'false' }}
-        timeout-minutes: 4
-        run: |
-          electron=$(node -p "require('./apps/desktop/node_modules/electron')")
-          xvfb-run -a node scripts/smoke-desktop-app.ts --executable "$electron" --app apps/desktop \
-            --artifacts-dir "$RUNNER_TEMP/desktop-launch-check"
-
-      - name: Upload desktop launch check
-        if: ${{ failure() && steps.desktop_launch.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-launch-check
-          path: ${{ runner.temp }}/desktop-launch-check
-          if-no-files-found: ignore
+          apps/server/dist-exe/ocean --version
 
       # Browser tests run source modules; this boots the production chunk graph. The
-      # desktop build above already produced apps/web/dist, and the client waits about
+      # build above already produced apps/web/dist, and the client waits about
       # 15s for a session that never comes, so this runs here instead of in Test Web,
       # which gates the whole run. Chromium comes from the cache Test Web shares.
       - name: Resolve Playwright version
@@ -275,7 +198,7 @@ jobs:
           cat "$RUNNER_TEMP/typecheck.log"
           exit "$(cat "$RUNNER_TEMP/typecheck-status")"
 
-  # Everything except `t3` (apps/server) and the web app, which has its own job
+  # Everything except `ocean` (apps/server) and the web app, which has its own job
   # below. `--parallel` drops the package dependency ordering that `vp run`
   # applies by default: these `test` tasks declare no `dependsOn` and resolve
   # workspace deps from source, so ordering only bought us idle runners between
@@ -297,56 +220,13 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
-
-      - uses: ./.github/actions/setup-apt-mirrors
-
-      # The desktop tests compile the browser secret helper. The install runs in
-      # the background while Vite+ installs; the step before the tests waits for it.
-      - name: Start installing browser secret helper build libraries
-        run: |
-          # Fetch only the indexes these main and universe packages need. The full set is ~42 MB,
-          # which a slow mirror can stretch past the wait below.
-          sudo sed -i -e 's|http://|https://|g' -e 's/^Components: .*/Components: main universe/' \
-            /etc/apt/blacksmith-ubuntu-mirrors.txt /etc/apt/sources.list.d/ubuntu.sources
-          (
-            set +e
-            sudo apt-get update -o Acquire::Languages=none \
-              -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
-              -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
-              sudo apt-get install -y libsecret-1-dev pkg-config
-            echo "$?" > "$RUNNER_TEMP/apt-status"
-          ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
 
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
-
-      # electron's install.js (run by ensure:electron) reads this cache before it
-      # downloads from GitHub. The key changes only with the Electron version.
-      - name: Cache Electron download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
-
-      - name: Ensure Electron runtime is installed
-        run: vp run --filter @ocean/desktop ensure:electron
-
-      - name: Test preview artifact validation
-        run: python3 -B .github/scripts/stage-preview-bundle.test.py
-
-      - name: Test release checks
-        run: node --test .github/scripts/check-nightly-release.test.cjs .github/scripts/vercel-deployment-output.test.cjs .github/scripts/mobile-preview-comment.test.cjs .github/scripts/mobile-ios-preview-record.test.cjs .github/scripts/test-delta.test.cjs .github/scripts/workflow-credentials.test.cjs
-
-      - name: Finish installing browser secret helper build libraries
-        timeout-minutes: 5
-        run: |
-          until test -s "$RUNNER_TEMP/apt-status"; do sleep 1; done
-          cat "$RUNNER_TEMP/apt.log"
-          exit "$(cat "$RUNNER_TEMP/apt-status")"
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
       # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test
@@ -354,7 +234,7 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@ocean/monorepo' --filter '!@ocean/web')
+          filters=(--filter '!ocean' --filter '!@ocean/monorepo' --filter '!@ocean/web')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
@@ -370,7 +250,7 @@ jobs:
   # started last and ran alone for about 40s after everything else finished.
   # Browser tests are bound by the Vite server transforming modules for each
   # file, not by Chromium, so a second runner (and Vite server) halves the job
-  # that gated every run. release.yml mirrors this test, test_web, and test_server split.
+  # that gated every run.
   test_web:
     permissions:
       contents: read
@@ -391,13 +271,13 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
       # The browser project runs React tests in headless Chromium. Same cache key as
       # test_server, so both jobs share one downloaded browser.
@@ -457,7 +337,7 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
       - name: Detect affected jobs
@@ -468,11 +348,8 @@ jobs:
         if: steps.changes.outputs.test_server != 'false'
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
-      # No Electron setup here: `t3` (apps/server) has no Electron dependency
-      # and none of its tests touch the runtime. Only the non-server `test`
-      # job, which covers @ocean/desktop, needs the download.
       # Cache the pinned browser and skip apt unless shared libraries are missing.
       - name: Resolve Playwright version
         id: playwright_version
@@ -531,38 +408,16 @@ jobs:
           key: vitest-modules-server-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
 
       # integration/transferBudgetV2.integration.test.ts writes the report; exactly one shard
-      # produces these files. Gating the upload on their presence keeps a
-      # single `thread-transfer-results` artifact per run, which is the name
-      # thread-transfer-report.yml resolves.
-      - name: Detect transfer budget report
-        id: transfer_budget
+      # produces it, so it is published from whichever shard ran.
+      - name: Publish transfer budget report
         if: always()
         run: |
-          if test -f "${{ runner.temp }}/thread-transfer-result.json"; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish transfer budget report
-        if: always() && steps.transfer_budget.outputs.present == 'true'
-        run: |
-          if test -f "${{ runner.temp }}/ocean-transfer-budget.md"; then
-            tee -a "$GITHUB_STEP_SUMMARY" < "${{ runner.temp }}/ocean-transfer-budget.md"
+          report="${{ runner.temp }}/ocean-transfer-budget.md"
+          if test -f "$report"; then
+            tee -a "$GITHUB_STEP_SUMMARY" < "$report"
           else
             echo "Transfer budget report was not produced." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Upload thread transfer result
-        if: always() && steps.transfer_budget.outputs.present == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: thread-transfer-results
-          path: |
-            ${{ runner.temp }}/thread-transfer-result.json
-            ${{ runner.temp }}/thread-transfer-scenarios.json
-          if-no-files-found: ignore
-          retention-days: 30
 
   # Split out of Check and Test: both paid ~7-9s to install a Rust toolchain
   # for checks that take under 3s, on the critical path of every PR.
@@ -579,7 +434,7 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
       - name: Setup Rust
@@ -646,16 +501,67 @@ jobs:
           sparse-checkout: |
             /*
             !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
-          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
 
       - name: Exercise release-only workflow steps
         run: node scripts/release-smoke.ts
+
+  # The Tauri shell is Rust with no Node build step: dist-splash is committed and
+  # build.rs creates the resource directories cargo test reads.
+  tauri:
+    name: Tauri
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Test
+        run: cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml
+
+  # Ocean Control ships separately from the desktop app and had no CI lane.
+  control:
+    name: Control
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          task-cache-read-token: ${{ secrets.OCEAN_TASK_CACHE_READ_TOKEN }}
+
+      - name: Typecheck
+        working-directory: apps/control
+        run: vp run typecheck
+
+      - name: Test
+        working-directory: apps/control
+        run: vp test run
 
   # Branch protection requires this job by its name, `Check`. It fails when any
   # other job fails, is cancelled, or is skipped without a reason, so splitting
@@ -676,6 +582,8 @@ jobs:
         rust,
         mobile_native_static_analysis,
         release_smoke,
+        tauri,
+        control,
       ]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
@@ -689,17 +597,8 @@ jobs:
           # not needed. Gates are keyed by job name, except merged Build and the
           # macOS lint.
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
-            | {build: ["build", "typecheck", "desktop_launch"], mobile_native_static_analysis: ["mobile_native"]} as $renamed
+            | {build: ["build", "typecheck"], mobile_native_static_analysis: ["mobile_native"]} as $renamed
             | all(to_entries[];
                 .value.result == "success"
                 or (.value.result == "skipped"
                   and (($renamed[.key] // [.key]) | all(.[]; $gates[.] == "false"))))' > /dev/null
-
-      # thread-transfer-report.yml reads this artifact after CI, so a run whose
-      # server tests ran must have produced it.
-      - name: Require transfer measurements
-        if: needs.test_server.result == 'success' && needs.changes.outputs.test_server != 'false'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: thread-transfer-results
-          path: ${{ runner.temp }}/thread-transfer

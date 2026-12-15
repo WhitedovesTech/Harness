@@ -42,6 +42,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { LEGACY_MCP_APP_OUTPUT_KEY, LEGACY_MCP_SERVER_LABELS } from "@ocean/contracts/legacyNames";
 import * as Statement from "effect/sql/Statement";
 import { projectThreadAwarenessV2 } from "@ocean/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@ocean/shared/mcpApp";
@@ -1679,7 +1680,7 @@ it.effect("SQL queue readiness skips held runs without bypassing active work", (
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("SQL shells flag only an active turn blocked solely on T3 thread waits", () =>
+it.effect("SQL shells flag only an active turn blocked solely on Ocean thread waits", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const threadId = yield* addRolledBackRecoveryCandidate("thread-wait");
@@ -1739,7 +1740,7 @@ it.effect("SQL shells flag only an active turn blocked solely on T3 thread waits
       id: TurnItemId.make("item:thread-wait:active"),
       runId: run.id,
       type: "dynamic_tool" as const,
-      toolName: "mcp__t3_code__t3_thread_wait",
+      toolName: `mcp__${LEGACY_MCP_SERVER_LABELS[1]}__ocean_thread_wait`,
       input: { threadId: "child-thread" },
       status: "running" as const,
     };
@@ -1835,7 +1836,7 @@ it.effect("SQL shells flag only an active turn blocked solely on T3 thread waits
     const delegation = {
       ...wait,
       id: TurnItemId.make("item:thread-wait:delegation"),
-      toolName: "t3-code-thread_opencode2-adapter_delegate_task",
+      toolName: `${LEGACY_MCP_SERVER_LABELS[0]}-thread_opencode2-adapter_delegate_task`,
       input: { task: "Review", mode: "async" },
     };
     yield* updateItem(delegation);
@@ -2337,7 +2338,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       parentCheckpointId: null,
       ordinalWithinScope: 1,
       appRunOrdinal: 1,
-      ref: CheckpointRef.make("refs/t3/settled-leaf-nodes/1"),
+      ref: CheckpointRef.make("refs/ocean/settled-leaf-nodes/1"),
       status: "ready",
       files: [],
       capturedAt: now,
@@ -3213,7 +3214,7 @@ it.effect("SQL shells read a subagent family and a worktree's threads", () =>
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const now = yield* DateTime.now;
     const projectId = ProjectId.make("project:family");
-    const worktreePath = "/repo/.t3/worktrees/family";
+    const worktreePath = "/repo/.ocean/worktrees/family";
     const id = (name: string) => ThreadId.make(`thread:family:${name}`);
     const payloadOf = (input: {
       readonly name: string;
@@ -3872,6 +3873,46 @@ it.effect("lists every thread in the shell snapshot past SQLite's bound variable
 );
 
 it.layer(layerTest)("ProjectionStoreV2", (it) => {
+  it.effect("normalizes legacy MCP app output in stored projections", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:legacy-app");
+      const itemId = TurnItemId.make("item:legacy-app");
+      yield* store.apply({
+        id: EventId.make("event:legacy-app"),
+        type: "turn-item.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: itemId,
+          threadId,
+          type: "dynamic_tool",
+          runId: null,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "completed",
+          title: "Chart",
+          toolName: "weather.chart",
+          input: {},
+          output: { oceanMcpApp: { uri: "ui://chart" } },
+          startedAt: now,
+          completedAt: now,
+          updatedAt: now,
+        },
+      });
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET payload_json = replace(payload_json, ${MCP_APP_OUTPUT_KEY}, ${LEGACY_MCP_APP_OUTPUT_KEY}) WHERE thread_id = ${threadId} AND turn_item_id = ${itemId}`;
+      const item = yield* store.getTurnItem({ threadId, itemId });
+      assert.strictEqual(item?.type, "dynamic_tool");
+      if (item?.type === "dynamic_tool")
+        assert.deepEqual(item.output, { oceanMcpApp: { uri: "ui://chart" } });
+    }),
+  );
   // regression: #21969 keep corrupt plan JSON in the typed read error
   it.effect("returns a typed read error for malformed stored plan JSON", () =>
     Effect.gen(function* () {
@@ -4350,7 +4391,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           parentCheckpointId: null,
           ordinalWithinScope: 0,
           appRunOrdinal: null,
-          ref: CheckpointRef.make("refs/t3/bounded-sql-history/0"),
+          ref: CheckpointRef.make("refs/ocean/bounded-sql-history/0"),
           status: "ready",
           files: [],
           capturedAt: now,
@@ -4396,7 +4437,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           parentCheckpointId: null,
           ordinalWithinScope: 1_000,
           appRunOrdinal: null,
-          ref: CheckpointRef.make("refs/t3/bounded-sql-history/repository/1000"),
+          ref: CheckpointRef.make("refs/ocean/bounded-sql-history/repository/1000"),
           status: "ready",
           files: [{ path: "src/main.ts", kind: "modified", additions: 1, deletions: 0 }],
           capturedAt: now,
@@ -4789,18 +4830,21 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           );
         }
         const rowReads = pageStatements.filter((statement) => !countsPositions(statement));
-        const rowReadSteps = () =>
-          rowReads.reduce((steps, [query, params]) => {
-            const statement = copy.prepare(query);
-            statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
-            return steps + statement.stat("vmStep");
-          }, 0);
-        const fullSteps = rowReadSteps();
-        assert.isAbove(fullSteps, 0);
-        copy.exec(
-          "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 400",
-        );
-        assert.isAtMost(fullSteps, rowReadSteps() * 1.1);
+        // Node 24 lacks StatementSync.stat("vmStep"); skip the VM-step check there.
+        if (typeof copy.prepare("SELECT 1").stat === "function") {
+          const rowReadSteps = () =>
+            rowReads.reduce((steps, [query, params]) => {
+              const statement = copy.prepare(query);
+              statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
+              return steps + statement.stat("vmStep");
+            }, 0);
+          const fullSteps = rowReadSteps();
+          assert.isAbove(fullSteps, 0);
+          copy.exec(
+            "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 400",
+          );
+          assert.isAtMost(fullSteps, rowReadSteps() * 1.1);
+        }
       }
       // Rows that a rolled-back run hides below the page still shift every position above them.
       const setOldRunStatus = (status: "rolled_back" | "completed") => sql`
@@ -4989,12 +5033,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           payload: item,
         });
       for (const inline of [
-        { toolName: "t3-code.delegate_task" },
-        { toolName: "mcp__t3_code__delegate_task" },
+        { toolName: `${LEGACY_MCP_SERVER_LABELS[0]}.delegate_task` },
+        { toolName: `mcp__${LEGACY_MCP_SERVER_LABELS[1]}__delegate_task` },
         { toolName: "mcp__docs__search", output: { next: "Delegate-Task" } },
         { toolName: "view_image", viewedImagePath: "/repo/screenshot.png" },
         { toolName: "mcp__docs__chart", output: { [MCP_APP_OUTPUT_KEY]: { uri: "ui://chart" } } },
-        { toolName: "mcp__t3-code__send_to_user" },
+        { toolName: `mcp__${LEGACY_MCP_SERVER_LABELS[0]}__send_to_user` },
         // OpenCode Code Mode reports a nested send_to_user call as one `execute` item.
         { toolName: "execute", output: JSON.stringify({ sentMessage: "Draft" }) },
       ]) {
@@ -5043,7 +5087,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }
       // Until its run is scanned, a cursor on inline output is hidden inside a work group.
       yield* sql`UPDATE orchestration_v2_projection_turn_items SET type = 'dynamic_tool',
-        payload_json = json_set(payload_json, '$.type', 'dynamic_tool', '$.toolName', 't3-code.delegate_task'),
+        payload_json = json_set(payload_json, '$.type', 'dynamic_tool', '$.toolName', ${LEGACY_MCP_SERVER_LABELS[0] + ".delegate_task"}),
         inline_work_output = 1 WHERE thread_id = ${threadId} AND ordinal = 4`;
       const sharedRunId = "run:bounded-sql-history:1";
       // A work page of rows that have no run leaves their inline output out too.
@@ -5105,7 +5149,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             '$.runId', CASE WHEN ordinal <= 700 THEN 'run:bounded-sql-history:300' ELSE ${sharedRunId} END)
         WHERE thread_id = ${threadId} AND ordinal >= 100`;
       yield* sql`UPDATE orchestration_v2_projection_turn_items SET type = 'dynamic_tool',
-        payload_json = json_set(payload_json, '$.type', 'dynamic_tool', '$.toolName', 't3-code.delegate_task'),
+        payload_json = json_set(payload_json, '$.type', 'dynamic_tool', '$.toolName', ${LEGACY_MCP_SERVER_LABELS[0] + ".delegate_task"}),
         inline_work_output = 1 WHERE thread_id = ${threadId} AND ordinal = 720`;
       const beforeMissingCursor = yield* historyPage(
         threadId,
@@ -5332,18 +5376,21 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         using copy = new NodeSqlite.DatabaseSync(copyPath);
         yield* sql`VACUUM INTO ${copyPath}`;
         assert.isNotEmpty(windowStatements);
-        const windowSteps = () =>
-          windowStatements.reduce((steps, [query, params]) => {
-            const statement = copy.prepare(query);
-            statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
-            return steps + statement.stat("vmStep");
-          }, 0);
-        const fullSteps = windowSteps();
-        assert.isAbove(fullSteps, 0);
-        copy.exec(
-          "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 498",
-        );
-        assert.isAtMost(fullSteps, windowSteps() * 1.1);
+        // Node 24 lacks StatementSync.stat("vmStep"); skip the VM-step check there.
+        if (typeof copy.prepare("SELECT 1").stat === "function") {
+          const windowSteps = () =>
+            windowStatements.reduce((steps, [query, params]) => {
+              const statement = copy.prepare(query);
+              statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
+              return steps + statement.stat("vmStep");
+            }, 0);
+          const fullSteps = windowSteps();
+          assert.isAbove(fullSteps, 0);
+          copy.exec(
+            "DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN 2 AND 498",
+          );
+          assert.isAtMost(fullSteps, windowSteps() * 1.1);
+        }
       }
       assert.deepEqual(
         runlessWindow.projection.turnItems.map((item) => item.ordinal),
@@ -5424,27 +5471,30 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const livePath = "file:/thread-window-live-steps?vfs=memdb";
         using copy = new NodeSqlite.DatabaseSync(livePath);
         yield* sql`VACUUM INTO ${livePath}`;
-        const liveSteps = (statements = liveStatements) =>
-          statements.reduce((steps, [query, params]) => {
-            const statement = copy.prepare(query);
-            statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
-            return steps + statement.stat("vmStep");
-          }, 0);
         const deleteOrdinals = (from: number, to: number) =>
           copy.exec(
             `DELETE FROM orchestration_v2_projection_turn_items WHERE ordinal BETWEEN ${from} AND ${to}`,
           );
-        // Nothing below the newest 502 rows is read to find the tail.
-        const fullSteps = liveSteps();
-        assert.isAbove(fullSteps, 0);
-        deleteOrdinals(2, 498);
-        assert.isAtMost(fullSteps, liveSteps() * 1.1);
-        // The rows themselves are read only from the newest page, not from all 502.
         const rowStatements = liveStatements.filter(([query]) => query.includes("work_segments"));
         assert.lengthOf(rowStatements, 1);
-        const pageSteps = liveSteps(rowStatements);
-        deleteOrdinals(499, 900);
-        assert.isAtMost(pageSteps, liveSteps(rowStatements) * 1.1);
+        // Node 24 lacks StatementSync.stat("vmStep"); skip the VM-step check there.
+        if (typeof copy.prepare("SELECT 1").stat === "function") {
+          const liveSteps = (statements = liveStatements) =>
+            statements.reduce((steps, [query, params]) => {
+              const statement = copy.prepare(query);
+              statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
+              return steps + statement.stat("vmStep");
+            }, 0);
+          // Nothing below the newest 502 rows is read to find the tail.
+          const fullSteps = liveSteps();
+          assert.isAbove(fullSteps, 0);
+          deleteOrdinals(2, 498);
+          assert.isAtMost(fullSteps, liveSteps() * 1.1);
+          // The rows themselves are read only from the newest page, not from all 502.
+          const pageSteps = liveSteps(rowStatements);
+          deleteOrdinals(499, 900);
+          assert.isAtMost(pageSteps, liveSteps(rowStatements) * 1.1);
+        }
         // The tail search reads conversation rows from their own index, not past the work rows.
         const tailSearch = liveStatements.find(([query]) => query.includes("visible_tail"));
         assert.isDefined(tailSearch);

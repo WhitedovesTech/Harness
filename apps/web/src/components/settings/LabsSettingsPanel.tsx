@@ -1,6 +1,4 @@
 import { msg } from "gt-react";
-import { managedCapabilityDenial } from "@ocean/client-runtime/contract-labels";
-import { useAuth } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
 import {
   AgentFeedbackMode,
@@ -9,9 +7,6 @@ import {
 } from "@ocean/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
-import { Button } from "../ui/button";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -29,8 +24,7 @@ import {
   useScopedSettingsMixed,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
-import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
+import { useSettingsScope } from "./SettingsScopeContext";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -39,8 +33,6 @@ export function LabsSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt("Beta")}>
         <BoringSidebarRow />
-        {/* Clerk is only mounted when this build has Ocean Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
@@ -102,73 +94,6 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt("Two-line folder rows")}
-        />
-      }
-    />
-  );
-}
-
-/** Signed out of Ocean Connect, the row offers to sign in instead of its switch. */
-function GuestLinksRowWithSignIn() {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const { isSignedIn } = useAuth();
-  const { openAuthPrompt } = useT3ConnectAuthPrompt();
-  // `isSignedIn` is undefined until Clerk loads.
-  if (isSignedIn !== false) return <GuestLinksRow />;
-  return (
-    <SettingsRow
-      {...searchableSetting("guest-links")}
-      description={gt(
-        "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to Ocean Connect to use guest links.",
-      )}
-      control={
-        <Button size="sm" variant="outline" onClick={openAuthPrompt}>
-          <T>Sign in</T>
-        </Button>
-      }
-    />
-  );
-}
-
-function GuestLinksRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  const messages = useMessages();
-  const scope = useOptionalSettingsScope();
-  const primaryPolicy = usePrimaryManagedPolicy();
-  // Guests arrive through Ocean Connect, so a policy that turns Connect off turns this off too.
-  const connectDenial = firstManagedDenial(
-    scope
-      ? scope.connectedEnvironments.map((environment) => environment.serverConfig?.managedPolicy)
-      : [primaryPolicy],
-    (policy) => managedCapabilityDenial(policy, "connect", messages),
-  );
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("guest-links")}
-      settingKeys={["guestSharingEnabled"]}
-      // Turning guest links off still works without Ocean Connect.
-      managed={settings.guestSharingEnabled ? undefined : connectDenial}
-      description={
-        <T>
-          Share a thread with a guest who watches it live in a browser and sends messages you
-          approve. Needs Ocean Connect: sign in and link this machine in{" "}
-          <Link to="/settings/access" className="underline underline-offset-2">
-            Sharing & access
-          </Link>
-          . Turning it off stops guest links.
-        </T>
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["guestSharingEnabled"]}
-          checked={settings.guestSharingEnabled}
-          onCheckedChange={(checked) => updateSettings({ guestSharingEnabled: Boolean(checked) })}
-          aria-label={gt("Guest links")}
         />
       }
     />
@@ -403,12 +328,12 @@ const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
   auto: msg("Automatic"),
 };
 const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents send no feedback to the T3 team."),
+  off: msg("Agents send no feedback to the Ocean team."),
   "on-request": msg(
-    "When you ask, agents show you a short report about Ocean and send it to the T3 team if you approve.",
+    "When you ask, agents show you a short report about Ocean and send it to the Ocean team if you approve.",
   ),
   auto: msg(
-    "Agents also report Ocean problems they hit on their own, such as a T3 tool that failed.",
+    "Agents also report Ocean problems they hit on their own, such as an Ocean tool that failed.",
   ),
 };
 

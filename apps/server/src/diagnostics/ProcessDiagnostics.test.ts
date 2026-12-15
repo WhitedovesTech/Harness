@@ -1,8 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type {
-  DesktopHostTelemetrySnapshot,
-  ResourceMonitorSnapshotEvent,
-} from "@ocean/contracts";
+import type { DesktopHostTelemetrySnapshot, ResourceMonitorSnapshotEvent } from "@ocean/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -159,7 +156,7 @@ describe("ProcessDiagnostics", () => {
     }),
   );
 
-  it.effect("rejects Electron processes as signal targets", () =>
+  it.effect("rejects desktop shell processes as signal targets", () =>
     Effect.gen(function* () {
       const sampledAtUnixMs = DateTime.toEpochMillis(
         DateTime.makeUnsafe("2026-05-05T10:00:00.000Z"),
@@ -170,8 +167,8 @@ describe("ProcessDiagnostics", () => {
           ppid: 1,
           startTimeMs: 2_000,
           runTimeMs: 4_000,
-          name: "electron",
-          command: "electron",
+          name: "desktop-shell",
+          command: "desktop-shell",
           status: "Running",
           cpuPercent: 1.5,
           cpuTimeMs: 60,
@@ -188,9 +185,9 @@ describe("ProcessDiagnostics", () => {
         type: "desktopTelemetry",
         sequence: 1,
         sampledAtUnixMs,
-        electronPid: CHILD_PID,
+        desktopShell: { pid: CHILD_PID, startTimeMs: 2_000 },
         power: {
-          source: "electron-main",
+          source: "unknown",
           idle: "false",
           idleSeconds: 0,
           locked: "false",
@@ -202,18 +199,6 @@ describe("ProcessDiagnostics", () => {
           updatedAt: sampledAt,
         },
         speedLimitPercent: Option.none(),
-        electronProcesses: [
-          {
-            pid: CHILD_PID,
-            creationTimeMs: 2_000,
-            type: "Browser",
-            name: "electron",
-            cpuPercent: 1.5,
-            idleWakeupsPerSecond: 0,
-            workingSetBytes: 2_048,
-            peakWorkingSetBytes: 2_048,
-          },
-        ],
       });
       const layer = ProcessDiagnostics.layer.pipe(Layer.provide(layerTelemetry));
 
@@ -232,7 +217,7 @@ describe("ProcessDiagnostics", () => {
         pid: CHILD_PID,
         signal: "SIGKILL",
         signaled: false,
-        message: Option.some(`Process ${CHILD_PID} is not a signalable T3 backend descendant.`),
+        message: Option.some(`Process ${CHILD_PID} is not a signalable Ocean backend descendant.`),
       });
 
       const diagnostics = yield* Effect.service(ProcessDiagnostics.ProcessDiagnostics).pipe(

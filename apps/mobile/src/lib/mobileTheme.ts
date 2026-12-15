@@ -1,8 +1,8 @@
 import {
   BUILT_IN_THEMES,
   ROSE_GARDEN_THEME,
-  T3_CODE_LIGHT_THEME_COLORS,
-  T3_CODE_DARK_THEME_COLORS,
+  OCEAN_CODE_LIGHT_THEME_COLORS,
+  OCEAN_CODE_DARK_THEME_COLORS,
   getThemeColorsForAppearance,
   MOBILE_DEFAULT_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
@@ -450,7 +450,7 @@ export function getMobileThemeColors(
   appearance: MobileThemeAppearance,
 ): ThemeColors {
   if (themeId === DEFAULT_MOBILE_THEME_ID) {
-    return appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
+    return appearance === "dark" ? OCEAN_CODE_DARK_THEME_COLORS : OCEAN_CODE_LIGHT_THEME_COLORS;
   }
   const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? ROSE_GARDEN_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;

@@ -90,7 +90,7 @@ const make = Effect.gen(function* () {
       ? Effect.fail(
           failure(
             "thread_credential_required",
-            "Worktree handoff and status act as the calling T3 thread, so they need an agent running inside Ocean.",
+            "Worktree handoff and status act as the calling Ocean thread, so they need an agent running inside Ocean.",
           ),
         )
       : Effect.succeed(scope as McpThreadInvocationScope);

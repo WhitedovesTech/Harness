@@ -4,8 +4,6 @@ import { connectionErrorText } from "@ocean/client-runtime/connection";
 import { PROVIDER_DISPLAY_NAMES } from "@ocean/contracts";
 
 import { APP_VERSION } from "~/branding";
-import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
-import { isElectron } from "~/env";
 import { useEnvironments } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentUpdateStatesAtom, serverEnvironment } from "~/state/server";
@@ -38,14 +36,10 @@ import {
 const UPDATE_RESTART_DELAY_MS = 5_000;
 
 /** Servers this desktop app runs; they update with it. */
-export function isHostedByThisApp(
-  environment: ReturnType<typeof useEnvironments>["environments"][number],
-) {
-  return (
-    isElectron &&
-    (environment.entry.target._tag === "PrimaryConnectionTarget" ||
-      isDesktopLocalConnectionTarget(environment.entry.target))
-  );
+function isHostedByThisApp(
+  _environment: ReturnType<typeof useEnvironments>["environments"][number],
+): boolean {
+  return false;
 }
 
 export type ReportLocalUpdateError = (title: string, description: string) => void;

@@ -1,3 +1,7 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Pure path helper for fixtures built outside Effect scopes.
+import * as NodePath from "node:path";
+import * as HostProcess from "@ocean/shared/HostProcess";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -1289,7 +1293,7 @@ it.effect(
       );
       const projection = yield* preparationSettled(launched.threadId);
       assert.equal(projection.runs[0]?.status, "starting");
-      assert.match(projection.thread.branch!, /^t3\/[0-9a-f]{8}$/);
+      assert.match(projection.thread.branch!, /^ocean\/[0-9a-f]{8}$/);
       assert.equal(harness.createWorktree.mock.calls[0]?.[0]?.newRefName, projection.thread.branch);
       assert.equal(harness.runSetup.mock.calls.length, 1);
       assert.equal(harness.renameBranch.mock.calls.length, 0);
@@ -1457,9 +1461,9 @@ it.effect.each(["stable", "upstream/release"])(
       const fs = yield* FileSystem.FileSystem;
       const git = yield* GitVcsDriver.GitVcsDriver;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-remote-base-" });
-      const cwd = `${directory}/repo`;
-      const remote = `${directory}/remote.git`;
-      const worktreePath = `${directory}/worktree`;
+      const cwd = NodePath.join(directory, "repo");
+      const remote = NodePath.join(directory, "remote.git");
+      const worktreePath = NodePath.join(directory, "worktree");
       yield* fs.makeDirectory(cwd);
       const command = (at: string, args: string[]) =>
         git.execute({ operation: "launch-test", cwd: at, args });
@@ -1556,8 +1560,8 @@ const withRealGitRepo = <A, E, R>(
     const fs = yield* FileSystem.FileSystem;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-base-fallback-" });
-    const cwd = `${directory}/repo`;
-    const worktreePath = `${directory}/worktree`;
+    const cwd = NodePath.join(directory, "repo");
+    const worktreePath = NodePath.join(directory, "worktree");
     yield* fs.makeDirectory(cwd);
     const command = (at: string, args: string[]) =>
       git.execute({ operation: "launch-test", cwd: at, args });
@@ -1617,7 +1621,7 @@ const launchFromBase = (harness: ReturnType<typeof makeHarness>, baseRef: string
 it.effect("re-bases a stored base that no longer exists on the remote default branch", () =>
   withRealGitRepo(({ directory, cwd, worktreePath, command, harness }) =>
     Effect.gen(function* () {
-      const remote = `${directory}/remote.git`;
+      const remote = NodePath.join(directory, "remote.git");
       yield* command(cwd, ["commit", "--allow-empty", "-m", "initial"]);
       yield* command(cwd, ["init", "--bare", remote]);
       yield* command(cwd, ["remote", "add", "origin", remote]);
@@ -1751,8 +1755,8 @@ it.effect("names the missing base branch when a worktree cannot be created from 
     const fs = yield* FileSystem.FileSystem;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-missing-base-" });
-    const cwd = `${directory}/repo`;
-    const remote = `${directory}/remote.git`;
+    const cwd = NodePath.join(directory, "repo");
+    const remote = NodePath.join(directory, "remote.git");
     yield* fs.makeDirectory(cwd);
     const command = (at: string, args: string[]) =>
       git.execute({ operation: "launch-test", cwd: at, args });
@@ -1770,7 +1774,7 @@ it.effect("names the missing base branch when a worktree cannot be created from 
       },
       fetchWorktreeBaseCommit: (input) => git.fetchWorktreeBaseCommit({ ...input, cwd }),
       createWorktree: (input, options) =>
-        git.createWorktree({ ...input, cwd, path: `${directory}/worktree` }, options),
+        git.createWorktree({ ...input, cwd, path: NodePath.join(directory, "worktree") }, options),
     });
     yield* Effect.gen(function* () {
       const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -2749,9 +2753,9 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
 
 it.effect("shared intake preserves durable attachment bytes after a lost launch result", () => {
   const harness = makeHarness();
-  const layerFiles = ServerConfig.layerTest(process.cwd(), { prefix: "t3-message-intake-" }).pipe(
-    Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
-  );
+  const layerFiles = ServerConfig.layerTest(process.cwd(), {
+    prefix: "ocean-message-intake-",
+  }).pipe(Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))));
   return Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
@@ -2777,7 +2781,7 @@ it.effect("shared intake preserves durable attachment bytes after a lost launch 
       ...launchInput({ command: "intake-launch", thread: "intake-thread" }),
       initialMessage: {
         messageId: MessageId.make("intake-first"),
-        text: "First [file](t3-context://v1/file/intake-file)",
+        text: `First [file](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/intake-file)`,
         context: {
           version: 1 as const,
           records: [
@@ -3033,7 +3037,7 @@ const withLayoutProject = <A, E>(
 ) => {
   const state: TaskFoldersTestState = { workspaceRoot: "/unset", trackedFolders: [], thread: null };
   const layerGit = GitVcsDriver.layer.pipe(
-    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-launch-layout-" })),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "ocean-launch-layout-" })),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   const layerTaskFolders = layerTaskFoldersWithGit(state).pipe(
@@ -3045,7 +3049,7 @@ const withLayoutProject = <A, E>(
     const path = yield* Path.Path;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const tmp = yield* fileSystem.realPath(
-      yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-layout-" }),
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-launch-layout-" }),
     );
     const shop = path.join(tmp, "shop");
     const ran = path.join(tmp, "ran");
@@ -3062,7 +3066,11 @@ const withLayoutProject = <A, E>(
       path.join(shop, "ocean.json"),
       JSON.stringify({
         worktreeLayout: {
-          create: `echo create >> "${ran}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
+          // Windows runs layout commands through cmd.exe, which reads %VAR% rather than $VAR.
+          create:
+            HostProcess.Platform.defaultValue() === "win32"
+              ? `(echo create)>>"${ran}" && git worktree add -q -b "%OCEAN_WORKTREE_BRANCH%" "%OCEAN_WORKTREE_PROJECT_PATH%"`
+              : `echo create >> "${ran}" && git worktree add -q -b "$OCEAN_WORKTREE_BRANCH" "$OCEAN_WORKTREE_PROJECT_PATH"`,
         },
       }),
     );
@@ -3075,7 +3083,10 @@ const withLayoutProject = <A, E>(
         taskFolders: Layer.succeed(TaskFolders.TaskFolders, yield* TaskFolders.TaskFolders),
       });
       return yield* test({
-        ran: fileSystem.readFileString(ran).pipe(Effect.orElseSucceed(() => "")),
+        ran: fileSystem.readFileString(ran).pipe(
+          Effect.map((content) => content.replaceAll("\r\n", "\n")),
+          Effect.orElseSucceed(() => ""),
+        ),
         harness,
       }).pipe(Effect.provide(harness.layer));
     }).pipe(Effect.provide(layerTaskFolders));
@@ -3493,7 +3504,7 @@ const concurrentTaskFolderUses = [
 it.live.each(concurrentTaskFolderUses)("cancels task folder setup with %s", (concurrent) => {
   const state: TaskFoldersTestState = { workspaceRoot: "/unset", trackedFolders: [], thread: null };
   const layerGit = GitVcsDriver.layer.pipe(
-    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-launch-folders-" })),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "ocean-launch-folders-" })),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   const layerTaskFolders = layerTaskFoldersWithGit(state).pipe(
@@ -3510,7 +3521,7 @@ it.live.each(concurrentTaskFolderUses)("cancels task folder setup with %s", (con
         .pipe(Effect.map((result) => result.stdout.trim()));
     // A project folder that is not a repository, holding two that are.
     const shop = yield* fileSystem.realPath(
-      yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-folders-" }),
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-launch-folders-" }),
     );
     const repositories = [path.join(shop, "api"), path.join(shop, "web")];
     for (const folder of repositories) {
@@ -4190,7 +4201,7 @@ it.effect("refuses a new worktree whose explicit branch already exists", () =>
     const fs = yield* FileSystem.FileSystem;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-branch-exists-" });
-    const cwd = `${directory}/repo`;
+    const cwd = NodePath.join(directory, "repo");
     const temporaryBranch = "ocean/0b5e7a1c-3f2d-4e8a-9b6c-1d2e3f4a5b6c";
     yield* fs.makeDirectory(cwd);
     const command = (args: string[]) => git.execute({ operation: "launch-test", cwd, args });
@@ -4202,7 +4213,7 @@ it.effect("refuses a new worktree whose explicit branch already exists", () =>
     yield* command(["branch", temporaryBranch]);
     // Resolves as `refs/heads/feature/tagged` although no such branch exists.
     yield* command(["tag", "refs/heads/feature/tagged"]);
-    yield* command(["worktree", "add", "-b", "feature/taken", `${directory}/taken`]);
+    yield* command(["worktree", "add", "-b", "feature/taken", NodePath.join(directory, "taken")]);
     const harness = makeHarness({
       hasCommit: ({ refName }) =>
         command(["rev-parse", "--verify", `${refName}^{commit}`]).pipe(
@@ -4290,7 +4301,7 @@ it.effect.each([
 
 it.effect("replays an accepted send after the project disables the instance", () => {
   const harness = makeHarness();
-  const layerFiles = ServerConfig.layerTest(process.cwd(), { prefix: "t3-send-retry-" }).pipe(
+  const layerFiles = ServerConfig.layerTest(process.cwd(), { prefix: "ocean-send-retry-" }).pipe(
     Layer.provideMerge(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
   );
   return Effect.gen(function* () {

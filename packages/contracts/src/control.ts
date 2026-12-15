@@ -17,6 +17,7 @@ export const ControlAuthKdf = {
 } as const;
 const Id = Schema.String.check(Schema.isPattern(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/));
 const Timestamp = Schema.String;
+const LiveToken = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512));
 const Revision = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0),
   Schema.isLessThan(Number.MAX_SAFE_INTEGER),
@@ -88,9 +89,11 @@ const PasswordChange = Schema.Struct({
 
 export const ControlTarget = Schema.Literals([
   "windows-x86_64",
+  "windows-aarch64",
   "darwin-aarch64",
   "darwin-x86_64",
   "linux-x86_64",
+  "linux-aarch64",
 ]);
 export const ControlVersion = Schema.String.check(
   Schema.isMaxLength(128),
@@ -203,7 +206,16 @@ export const ControlApi = {
     "bearer",
     200,
     Schema.Void,
-    Schema.Struct({ geminiLiveKey: Schema.NullOr(Schema.String) }),
+    Schema.Struct({ geminiLiveAvailable: Schema.Boolean }),
+  ),
+  // NTREA: single-use Gemini Live token minted by Control; the operator key itself is never returned.
+  liveToken: route(
+    "POST",
+    "/v1/live-token",
+    "bearer",
+    200,
+    Schema.Void,
+    Schema.Struct({ token: LiveToken, expiresAt: Timestamp }),
   ),
   checkUpdate: {
     ...route(

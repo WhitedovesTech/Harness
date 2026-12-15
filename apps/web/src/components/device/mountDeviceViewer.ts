@@ -53,7 +53,6 @@ export function mountDeviceViewer<V extends MountableViewer>(
   const { viewerRef, interactionRef } = options;
   let disposed = false;
   let trackpad: ReturnType<typeof bindPhoneTrackpad> | null = null;
-  let stopTrackpadEnd: (() => void) | undefined;
   let mounted: DeviceViewerReady | null = null;
   const resize = () => {
     const { width, height } = host.getBoundingClientRect();
@@ -87,14 +86,12 @@ export function mountDeviceViewer<V extends MountableViewer>(
       options.onFrameListener(mounted.frame);
       mounted.frame();
       trackpad = bindPhoneTrackpad(canvas, interaction, mounted.pinch);
-      stopTrackpadEnd = window.desktopBridge?.onTrackpadScrollEnd(() => trackpad?.endOrbit());
     })
     .catch(() => {
       if (!disposed) options.onUnavailable();
     });
   return () => {
     disposed = true;
-    stopTrackpadEnd?.();
     trackpad?.dispose();
     mounted?.dispose?.();
     interactionRef.current?.end();

@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
-import { makeLimiter, makePasswordHasher } from "./crypto.ts";
+import { makeCrypto, makeLimiter, makePasswordHasher } from "./crypto.ts";
+import { ControlError } from "./errors.ts";
 
 const gate = () => {
   let open!: () => void;
@@ -67,4 +68,18 @@ test("password hashing turns away only what exceeds the queue", async () => {
     passwords.hash("c"),
   ]);
   expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled", "rejected"]);
+});
+
+test("encrypted settings round-trip and reject truncated stored values", () => {
+  const crypto = makeCrypto(Buffer.alloc(32, 7));
+  const sealed = crypto.encryptConfig("a-gemini-live-key");
+  expect(crypto.decryptConfig(sealed)).toBe("a-gemini-live-key");
+  for (const value of ["", "AAAA", Buffer.alloc(28).toString("base64url")]) {
+    expect(() => crypto.decryptConfig(value)).toThrow(ControlError);
+    try {
+      crypto.decryptConfig(value);
+    } catch (error) {
+      expect(error).toMatchObject({ _tag: "ControlError", code: "internal_error" });
+    }
+  }
 });

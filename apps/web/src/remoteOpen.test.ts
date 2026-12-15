@@ -2,7 +2,6 @@ import {
   BearerConnectionProfile,
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionProfile,
   SshConnectionTarget,
 } from "@ocean/client-runtime/connection";
@@ -45,7 +44,6 @@ describe("resolveRemoteOpenState", () => {
       resolveRemoteOpenState({
         target: primaryTarget("http://127.0.0.1:8000"),
         routes: [],
-        isDesktopRenderer: false,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: null,
       }),
@@ -57,7 +55,6 @@ describe("resolveRemoteOpenState", () => {
       resolveRemoteOpenState({
         target: primaryTarget("https://sol.tail1234.ts.net"),
         routes: [],
-        isDesktopRenderer: false,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: null,
       }),
@@ -67,27 +64,17 @@ describe("resolveRemoteOpenState", () => {
     });
   });
 
-  it("keeps exec behavior for the desktop app's own primary even on a NAT URL", () => {
-    // wsl-only binds the desktop-owned primary to its WSL2 NAT address.
-    expect(
-      resolveRemoteOpenState({
-        target: primaryTarget("http://172.29.112.1:14369"),
-        routes: [],
-        isDesktopRenderer: true,
-        remoteOpenTargets: TAILSCALE_TARGETS,
-        hostEnvironmentId: null,
-      }),
-    ).toEqual({ mode: "local-exec" });
-  });
-
-  it("keeps exec behavior for the environment that owns the desktop's T3 home", () => {
+  it("keeps exec behavior for the environment that owns the desktop's Ocean home", () => {
     // With Local environment off, a background service on this machine can own the
     // desktop's home and still be reached through Ocean Connect.
     expect(
       resolveRemoteOpenState({
-        target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+        target: new BearerConnectionTarget({
+          environmentId,
+          label: "sol",
+          connectionId: "bearer-1",
+        }),
         routes: [],
-        isDesktopRenderer: true,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: environmentId,
       }),
@@ -97,9 +84,12 @@ describe("resolveRemoteOpenState", () => {
   it("uses deep links for other environments when the desktop home has its own", () => {
     expect(
       resolveRemoteOpenState({
-        target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+        target: new BearerConnectionTarget({
+          environmentId,
+          label: "sol",
+          connectionId: "bearer-1",
+        }),
         routes: [],
-        isDesktopRenderer: true,
         remoteOpenTargets: TAILSCALE_TARGETS,
         hostEnvironmentId: EnvironmentId.make("environment-host"),
       }),
@@ -113,7 +103,6 @@ describe("resolveRemoteOpenState", () => {
     const state = resolveRemoteOpenState({
       target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
       routes: [sshRoute({ alias: "sol", username: null })],
-      isDesktopRenderer: true,
       remoteOpenTargets: [
         { kind: "tailscale", host: "sol.tail1234.ts.net", username: "server-user" },
       ],
@@ -144,7 +133,6 @@ describe("resolveRemoteOpenState", () => {
     const state = resolveRemoteOpenState({
       target: new SshConnectionTarget({ environmentId, label: "server", connectionId: "ssh-1" }),
       routes: [sshRoute(sshTarget)],
-      isDesktopRenderer: true,
       remoteOpenTargets: TAILSCALE_TARGETS,
       hostEnvironmentId: null,
     });
@@ -163,11 +151,14 @@ describe("resolveRemoteOpenState", () => {
     );
   });
 
-  it("uses the advertised login username in editor links over a relay", () => {
+  it("uses the advertised login username in editor links over a remote connection", () => {
     const state = resolveRemoteOpenState({
-      target: new RelayConnectionTarget({ environmentId, label: "server" }),
+      target: new BearerConnectionTarget({
+        environmentId,
+        label: "server",
+        connectionId: "bearer-1",
+      }),
       routes: [],
-      isDesktopRenderer: false,
       remoteOpenTargets: [
         { kind: "tailscale", host: "server.tail1234.ts.net", username: "admin-user" },
       ],
@@ -186,9 +177,12 @@ describe("resolveRemoteOpenState", () => {
     for (const remoteOpenTargets of [[], undefined] as const) {
       expect(
         resolveRemoteOpenState({
-          target: new RelayConnectionTarget({ environmentId, label: "sol" }),
+          target: new BearerConnectionTarget({
+            environmentId,
+            label: "sol",
+            connectionId: "bearer-1",
+          }),
           routes: [],
-          isDesktopRenderer: false,
           remoteOpenTargets,
           hostEnvironmentId: null,
         }),
@@ -219,7 +213,6 @@ describe("resolveRemoteOpenState", () => {
         },
         sshRoute({ alias: "sol-alias", username: null }),
       ],
-      isDesktopRenderer: false,
       remoteOpenTargets: [
         { kind: "tailscale", host: "sol.tail1234.ts.net", username: "server-user" },
       ],

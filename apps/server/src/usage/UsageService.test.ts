@@ -2100,7 +2100,7 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("reads the Cursor account of an API key or T3 sign-in instead of a CLI login", () =>
+  it.effect("reads the Cursor account of an API key or Ocean sign-in instead of a CLI login", () =>
     Effect.gen(function* () {
       const { settings, home } = yield* setup;
       const signIn = new TextEncoder().encode(
@@ -2715,7 +2715,7 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("reads Antigravity history from the default instance's T3-managed profile", () =>
+  it.effect("reads Antigravity history from the default instance's Ocean-managed profile", () =>
     Effect.gen(function* () {
       const { settings, home } = yield* setup;
       const prefix = "usage-service-antigravity-default-profile-test";
@@ -2770,7 +2770,7 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("keeps Antigravity history from a removed instance's T3-managed profile", () =>
+  it.effect("keeps Antigravity history from a removed instance's Ocean-managed profile", () =>
     Effect.gen(function* () {
       const { settings, home } = yield* setup;
       const prefix = "usage-service-antigravity-removed-profile-test";

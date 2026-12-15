@@ -14,7 +14,7 @@ import { UpdateChip } from "./UpdateChip";
 /**
  * The 36px app title bar spanning the window: app mark + workspace on the left,
  * the global search pill in the center, and (on Windows Tauri) the native
- * caption buttons fixed at the right edge. Drag region for Electron/Tauri.
+ * caption buttons fixed at the right edge. Drag region for Tauri.
  */
 export function AppTitleBar() {
   const gt = useGT();
@@ -64,7 +64,7 @@ export function AppTitleBar() {
         </button>
         <UpdateChip />
       </div>
-      {/* Reserve the fixed native caption buttons; Electron WCO insets its own controls. */}
+      {/* Reserve the fixed native caption buttons; WCO insets its own controls. */}
       {tauriFrame ? <div aria-hidden className="w-[138px] shrink-0" /> : null}
       <div
         aria-hidden

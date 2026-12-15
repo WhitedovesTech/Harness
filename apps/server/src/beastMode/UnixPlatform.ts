@@ -98,6 +98,8 @@ const makeTools = Effect.gen(function* () {
       pngBase64: Buffer.from(bytes).toString("base64"),
       imageWidth: size.width,
       imageHeight: size.height,
+      screenX: 0,
+      screenY: 0,
       screenWidth: size.width,
       screenHeight: size.height,
     } satisfies PcScreenshot;

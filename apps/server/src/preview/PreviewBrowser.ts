@@ -299,7 +299,7 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
     },
     Effect.scoped,
     Effect.mapError(
-      wrapFailure("Could not unpack the browser. Check free disk space in T3's home directory."),
+      wrapFailure("Could not unpack the browser. Check free disk space in Ocean's home directory."),
     ),
   );
 
@@ -350,7 +350,7 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
       );
       return path.join(installRoot, release.version, executableName);
     },
-    Effect.mapError(wrapFailure("Could not save the browser in T3's home directory.")),
+    Effect.mapError(wrapFailure("Could not save the browser in Ocean's home directory.")),
   );
 
   const join = (release: PreviewBrowserRelease) =>

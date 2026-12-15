@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-import { act, render, stubGlobal } from "../../test/render";
+import { act, render } from "../../test/render";
 
 const state = vi.hoisted(() => ({ preview: vi.fn(), openLink: vi.fn() }));
 vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.preview }));
@@ -132,7 +132,6 @@ it.each(["system", "app"] as const)(
       pullRequestLinksOpenInApp: true,
       browserLinkTarget,
     });
-    using _desktop = stubGlobal("desktopBridge", undefined);
     await using screen = await render(
       <AppAtomRegistryProvider>
         <ToastProvider>

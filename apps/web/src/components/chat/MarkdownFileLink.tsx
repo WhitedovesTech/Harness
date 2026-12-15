@@ -1,4 +1,4 @@
-import { useNativeFileDrag } from "../../useNativeFileDrag";
+import { nativeFileDragProps } from "../../useNativeFileDrag";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatFilePathForClipboard } from "@ocean/client-runtime/media-actions";
 import {
@@ -79,7 +79,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   resolveDragPath,
 }: MarkdownFileLinkProps) {
   const gt = useGT();
-  const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
+  const nativeDrag = nativeFileDragProps(environmentId, resolveDragPath);
   const handleOpenInEditor = () => {
     if (!onOpen) {
       return;

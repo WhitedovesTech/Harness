@@ -1,3 +1,4 @@
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import { assert, it } from "@effect/vitest";
 import { EnvironmentId, MessageId, ThreadId } from "@ocean/contracts";
 import { serializeAssistantCitation } from "@ocean/shared/assistantCitations";
@@ -48,7 +49,10 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         `;
         yield* insertMessage("quoted", `${quote} quiet silver lantern`);
         yield* insertMessage("plain", "quiet silver lantern");
-        yield* insertMessage("invalid", "[Assistant quote](t3-citation://v1/not-a-citation)");
+        yield* insertMessage(
+          "invalid",
+          `[Assistant quote](${LEGACY_CITATION_LINK_PROTOCOL}://v1/not-a-citation)`,
+        );
         yield* insertMessage("unreadable", 20261001);
         yield* insertMessage(
           "accented",

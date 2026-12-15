@@ -262,6 +262,13 @@ type GeminiLiveSessionHandle = {
   readonly updates: Stream.Stream<SpeechStreamText, CloudSpeechError>;
 };
 
+// NTREA: the URL carries a credential; keep it out of logs and error messages.
+function geminiLiveUrl(credential: { readonly key: string } | { readonly token: string }) {
+  return "token" in credential
+    ? `${GEMINI_LIVE_WS_URL}?access_token=${encodeURIComponent(credential.token)}`
+    : `${GEMINI_LIVE_WS_URL}?key=${encodeURIComponent(credential.key)}`;
+}
+
 function sendGeminiAudioChunk(socket: GeminiLiveWebSocketLike, chunk: Uint8Array) {
   socket.send(
     JSON.stringify({
@@ -282,7 +289,7 @@ function sendGeminiAudioEnd(socket: GeminiLiveWebSocketLike) {
 const openGeminiLiveSessionAttempt = Effect.fn("CloudSpeech.openGeminiLiveSessionAttempt")(
   function* (input: {
     readonly createSocket: (url: string) => GeminiLiveWebSocketLike;
-    readonly apiKey: string;
+    readonly connectUrl: Effect.Effect<string, CloudSpeechError>;
     readonly language: string;
     readonly options: SpeechTranscriptionOptions;
     readonly minimalSetup: boolean;
@@ -393,10 +400,10 @@ const openGeminiLiveSessionAttempt = Effect.fn("CloudSpeech.openGeminiLiveSessio
       runSync(Deferred.fail(doneDeferred, cloudError));
     };
 
+    // Resolved per attempt: a single-use token cannot be reused for the minimal-setup retry.
+    const url = yield* input.connectUrl;
     const socket = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        input.createSocket(`${GEMINI_LIVE_WS_URL}?key=${encodeURIComponent(input.apiKey)}`),
-      ),
+      Effect.sync(() => input.createSocket(url)),
       (ws) =>
         Effect.sync(() => {
           settled = true;
@@ -642,7 +649,7 @@ const openGeminiLiveSessionAttempt = Effect.fn("CloudSpeech.openGeminiLiveSessio
 
 function openGeminiLiveSession(input: {
   readonly createSocket: (url: string) => GeminiLiveWebSocketLike;
-  readonly apiKey: string;
+  readonly connectUrl: Effect.Effect<string, CloudSpeechError>;
   readonly language: string;
   readonly options: SpeechTranscriptionOptions;
 }): Effect.Effect<GeminiLiveSessionHandle, CloudSpeechError, Scope.Scope> {
@@ -670,7 +677,7 @@ function openGeminiLiveSession(input: {
 
 function transcribeWithGeminiLive(input: {
   readonly createSocket: (url: string) => GeminiLiveWebSocketLike;
-  readonly apiKey: string;
+  readonly connectUrl: Effect.Effect<string, CloudSpeechError>;
   readonly samples: Float32Array;
   readonly language: string;
   readonly options: SpeechTranscriptionOptions;
@@ -679,7 +686,7 @@ function transcribeWithGeminiLive(input: {
     Effect.gen(function* () {
       const session = yield* openGeminiLiveSession({
         createSocket: input.createSocket,
-        apiKey: input.apiKey,
+        connectUrl: input.connectUrl,
         language: input.language,
         options: input.options,
       });
@@ -727,18 +734,18 @@ export const layer = Layer.effect(
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
     const account = yield* Effect.serviceOption(Account);
-    const managedGeminiKey = Option.isSome(account)
-      ? account.value.geminiKey
-      : Effect.succeed(null);
+    const managedGeminiAvailable = Option.isSome(account)
+      ? account.value.geminiLiveAvailable
+      : Effect.succeed(false);
     const credentials = settings.getSettings.pipe(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
-    const configured = Effect.all([credentials, managedGeminiKey]).pipe(
-      Effect.map(([{ openai, xai, gemini, openrouter }, managedKey]) => ({
+    const configured = Effect.all([credentials, managedGeminiAvailable]).pipe(
+      Effect.map(([{ openai, xai, gemini, openrouter }, managed]) => ({
         openai: Boolean(openai),
         xai: Boolean(xai),
-        gemini: Boolean(gemini || managedKey),
-        geminiBuiltIn: !gemini && Boolean(managedKey),
+        gemini: Boolean(gemini || managed),
+        geminiBuiltIn: !gemini && managed,
         openrouter: Boolean(openrouter),
       })),
     );
@@ -785,13 +792,7 @@ export const layer = Layer.effect(
       });
     });
     const readCredential = (provider: CloudSpeechProvider) =>
-      credentials.pipe(
-        Effect.flatMap((creds) =>
-          provider === "gemini" && !creds.gemini
-            ? managedGeminiKey
-            : Effect.succeed(creds[provider]),
-        ),
-      );
+      credentials.pipe(Effect.map((creds) => creds[provider]));
     const requireCredentialSource = Effect.fn("CloudSpeech.requireCredentialSource")(function* (
       provider: CloudSpeechProvider,
       model?: string,
@@ -829,6 +830,58 @@ export const layer = Layer.effect(
         ? customWsFactory.value
         : (url: string): GeminiLiveWebSocketLike => new WebSocket(url);
     });
+    // Gemini has two credential routes: a personal key, or a token minted per connection by Control.
+    const requireGeminiSource = Effect.fn("CloudSpeech.requireGeminiSource")(function* () {
+      const source = yield* readCredential("gemini");
+      if (source) return source;
+      if (yield* managedGeminiAvailable) return undefined;
+      return yield* new CloudSpeechError({ provider: "gemini", reason: "missing-key" });
+    });
+    // NTREA: operator keys never leave Control; each connection gets a fresh single-use token.
+    const operatorGeminiUrl = Option.isSome(account)
+      ? account.value.geminiLiveToken.pipe(
+          Effect.map(({ token }) => geminiLiveUrl({ token })),
+          Effect.mapError(
+            (error) =>
+              new CloudSpeechError({
+                provider: "gemini",
+                reason: error.code === "rate_limited" ? "rate-limit" : "unavailable",
+              }),
+          ),
+        )
+      : Effect.fail(new CloudSpeechError({ provider: "gemini", reason: "missing-key" }));
+    const geminiConnectUrl = Effect.fn("CloudSpeech.geminiConnectUrl")(function* (
+      source: Exclude<SettingsSecretValue, ""> | undefined,
+    ) {
+      if (!source) return operatorGeminiUrl;
+      const key = yield* resolveCredentialKey("gemini", source);
+      return Effect.succeed(geminiLiveUrl({ key }));
+    });
+    const transcribeGemini = Effect.fn("CloudSpeech.transcribeGemini")(function* (
+      pcm: Uint8Array,
+      options: SpeechTranscriptionOptions,
+    ) {
+      const source = yield* requireGeminiSource();
+      const samples = yield* Effect.try({
+        try: () => decodeSpeechPcm(pcm),
+        catch: () =>
+          new SpeechInvalidAudioError({
+            byteLength: pcm.byteLength,
+            message: "Invalid PCM audio.",
+          }),
+      });
+      const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
+      const connectUrl = yield* geminiConnectUrl(source);
+      const createGeminiSocket = yield* createGeminiLiveSocketFactory;
+      const text = yield* transcribeWithGeminiLive({
+        createSocket: createGeminiSocket,
+        connectUrl,
+        samples,
+        language,
+        options,
+      });
+      return finalizeCloudTranscript(text, language, options);
+    });
     const transcribe = Effect.fn("CloudSpeech.transcribe")(
       function* (
         provider: CloudSpeechProvider,
@@ -836,6 +889,7 @@ export const layer = Layer.effect(
         options: SpeechTranscriptionOptions,
         model?: string,
       ) {
+        if (provider === "gemini") return yield* transcribeGemini(pcm, options);
         const source = yield* requireCredentialSource(provider, model);
         const samples = yield* Effect.try({
           try: () => decodeSpeechPcm(pcm),
@@ -847,44 +901,31 @@ export const layer = Layer.effect(
         });
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
         const key = yield* resolveCredentialKey(provider, source, model);
-        let text: string;
-        if (provider === "gemini") {
-          const createGeminiSocket = yield* createGeminiLiveSocketFactory;
-          text = yield* transcribeWithGeminiLive({
-            createSocket: createGeminiSocket,
-            apiKey: key,
-            samples,
-            language,
-            options,
+        const audio = wave(samples);
+        const request = HttpClientRequest.post(endpoints[provider].url).pipe(
+          HttpClientRequest.bearerToken(Redacted.make(key)),
+          provider === "openrouter"
+            ? openRouterBody(model!, audio, language)
+            : audioBody(provider, audio, language, options),
+        );
+        const unavailable = () => new CloudSpeechError({ provider, reason: "unavailable" });
+        const response = yield* execute(request).pipe(Effect.mapError(unavailable));
+        if (response.status < 200 || response.status >= 300)
+          return yield* new CloudSpeechError({
+            provider,
+            reason:
+              response.status === 429
+                ? "rate-limit"
+                : [401, 402, 403].includes(response.status)
+                  ? "rejected-key"
+                  : response.status === 404 && provider === "openrouter"
+                    ? "model-unavailable"
+                    : "unavailable",
           });
-        } else {
-          const audio = wave(samples);
-          const request = HttpClientRequest.post(endpoints[provider].url).pipe(
-            HttpClientRequest.bearerToken(Redacted.make(key)),
-            provider === "openrouter"
-              ? openRouterBody(model!, audio, language)
-              : audioBody(provider, audio, language, options),
-          );
-          const unavailable = () => new CloudSpeechError({ provider, reason: "unavailable" });
-          const response = yield* execute(request).pipe(Effect.mapError(unavailable));
-          if (response.status < 200 || response.status >= 300)
-            return yield* new CloudSpeechError({
-              provider,
-              reason:
-                response.status === 429
-                  ? "rate-limit"
-                  : [401, 402, 403].includes(response.status)
-                    ? "rejected-key"
-                    : response.status === 404 && provider === "openrouter"
-                      ? "model-unavailable"
-                      : "unavailable",
-            });
-          const body = yield* HttpClientResponse.schemaBodyJson(
-            EnvironmentSpeechTranscriptionResult,
-          )(response).pipe(Effect.mapError(unavailable));
-          text = body.text;
-        }
-        return finalizeCloudTranscript(text, language, options);
+        const body = yield* HttpClientResponse.schemaBodyJson(EnvironmentSpeechTranscriptionResult)(
+          response,
+        ).pipe(Effect.mapError(unavailable));
+        return finalizeCloudTranscript(body.text, language, options);
       },
       (effect, provider) =>
         effect.pipe(
@@ -901,13 +942,13 @@ export const layer = Layer.effect(
       if (provider !== "gemini") {
         return yield* new CloudSpeechError({ provider, reason: "unavailable" });
       }
-      const source = yield* requireCredentialSource(provider);
+      const source = yield* requireGeminiSource();
       const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
-      const key = yield* resolveCredentialKey(provider, source);
+      const connectUrl = yield* geminiConnectUrl(source);
       const createGeminiSocket = yield* createGeminiLiveSocketFactory;
       const session = yield* openGeminiLiveSession({
         createSocket: createGeminiSocket,
-        apiKey: key,
+        connectUrl,
         language,
         options,
       });

@@ -8,6 +8,7 @@ import {
   ConnectionProfile,
 } from "../connection/catalog.ts";
 import { type ConnectionTarget, PersistedConnectionTarget } from "../connection/model.ts";
+import { LEGACY_CONNECT_AUTHORIZATION } from "@ocean/contracts/legacyNames";
 import * as TokenStore from "../authorization/tokenStore.ts";
 import { StoredPullRequestRoutingPermission } from "../connection/pullRequestRoutingPermissions.ts";
 
@@ -22,7 +23,10 @@ export const ConnectionCatalogDocument = Schema.Struct({
   targets: Schema.Array(PersistedConnectionTarget),
   profiles: Schema.Array(ConnectionProfile),
   credentials: Schema.Array(StoredConnectionCredential),
-  remoteDpopTokens: Schema.Array(TokenStore.RemoteDpopAccessToken),
+  // Tokens of the removed relay route. Old documents still decode; nothing writes them now.
+  remoteDpopTokens: Schema.Array(TokenStore.RemoteDpopAccessToken).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
   // Pull request routing grants. The field name predates the rename and stays, so older and
   // newer clients sharing this document keep reading and revoking the same grants.
   githubRoutingPermissions: Schema.optionalKey(Schema.Array(StoredPullRequestRoutingPermission)),
@@ -61,7 +65,6 @@ export function removeCatalogValue<A>(
 function connectionIdOf(target: ConnectionTarget): string | null {
   switch (target._tag) {
     case "PrimaryConnectionTarget":
-    case "RelayConnectionTarget":
       return null;
     case "BearerConnectionTarget":
     case "SshConnectionTarget":
@@ -78,19 +81,14 @@ function removeRouteMetadata(
   removed: ReadonlyArray<ConnectionTarget>,
 ): ConnectionCatalogDocument {
   const connectionIds = new Set(removed.flatMap((target) => connectionIdOf(target) ?? []));
-  const relayRemoved = removed.some((target) => target._tag === "RelayConnectionTarget");
-  const environmentIds = new Set(removed.map((target) => target.environmentId));
   return {
     ...document,
     profiles: document.profiles.filter((value) => !connectionIds.has(value.connectionId)),
     credentials: document.credentials.filter((value) => !connectionIds.has(value.connectionId)),
-    remoteDpopTokens: relayRemoved
-      ? document.remoteDpopTokens.filter((value) => !environmentIds.has(value.environmentId))
-      : document.remoteDpopTokens,
   };
 }
 
-export function catalogRoutes(
+function catalogRoutes(
   document: ConnectionCatalogDocument,
   environmentId: EnvironmentId,
 ): ReadonlyArray<PersistedConnectionTarget> {
@@ -132,8 +130,6 @@ export function registerConnectionInCatalog(
   const next = setRoutesInCatalog(document, registration.target.environmentId, routes);
 
   switch (registration._tag) {
-    case "RelayConnectionRegistration":
-      return next;
     case "BearerConnectionRegistration":
     case "SshConnectionRegistration":
       return {
@@ -158,11 +154,6 @@ export function removeConnectionFromCatalog(
   const next = setRoutesInCatalog(document, environmentId, []);
   return {
     ...next,
-    remoteDpopTokens: removeCatalogValue(
-      next.remoteDpopTokens,
-      (value) => value.environmentId,
-      environmentId,
-    ),
     disabledEnvironmentIds: removeCatalogValue(
       next.disabledEnvironmentIds,
       (value) => value,
@@ -195,23 +186,65 @@ export function setConnectionEnabledInCatalog(
   };
 }
 
-export function putRemoteDpopTokenInCatalog(
-  document: ConnectionCatalogDocument,
-  token: TokenStore.RemoteDpopAccessToken,
-): ConnectionCatalogDocument {
-  const registered = document.targets.some(
-    (target) =>
-      target._tag === "RelayConnectionTarget" && target.environmentId === token.environmentId,
+// Saved documents can hold entries from removed features: relay targets and bearer profiles
+// paired through Ocean Connect. They are dropped on load so the rest of the document still reads.
+const CURRENT_TARGET_TAGS: ReadonlySet<string> = new Set([
+  "PrimaryConnectionTarget",
+  "BearerConnectionTarget",
+  "SshConnectionTarget",
+]);
+
+function rawConnectionId(entry: unknown): string | undefined {
+  const id =
+    typeof entry === "object" && entry !== null
+      ? (entry as { connectionId?: unknown }).connectionId
+      : undefined;
+  return typeof id === "string" ? id : undefined;
+}
+
+// NOTE: A removed entry takes every target, profile and credential with the same connectionId,
+// otherwise a direct target or stored token would outlive the profile that the removed route used.
+function withoutRemovedEntries(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const document = raw as Record<string, unknown>;
+  const isRemovedTarget = (target: unknown) =>
+    !(
+      typeof target === "object" &&
+      target !== null &&
+      CURRENT_TARGET_TAGS.has(String((target as { _tag?: unknown })._tag))
+    );
+  const isRemovedProfile = (profile: unknown) =>
+    typeof profile === "object" &&
+    profile !== null &&
+    (profile as { authorization?: unknown }).authorization === LEGACY_CONNECT_AUTHORIZATION;
+  const removedIds = new Set(
+    [
+      ...(Array.isArray(document.targets) ? document.targets.filter(isRemovedTarget) : []),
+      ...(Array.isArray(document.profiles) ? document.profiles.filter(isRemovedProfile) : []),
+    ].flatMap((entry) => rawConnectionId(entry) ?? []),
   );
-  if (!registered) {
-    return document;
-  }
+  const keep = (entry: unknown) => {
+    const id = rawConnectionId(entry);
+    return id === undefined || !removedIds.has(id);
+  };
+  const filterList = (value: unknown, predicate: (entry: unknown) => boolean) =>
+    Array.isArray(value) ? value.filter(predicate) : value;
   return {
     ...document,
-    remoteDpopTokens: replaceCatalogValue(
-      document.remoteDpopTokens,
-      (value) => value.environmentId,
-      token,
+    targets: filterList(document.targets, (target) => !isRemovedTarget(target) && keep(target)),
+    profiles: filterList(
+      document.profiles,
+      (profile) => !isRemovedProfile(profile) && keep(profile),
     ),
+    credentials: filterList(document.credentials, keep),
   };
 }
+
+const decodeCatalogJsonText = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
+const decodeCatalogDocumentValue = Schema.decodeUnknownEffect(ConnectionCatalogDocument);
+
+/** Decodes a saved catalog document, dropping entries from removed features rather than failing. */
+export const decodeConnectionCatalogText = (text: string) =>
+  decodeCatalogJsonText(text).pipe(
+    Effect.flatMap((raw) => decodeCatalogDocumentValue(withoutRemovedEntries(raw))),
+  );

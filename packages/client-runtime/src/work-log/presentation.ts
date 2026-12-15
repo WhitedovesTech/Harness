@@ -25,13 +25,13 @@ import { classifyToolActivity } from "@ocean/shared/toolActivity";
 import { toolOutputIndicatesFailure } from "@ocean/shared/toolOutput";
 
 import {
-  summarizeT3ToolCalls,
-  t3ToolOutcomeLabel,
-  t3ToolResultIndicatesFailure,
-  type T3ToolSummaryCall,
-} from "@ocean/client-runtime/t3ToolSummary";
+  summarizeOceanToolCalls,
+  oceanToolOutcomeLabel,
+  oceanToolResultIndicatesFailure,
+  type OceanToolSummaryCall,
+} from "@ocean/client-runtime/oceanToolSummary";
 import { mFallback, msg } from "gt-i18n";
-import { t3ToolSentence } from "./t3ToolSentences.ts";
+import { oceanToolSentence } from "./oceanToolSentences.ts";
 import type { MFunctionType } from "gt-i18n/types";
 
 export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
@@ -172,7 +172,7 @@ function workEntryToolOutput(
     : (data?.output ?? data?.result ?? data?.rawOutput ?? data?.content);
 }
 
-function t3ToolStatusKey(status: string | undefined) {
+function oceanToolStatusKey(status: string | undefined) {
   return status === "inProgress" ||
     status === "completed" ||
     status === "failed" ||
@@ -215,9 +215,9 @@ function resolveOceanMcpToolPresentation(
     number > 0
       ? number
       : null;
-  const sentence = t3ToolSentence(definition.labels);
-  const statusKey = t3ToolStatusKey(status);
-  // A tool added to the shared table after `t3ToolSentences.ts` was generated.
+  const sentence = oceanToolSentence(definition.labels);
+  const statusKey = oceanToolStatusKey(status);
+  // A tool added to the shared table after `oceanToolSentences.ts` was generated.
   const [action, running, completed] = definition.labels;
   const fallbackVerb =
     status === "inProgress"
@@ -306,7 +306,7 @@ export function resolveWorkEntryToolPresentation(
     workEntryToolInput(entry),
   );
   const output = workEntryToolOutput(entry);
-  const failed = definition !== null && t3ToolResultIndicatesFailure(output);
+  const failed = definition !== null && oceanToolResultIndicatesFailure(output);
   const status = entry.toolLifecycleStatus ?? fallbackStatus;
   const presentation = resolveOceanMcpToolPresentation(
     definition,
@@ -317,7 +317,7 @@ export function resolveWorkEntryToolPresentation(
   if (definition === null || presentation === null || failed || status !== "completed") {
     return presentation;
   }
-  const outcomeLabel = t3ToolOutcomeLabel(
+  const outcomeLabel = oceanToolOutcomeLabel(
     definition.summaryAction,
     { input: workEntryToolInput(entry), output, outcome: "completed" },
     resolve,
@@ -355,7 +355,7 @@ function workEntryIndicatesToolFailureFromOutput(
   if (!workLogEntryIsToolLike(entry) || entry.itemType === "reasoning") return false;
   if (
     resolveOceanMcpToolDefinition(workEntryToolName(entry)) &&
-    t3ToolResultIndicatesFailure(workEntryToolOutput(entry))
+    oceanToolResultIndicatesFailure(workEntryToolOutput(entry))
   ) {
     return true;
   }
@@ -697,7 +697,7 @@ function joinClauses(items: ReadonlyArray<string>, resolve: MFunctionType): stri
   );
 }
 
-function t3ToolSummaryCall(entry: WorkLogPresentationEntry): T3ToolSummaryCall {
+function oceanToolSummaryCall(entry: WorkLogPresentationEntry): OceanToolSummaryCall {
   return {
     input: workEntryToolInput(entry),
     output: workEntryToolOutput(entry),
@@ -778,32 +778,32 @@ export function summarizeToolGroup(
     ToolGroupAction | OceanMcpToolSummaryAction,
     {
       action: ToolGroupAction;
-      t3Action: OceanMcpToolSummaryAction | null;
+      oceanAction: OceanMcpToolSummaryAction | null;
       entries: WorkLogPresentationEntry[];
     }
   >();
   const sources = new Map<string, ToolActivitySource>();
   for (const entry of entries) {
-    const t3Action = resolveOceanMcpSummaryAction(
+    const oceanAction = resolveOceanMcpSummaryAction(
       workEntryToolName(entry),
-      t3ToolSummaryCall(entry).input,
+      oceanToolSummaryCall(entry).input,
     );
-    if (entry.toolSource && t3Action === null) {
+    if (entry.toolSource && oceanAction === null) {
       sources.set(entry.toolSource.key, entry.toolSource);
       continue;
     }
     const action = toolGroupAction(entry);
-    const key = t3Action ?? action;
+    const key = oceanAction ?? action;
     const group = groups.get(key);
     if (group) group.entries.push(entry);
-    else groups.set(key, { action, t3Action, entries: [entry] });
+    else groups.set(key, { action, oceanAction, entries: [entry] });
   }
   const summaries = [...groups].map(([action, group], index) => ({
     index,
     count: group.entries.length,
     priority: summaryActionPriority(action),
-    ...(group.t3Action
-      ? summarizeT3ToolCalls(group.t3Action, group.entries.map(t3ToolSummaryCall), resolve)
+    ...(group.oceanAction
+      ? summarizeOceanToolCalls(group.oceanAction, group.entries.map(oceanToolSummaryCall), resolve)
       : {
           label: toolGroupActionLabel(
             group.action,

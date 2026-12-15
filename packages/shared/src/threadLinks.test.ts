@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@ocean/contracts";
+import { LEGACY_THREAD_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import { mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -7,6 +8,7 @@ import {
   formatHostedThreadLink,
   formatThreadLink,
   guessThreadLinkRef,
+  hasThreadLinks,
   hostedThreadLink,
   parseThreadLinkHref,
   replaceThreadLinks,
@@ -69,36 +71,38 @@ describe("thread link destinations", () => {
 
 describe("thread links", () => {
   it("takes the ids verbatim, percent escapes included", () => {
-    expect(parseThreadLinkHref("t3-thread://v1/mcp:1234")).toEqual(v1("mcp:1234"));
-    expect(parseThreadLinkHref("t3-thread://v1/thread:delegated-task:mcp%3A1")).toEqual(
+    expect(parseThreadLinkHref("ocean-thread://v1/mcp:1234")).toEqual(v1("mcp:1234"));
+    expect(parseThreadLinkHref("ocean-thread://v1/thread:delegated-task:mcp%3A1")).toEqual(
       v1("thread:delegated-task:mcp%3A1"),
     );
-    expect(parseThreadLinkHref("t3-thread://v2/env-1/thread:a/b%3A1")).toEqual(
+    expect(parseThreadLinkHref("ocean-thread://v2/env-1/thread:a/b%3A1")).toEqual(
       ref("env-1", "thread:a/b%3A1"),
     );
   });
 
   it("rejects other links and an empty id", () => {
     expect(parseThreadLinkHref("https://ocean.local")).toBeNull();
-    expect(parseThreadLinkHref("t3-thread://v1/")).toBeNull();
-    expect(parseThreadLinkHref("t3-thread://v1/ ")).toBeNull();
-    expect(parseThreadLinkHref("t3-thread://v2/env-1")).toBeNull();
-    expect(parseThreadLinkHref("t3-thread://v2/env-1/")).toBeNull();
-    expect(parseThreadLinkHref("t3-thread://v2//chat-1")).toBeNull();
+    expect(parseThreadLinkHref("ocean-thread://v1/")).toBeNull();
+    expect(parseThreadLinkHref("ocean-thread://v1/ ")).toBeNull();
+    expect(parseThreadLinkHref("ocean-thread://v2/env-1")).toBeNull();
+    expect(parseThreadLinkHref("ocean-thread://v2/env-1/")).toBeNull();
+    expect(parseThreadLinkHref("ocean-thread://v2//chat-1")).toBeNull();
   });
 
   it("resolves a percent-encoded id when the id as written names no thread", () => {
     const title = titlesIn({ local: { "thread:project:1": "Decoded", "provider%3A1": "Literal" } });
     expect(
       relabelThreadLinks(
-        "[a](t3-thread://v1/thread%3Aproject%3A1) [b](t3-thread://v1/provider%3A1)",
+        "[a](ocean-thread://v1/thread%3Aproject%3A1) [b](ocean-thread://v1/provider%3A1)",
         local,
         title,
       ),
-    ).toBe("[Decoded](t3-thread://v1/thread:project:1) [Literal](t3-thread://v1/provider%3A1)");
+    ).toBe(
+      "[Decoded](ocean-thread://v1/thread:project:1) [Literal](ocean-thread://v1/provider%3A1)",
+    );
     const untitled = titlesIn({ local: { "a%3A1": "", "a:1": "Other" } });
-    expect(relabelThreadLinks("[Kept](t3-thread://v1/a%3A1)", local, untitled)).toBe(
-      "[Kept](t3-thread://v1/a%3A1)",
+    expect(relabelThreadLinks("[Kept](ocean-thread://v1/a%3A1)", local, untitled)).toBe(
+      "[Kept](ocean-thread://v1/a%3A1)",
     );
   });
 
@@ -106,33 +110,35 @@ describe("thread links", () => {
     const title = titlesIn({ local: { t1: "Here" }, there: { t1: "There" } });
     expect(
       relabelThreadLinks(
-        "<t3-thread://v2/there/t1> and [old](t3-thread://v2/local/t1)",
+        "<ocean-thread://v2/there/t1> and [old](ocean-thread://v2/local/t1)",
         local,
         title,
       ),
-    ).toBe("[There](t3-thread://v2/there/t1) and [Here](t3-thread://v2/local/t1)");
+    ).toBe("[There](ocean-thread://v2/there/t1) and [Here](ocean-thread://v2/local/t1)");
   });
 
   it("reads an angle-bracketed destination as the labeled link, not an autolink", () => {
     const title = titlesIn({ local: { t1: "Here" }, there: { t1: "There" } });
     expect(
       relabelThreadLinks(
-        "[old](<t3-thread://v2/there/t1>) and [older](<t3-thread://v2/local/t1>)",
+        "[old](<ocean-thread://v2/there/t1>) and [older](<ocean-thread://v2/local/t1>)",
         local,
         title,
       ),
-    ).toBe("[There](t3-thread://v2/there/t1) and [Here](t3-thread://v2/local/t1)");
+    ).toBe("[There](ocean-thread://v2/there/t1) and [Here](ocean-thread://v2/local/t1)");
     expect(
-      relabelThreadLinks("[Kept label](<t3-thread://v2/local/t1>)", local, () => undefined),
+      relabelThreadLinks("[Kept label](<ocean-thread://v2/local/t1>)", local, () => undefined),
     ).toBe("Kept label");
-    expect(threadLinkRefs("[a](<t3-thread://v2/there/t2>)", local)).toEqual([ref("there", "t2")]);
+    expect(threadLinkRefs("[a](<ocean-thread://v2/there/t2>)", local)).toEqual([
+      ref("there", "t2"),
+    ]);
     for (const threadId of ["mcp:launch:qa(1)", "mcp:launch:qa)"]) {
       const thread = ref("there", threadId);
       const link = formatThreadLink(thread, "Original");
-      expect(link).toBe(`[Original](<t3-thread://v2/there/${threadId}>)`);
+      expect(link).toBe(`[Original](<ocean-thread://v2/there/${threadId}>)`);
       expect(threadLinkRefs(link, local)).toEqual([thread]);
       expect(relabelThreadLinks(link, local, () => "Renamed")).toBe(
-        `[Renamed](<t3-thread://v2/there/${threadId}>)`,
+        `[Renamed](<ocean-thread://v2/there/${threadId}>)`,
       );
       expect(relabelThreadLinks(link, local, () => undefined)).toBe("Original");
     }
@@ -141,59 +147,62 @@ describe("thread links", () => {
   it("turns a v2 link it cannot resolve into plain text, never the raw link", () => {
     expect(
       relabelThreadLinks(
-        "<t3-thread://v2/there/t1>, <t3-thread://v2/local/t1>, [Old title](t3-thread://v2/there/t1)",
+        "<ocean-thread://v2/there/t1>, <ocean-thread://v2/local/t1>, [Old title](ocean-thread://v2/there/t1)",
         local,
         () => undefined,
       ),
     ).toBe("Thread on another machine, Thread no longer available, Old title");
-    expect(relabelThreadLinks("[Old](t3-thread://v1/t1)", local, () => undefined)).toBe(
-      "[Old](t3-thread://v1/t1)",
+    expect(relabelThreadLinks("[Old](ocean-thread://v1/t1)", local, () => undefined)).toBe(
+      "[Old](ocean-thread://v1/t1)",
     );
-    expect(relabelThreadLinks("See <t3-thread://v1/gone>", local, () => undefined, japanese)).toBe(
-      "See スレッドは利用できなくなりました",
-    );
+    expect(
+      relabelThreadLinks("See <ocean-thread://v1/gone>", local, () => undefined, japanese),
+    ).toBe("See スレッドは利用できなくなりました");
   });
 
   it("leaves links inside code spans and fences as written", () => {
     const markdown = [
-      "Live [old](t3-thread://v1/t1), literal `[old](t3-thread://v1/t1)`.",
+      "Live [old](ocean-thread://v1/t1), literal `[old](ocean-thread://v1/t1)`.",
       "```md",
-      "<t3-thread://v2/local/t1>",
+      "<ocean-thread://v2/local/t1>",
       "```",
-      "After <t3-thread://v2/local/t1>",
+      "After <ocean-thread://v2/local/t1>",
     ].join("\n");
     expect(relabelThreadLinks(markdown, local, () => "New")).toBe(
       [
-        "Live [New](t3-thread://v1/t1), literal `[old](t3-thread://v1/t1)`.",
+        "Live [New](ocean-thread://v1/t1), literal `[old](ocean-thread://v1/t1)`.",
         "```md",
-        "<t3-thread://v2/local/t1>",
+        "<ocean-thread://v2/local/t1>",
         "```",
-        "After [New](t3-thread://v2/local/t1)",
+        "After [New](ocean-thread://v2/local/t1)",
       ].join("\n"),
     );
     const nested = [
       "> > ```md",
-      ">> <t3-thread://v2/local/t1>",
+      ">> <ocean-thread://v2/local/t1>",
       ">>```",
-      "> > <t3-thread://v2/local/t1>",
+      "> > <ocean-thread://v2/local/t1>",
     ];
     expect(relabelThreadLinks(nested.join("\n"), local, () => "New")).toBe(
-      [...nested.slice(0, 3), "> > [New](t3-thread://v2/local/t1)"].join("\n"),
+      [...nested.slice(0, 3), "> > [New](ocean-thread://v2/local/t1)"].join("\n"),
     );
     const labels: Array<string | undefined> = [];
-    const separated = "[Label\u2028> > example](t3-thread://v1/t1)";
+    const separated = "[Label\u2028> > example](ocean-thread://v1/t1)";
     expect(replaceThreadLinks(separated, (_link, label) => void labels.push(label))).toBe(
       separated,
     );
     expect(labels).toEqual(["Label\u2028> > example"]);
-    for (const escaped of ["\\``<t3-thread://v2/env-1/t1>`", "\\```<t3-thread://v2/env-1/t1>``"]) {
+    for (const escaped of [
+      "\\``<ocean-thread://v2/env-1/t1>`",
+      "\\```<ocean-thread://v2/env-1/t1>``",
+    ]) {
       expect(threadLinkRefs(escaped, local)).toEqual([]);
     }
   });
 
   it("ends code where CommonMark does, so a link after it stays live", () => {
-    const after = "See <t3-thread://v2/env-1/t1>";
-    const hidden = "<t3-thread://v2/local/in-code>";
+    const after = "See <ocean-thread://v2/env-1/t1>";
+    const hidden = "<ocean-thread://v2/local/in-code>";
     for (const markdown of [
       ["```ts", 'const fence = "```";', hidden, "```", after],
       ["> ```ts", '> const fence = "```";', `> ${hidden}`, "> ```", `> ${after}`],
@@ -235,7 +244,7 @@ describe("thread links", () => {
       const joined = markdown.join("\n");
       expect(threadLinkRefs(joined, local)).toEqual([ref("env-1", "t1")]);
       expect(relabelThreadLinks(joined, local, () => "New")).toBe(
-        joined.replace("<t3-thread://v2/env-1/t1>", "[New](t3-thread://v2/env-1/t1)"),
+        joined.replace("<ocean-thread://v2/env-1/t1>", "[New](ocean-thread://v2/env-1/t1)"),
       );
     }
   });
@@ -246,7 +255,7 @@ describe("thread links", () => {
       ["> Use `example", ">     ---"],
       ["> Use `example", "==="],
     ]) {
-      const source = [...markdown, "<t3-thread://v2/local/t1> end`"].join("\n");
+      const source = [...markdown, "<ocean-thread://v2/local/t1> end`"].join("\n");
       expect(threadLinkRefs(source, local)).toEqual([]);
       expect(relabelThreadLinks(source, local, () => "New")).toBe(source);
     }
@@ -255,7 +264,7 @@ describe("thread links", () => {
   it("lists the threads a message's links can name, outside code", () => {
     expect(
       threadLinkRefs(
-        "<t3-thread://v2/there/t1> [a](t3-thread://v1/t%3A2) `<t3-thread://v2/code/t3>`",
+        "<ocean-thread://v2/there/t1> [a](ocean-thread://v1/t%3A2) `<ocean-thread://v2/code/t3>`",
         local,
       ),
     ).toEqual([ref("there", "t1"), ref("local", "t%3A2"), ref("local", "t:2")]);
@@ -272,14 +281,14 @@ describe("thread links", () => {
         return match;
       });
     });
-    expect(threadLinkRefs("<t3-thread://v2/local/t1> [a](t3-thread://v2/there/t2)", local)).toEqual(
-      [ref("local", "t1"), ref("there", "t2")],
-    );
+    expect(
+      threadLinkRefs("<ocean-thread://v2/local/t1> [a](ocean-thread://v2/there/t2)", local),
+    ).toEqual([ref("local", "t1"), ref("there", "t2")]);
   });
 
   it("writes a titleless autolink that opens that exact thread", () => {
     const link = formatThreadLink(ref("env-1", "thread:delegated-task:mcp%3A1"));
-    expect(link).toBe("<t3-thread://v2/env-1/thread:delegated-task:mcp%3A1>");
+    expect(link).toBe("<ocean-thread://v2/env-1/thread:delegated-task:mcp%3A1>");
     expect(parseThreadLinkHref(link.slice(1, -1))).toEqual(
       ref("env-1", "thread:delegated-task:mcp%3A1"),
     );
@@ -287,9 +296,9 @@ describe("thread links", () => {
 
   it("formats a label that would otherwise break the Markdown link", () => {
     expect(formatThreadLink(ref("e", "t1"), "Fix [ci] \\ build")).toBe(
-      "[Fix ci build](t3-thread://v2/e/t1)",
+      "[Fix ci build](ocean-thread://v2/e/t1)",
     );
-    expect(formatThreadLink(ref("e", "t1"), " ] ")).toBe("<t3-thread://v2/e/t1>");
+    expect(formatThreadLink(ref("e", "t1"), " ] ")).toBe("<ocean-thread://v2/e/t1>");
   });
 });
 
@@ -300,7 +309,7 @@ describe("hosted thread links", () => {
     expect(link).toBe("https://ocean.invalid/threads/env%2E1/thread%3Adelegated%2Fmcp%253A1%2E");
     expect(parseThreadLinkHref(link)).toEqual(thread);
     expect(hostedThreadLink(thread, "https://preview.ocean.local/")).toMatch(
-      /^https:\/\/preview\.t3\.codes\/threads\//,
+      /^https:\/\/preview\.ocean\.local\/threads\//,
     );
   });
 
@@ -308,7 +317,9 @@ describe("hosted thread links", () => {
     expect(parseThreadLinkHref("https://ocean.invalid/threads/env-1/thread-1")).toEqual(
       ref("env-1", "thread-1"),
     );
-    expect(parseThreadLinkHref("https://ocean.invalid/threads/env-1/thread-1?prompt=go")).toBeNull();
+    expect(
+      parseThreadLinkHref("https://ocean.invalid/threads/env-1/thread-1?prompt=go"),
+    ).toBeNull();
     expect(parseThreadLinkHref("https://ocean.invalid/threads/env-1/thread-1/extra")).toBeNull();
     expect(parseThreadLinkHref("https://ocean.invalid/threads/env-1")).toBeNull();
     expect(parseThreadLinkHref("https://ocean.invalid/env-1/thread-1")).toBeNull();
@@ -338,9 +349,9 @@ describe("hosted thread links", () => {
       ),
     ).toBe(
       [
-        "See [There](t3-thread://v2/there/t1).",
-        "[There](t3-thread://v2/there/t1)",
-        "[There](t3-thread://v2/there/t1)",
+        "See [There](ocean-thread://v2/there/t1).",
+        "[There](ocean-thread://v2/there/t1)",
+        "[There](ocean-thread://v2/there/t1)",
         "`https://ocean.invalid/threads/there/t1`",
         "https://ocean.invalid/threads/there/t1?prompt=go",
       ].join("\n"),
@@ -355,7 +366,7 @@ describe("hosted thread links", () => {
 
   it("leaves a hosted link that is part of another link as written", () => {
     const hosted = "https://ocean.invalid/threads/there/t1";
-    const relabeled = "[There](t3-thread://v2/there/t1)";
+    const relabeled = "[There](ocean-thread://v2/there/t1)";
     const title = titlesIn({ there: { t1: "There" } });
     for (const [markdown, expected] of [
       [`https://example.com/?next=${hosted}`],
@@ -369,12 +380,33 @@ describe("hosted thread links", () => {
       [`\\\\\\\\[old](${hosted})`, `\\\\\\\\${relabeled}`],
       [`\\[old](${hosted})`, `\\[old](${relabeled})`],
       [`\\[ ${hosted} ](https://example.com)`, `\\[ ${relabeled} ](https://example.com)`],
-      ["\\[old](t3-thread://v2/there/t1) \\<t3-thread://v2/there/t1>"],
+      ["\\[old](ocean-thread://v2/there/t1) \\<ocean-thread://v2/there/t1>"],
     ] as const) {
       expect(relabelThreadLinks(markdown, local, title)).toBe(expected ?? markdown);
       expect(threadLinkRefs(markdown, local)).toEqual(
         expected === undefined ? [] : [ref("there", "t1")],
       );
     }
+  });
+});
+
+describe("thread links written before the rename", () => {
+  const legacy = (path: string) => `${LEGACY_THREAD_LINK_PROTOCOL}://${path}`;
+
+  it("parses both schemes to the same thread", () => {
+    expect(parseThreadLinkHref(legacy("v2/env-1/t1"))).toEqual(
+      parseThreadLinkHref("ocean-thread://v2/env-1/t1"),
+    );
+    expect(parseThreadLinkHref(legacy("v1/t1"))).toEqual(
+      parseThreadLinkHref("ocean-thread://v1/t1"),
+    );
+  });
+
+  it("finds legacy links in markdown and rewrites them to the current scheme", () => {
+    const markdown = `[Old](${legacy("v2/local/t1")}) and <${legacy("v2/local/t2")}>`;
+    expect(hasThreadLinks(markdown)).toBe(true);
+    expect(replaceThreadLinks(markdown, (link, label) => formatThreadLink(link, label))).toBe(
+      "[Old](ocean-thread://v2/local/t1) and <ocean-thread://v2/local/t2>",
+    );
   });
 });

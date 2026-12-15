@@ -1,10 +1,7 @@
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@ocean/client-runtime/state/shell";
+import type { EnvironmentProject, EnvironmentThreadShell } from "@ocean/client-runtime/state/shell";
 
 import type {
   AgentActivityPhase,
@@ -90,7 +87,7 @@ function showcaseAgentAlert(activity: AgentActivityProps) {
   };
 }
 
-/** Matches the relay's androidActivityData FCM map for native rendering. */
+/** Data the native Android activity notification renders. */
 export function showcaseAndroidActivityData(
   activity: AgentActivityProps,
   now: number,
@@ -101,7 +98,6 @@ export function showcaseAndroidActivityData(
   const hero = activity.activities[0];
   const alert = showcaseAgentAlert(activity);
   return {
-    t3_kind: "agent_activity",
     updated_at: String(now),
     active: String(activity.activeCount > 0),
     activity_chip: attentionCount > 0 ? "Review" : "Active",

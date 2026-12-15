@@ -18,14 +18,14 @@ import {
   type VcsCreateWorktreeResult,
   type WorkspaceLayoutCommandsResult,
   type WorktreeLayoutCommandKind,
-  T3_PROJECT_FILE_NAME,
+  PROJECT_CONFIG_FILE_NAME,
 } from "@ocean/contracts";
 import { resolveProjectSettings } from "@ocean/shared/projectSettings";
 import { flattenTemporaryWorktreeBranchName, isTemporaryWorktreeBranch } from "@ocean/shared/git";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { windowsSystem32Path } from "@ocean/shared/windowsSystem";
 import * as KeyedLock from "@ocean/shared/KeyedLock";
-import { parseT3ProjectFile } from "@ocean/shared/t3ProjectFile";
+import { parseProjectConfig } from "@ocean/shared/projectConfig";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -225,7 +225,7 @@ export type ProjectCommands = "permitted" | "request-not-permitted" | "agent-bel
 export type ProjectCommandsNow = ProjectCommands | Effect.Effect<ProjectCommands>;
 
 /**
- * A layout command is the project owner's own code. A link paired below full access grants T3's
+ * A layout command is the project owner's own code. A link paired below full access grants Ocean's
  * tools only (see `mcp/linkOrigin.ts`), so work it started never runs one.
  */
 export const projectCommandsForLink = (
@@ -268,7 +268,7 @@ interface ClearedLayoutCommand {
 }
 
 const layoutRefusedDetail = (refusal: string) =>
-  `This project lays out its worktrees with its own command (worktreeLayout in ${T3_PROJECT_FILE_NAME}), ${refusal}`;
+  `This project lays out its worktrees with its own command (worktreeLayout in ${PROJECT_CONFIG_FILE_NAME}), ${refusal}`;
 
 const failureDetail = (cause: unknown) =>
   typeof cause === "object" &&
@@ -382,8 +382,8 @@ const make = Effect.gen(function* () {
 
   // A project that lays its own thread folder out says so in its `ocean.json`.
   const projectFile = (projectRoot: string) =>
-    fileSystem.readFileString(path.join(projectRoot, T3_PROJECT_FILE_NAME)).pipe(
-      Effect.map(parseT3ProjectFile),
+    fileSystem.readFileString(path.join(projectRoot, PROJECT_CONFIG_FILE_NAME)).pipe(
+      Effect.map(parseProjectConfig),
       Effect.orElseSucceed(() => null),
     );
   const worktreeLayout = (projectRoot: string) =>
@@ -479,19 +479,22 @@ const make = Effect.gen(function* () {
         return yield* processes
           .run({
             operation: "TaskFolders.worktreeLayout",
-            command: onWindows ? windowsSystem32Path(hostEnvironment, "cmd.exe") : "sh",
-            args: onWindows ? ["/d", "/s", "/c", now.command.text] : ["-c", now.command.text],
+            // On Windows, Effect's spawner MSVCRT-escapes quotes in args; passing the command
+            // through `shell` lets Node invoke cmd.exe with verbatim arguments.
+            command: onWindows ? now.command.text : "sh",
+            args: onWindows ? [] : ["-c", now.command.text],
+            ...(onWindows ? { shell: windowsSystem32Path(hostEnvironment, "cmd.exe") } : {}),
             cwd: taskFolder.projectRoot,
             env: {
               ...hostEnvironment,
               // A `GIT_DIR` the server inherited would point the command's Git at another repository.
               ...VcsProcess.unsetInheritedRepositoryEnv(hostEnvironment, hostPlatform),
-              T3_PROJECT_ROOT: taskFolder.projectRoot,
-              T3_WORKTREE_ROOT: taskFolder.root,
-              T3_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
-              T3_WORKTREE_BRANCH: branch,
-              T3_WORKTREE_BASE: baseBranch ?? "",
-              T3_WORKTREE_REPOSITORIES: repositories.join("\n"),
+              OCEAN_PROJECT_ROOT: taskFolder.projectRoot,
+              OCEAN_WORKTREE_ROOT: taskFolder.root,
+              OCEAN_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
+              OCEAN_WORKTREE_BRANCH: branch,
+              OCEAN_WORKTREE_BASE: baseBranch ?? "",
+              OCEAN_WORKTREE_REPOSITORIES: repositories.join("\n"),
             },
             timeoutMs: LAYOUT_COMMAND_TIMEOUT_MS,
           })
@@ -592,9 +595,18 @@ const make = Effect.gen(function* () {
       },
       { concurrency: 8 },
     );
-    const tracked = classified.filter(
-      (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
-    );
+    const trackedByPath = new Map<string, (typeof classified)[number]>();
+    for (const folder of classified) {
+      if (
+        folder.git &&
+        !folder.submodule &&
+        folder.path !== projectRoot &&
+        !trackedByPath.has(folder.path)
+      ) {
+        trackedByPath.set(folder.path, folder);
+      }
+    }
+    const tracked = [...trackedByPath.values()];
     // A project that lays its own thread folder out gets one even with nothing else to check out.
     // An explicit choice still goes through the checks below, so it is refused, not dropped.
     if (

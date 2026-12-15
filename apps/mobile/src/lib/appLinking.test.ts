@@ -13,7 +13,7 @@ describe("shouldHandleAppLink", () => {
   it.each(["ocean://", "ocean:///", "ocean-dev://", "ocean-preview://"])(
     "ignores scheme-only URL %s",
     (url) => {
-      expect(shouldHandleAppLink(url, true)).toBe(false);
+      expect(shouldHandleAppLink(url)).toBe(false);
     },
   );
 
@@ -23,40 +23,18 @@ describe("shouldHandleAppLink", () => {
     "ocean-dev://settings/usage?tab=limits",
     "https://ocean.invalid/threads/env/thread?prompt=Fix%20expo-development-client%20and%20ocean://expo-sharing",
   ])("handles path-bearing URL %s", (url) => {
-    expect(shouldHandleAppLink(url, true)).toBe(true);
+    expect(shouldHandleAppLink(url)).toBe(true);
   });
 
   it.each(["ocean://expo-development-client/?url=x", "ocean://expo-sharing/anything"])(
     "ignores lifecycle URL %s",
     (url) => {
-      expect(shouldHandleAppLink(url, true)).toBe(false);
+      expect(shouldHandleAppLink(url)).toBe(false);
     },
   );
 });
 
-describe("cloud-only deep links", () => {
-  it.each([
-    "ocean://connect-onboarding",
-    "ocean-dev://connect-onboarding/?source=x",
-    "ocean://settings/waitlist",
-    "ocean://settings/auth",
-    "exp://192.168.1.2:8081/--/settings/auth",
-  ])("ignores %s without cloud config", (url) => {
-    expect(shouldHandleAppLink(url, false)).toBe(false);
-    expect(shouldHandleAppLink(url, true)).toBe(true);
-  });
-
-  it.each([
-    "ocean://settings",
-    "ocean://settings/authors",
-    "ocean://pair?next=settings/auth",
-    "ocean://threads/env/thread/files/scripts/connect-onboarding",
-    "ocean://new/draft/files/settings/auth",
-    "exp://192.168.1.2:8081/--/threads/env/thread/files/settings/waitlist",
-  ])("still handles %s without cloud config", (url) => {
-    expect(shouldHandleAppLink(url, false)).toBe(true);
-  });
-});
+describe("cloud-only deep links", () => {});
 
 describe("draft deep links", () => {
   it("opens the old draft URL on the thread screen with its draft identity", () => {

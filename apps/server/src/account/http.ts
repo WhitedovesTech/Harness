@@ -8,23 +8,30 @@ import {
 import {
   ACCOUNT_SIGN_IN_PATH,
   DESKTOP_BEAST_MODE_STOP_PATH,
+  DESKTOP_BROWSER_PAIRING_PATH,
   DESKTOP_UPDATE_ACCESS_PATH,
 } from "@ocean/contracts/account";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
 import { BeastModeService } from "../beastMode/BeastModeService.ts";
+import * as ServerConfig from "../config.ts";
 import { Account } from "./Account.ts";
 
 const updateSecret = process.env.OCEAN_TAURI_UPDATE_SECRET;
 delete process.env.OCEAN_TAURI_UPDATE_SECRET;
 
-const isDesktopShell = (presented: string | undefined) =>
-  updateSecret !== undefined &&
-  updateSecret !== "" &&
+const digest = (value: string) => NodeCrypto.createHash("sha256").update(value).digest();
+
+// Hashing first keeps this constant-time without timingSafeEqual's length precondition throwing.
+export const isDesktopShell = (presented: string | undefined, secret = updateSecret) =>
+  secret !== undefined &&
+  secret !== "" &&
   presented !== undefined &&
   /^[a-f0-9]{64}$/.test(presented) &&
-  NodeCrypto.timingSafeEqual(Buffer.from(updateSecret), Buffer.from(presented));
+  NodeCrypto.timingSafeEqual(digest(secret), digest(presented));
 
 export const layer = HttpApiBuilder.group(EnvironmentHttpApi, "account", (handlers) =>
   Effect.gen(function* () {
@@ -83,5 +90,26 @@ export const layerDesktopBeastModeStop = HttpRouter.add(
     }
     yield* (yield* BeastModeService).stop;
     return HttpServerResponse.empty({ status: 204 });
+  }).pipe(Effect.withTracerEnabled(false)),
+);
+
+// The tray's "Open in Browser" item gets a fresh one-time link so the browser lands signed in.
+export const layerDesktopBrowserPairing = HttpRouter.add(
+  "POST",
+  DESKTOP_BROWSER_PAIRING_PATH,
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (!isDesktopShell(request.headers["x-ocean-update-secret"])) {
+      return HttpServerResponse.empty({ status: 404 });
+    }
+    const config = yield* ServerConfig.ServerConfig;
+    const issued = yield* (yield* EnvironmentAuth).createPairingLink({
+      ttl: Duration.minutes(5),
+      label: "Browser (desktop tray)",
+    });
+    return HttpServerResponse.jsonUnsafe(
+      { pairingUrl: `http://127.0.0.1:${config.port}/pair#token=${issued.credential}` },
+      { headers: { "cache-control": "no-store" } },
+    );
   }).pipe(Effect.withTracerEnabled(false)),
 );

@@ -13,7 +13,7 @@ Sending your first message starts a fresh provider session using the [portable h
 
 ## Keeping a recovery copy
 
-Ocean does not have a whole-thread export command. Before a major server update, stop the server and back up your `userdata` directory (`~/.t3/userdata` by default, or `<base-dir>/userdata`).
+Ocean does not have a whole-thread export command. Before a major server update, stop the server and back up your `userdata` directory (`~/.ocean/userdata` by default, or `<base-dir>/userdata`).
 
 If a migrated transcript is missing, inspect your backup read-only without pointing a server at it:
 

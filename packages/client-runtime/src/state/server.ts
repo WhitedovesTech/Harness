@@ -132,7 +132,7 @@ export class ServerUpdateResumeTimeoutError extends Schema.TaggedError<ServerUpd
   get i18nMessage(): MarkedText {
     return [
       msg(
-        "Could not confirm that the server resumed on t3@{version}. Reconnect to check the update outcome.",
+        "Could not confirm that the server resumed on ocean@{version}. Reconnect to check the update outcome.",
         { version: this.targetVersion },
       ),
     ];
@@ -151,7 +151,7 @@ export class ServerUpdateProgressIncompleteError extends Schema.TaggedError<Serv
 
   get i18nMessage(): MarkedText {
     return [
-      msg("The t3@{version} update ended before the server accepted the restart.", {
+      msg("The ocean@{version} update ended before the server accepted the restart.", {
         version: this.targetVersion,
       }),
     ];
@@ -186,11 +186,11 @@ export class ServerUpdateTerminalError extends Schema.TaggedError<ServerUpdateTe
     const version = this.targetVersion;
     switch (this.status) {
       case "committed":
-        return [msg("The t3@{version} update committed.", { version })];
+        return [msg("The ocean@{version} update committed.", { version })];
       case "rolled-back":
-        return [msg("The t3@{version} update rolled-back.", { version })];
+        return [msg("The ocean@{version} update rolled-back.", { version })];
       case "failed":
-        return [msg("The t3@{version} update failed.", { version })];
+        return [msg("The ocean@{version} update failed.", { version })];
     }
   }
 }
@@ -1520,6 +1520,16 @@ export function createServerEnvironmentAtoms<R, E>(
     scheduler: configScheduler,
     concurrency: configConcurrency,
   });
+  const oceanMcpServers = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:server:ocean-mcp-servers",
+    tag: WS_METHODS.serverListOceanMcpServers,
+  });
+  const refreshOceanMcpServers = (environmentId: EnvironmentId) =>
+    oceanMcpServers({ environmentId, input: {} });
+  const refreshAfterOceanMcpServerEdit = (
+    target: { readonly environmentId: EnvironmentId },
+    registry: AtomRegistry.AtomRegistry,
+  ) => Effect.sync(() => registry.refresh(refreshOceanMcpServers(target.environmentId)));
 
   return {
     configValueAtom,
@@ -1630,6 +1640,21 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:provider-mcp-servers",
       tag: WS_METHODS.serverGetProviderMcpServers,
       staleTimeMs: 15_000,
+    }),
+    oceanMcpServers,
+    upsertOceanMcpServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ocean-mcp-servers:upsert",
+      tag: WS_METHODS.serverUpsertOceanMcpServer,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+      onSettled: refreshAfterOceanMcpServerEdit,
+    }),
+    removeOceanMcpServer: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:ocean-mcp-servers:remove",
+      tag: WS_METHODS.serverRemoveOceanMcpServer,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+      onSettled: refreshAfterOceanMcpServerEdit,
     }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",
@@ -2034,10 +2059,6 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.workflowsDeleteDefinition,
       scheduler: workflowDefinitionScheduler,
       concurrency: workflowDefinitionConcurrency,
-    }),
-    createGuestShare: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:guest-share:create",
-      tag: WS_METHODS.guestShareCreate,
     }),
     // Off the config lane: answering a card must not queue behind settings
     // edits. One answer per card at a time.

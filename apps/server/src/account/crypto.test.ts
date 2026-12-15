@@ -23,3 +23,17 @@ it("separates the Control credential by normalized account email", async () => {
   const wrap = await wrapKey(Buffer.alloc(32, 1), password);
   expect(() => open(vaultKey, wrap.wrappedKey.slice(0, 16), wrap.wrappedKey.slice(16))).toThrow();
 });
+
+it("rejects truncated sealed values before slicing them", () => {
+  const key = Buffer.alloc(32, 3);
+  const sealed = seal(key, Buffer.from("vault payload"));
+  expect(() => open(key, sealed.iv, "")).toThrow("Malformed sealed value");
+  expect(() => open(key, sealed.iv, Buffer.alloc(15).toString("base64url"))).toThrow(
+    "Malformed sealed value",
+  );
+  expect(() => open(key, "", sealed.ciphertext)).toThrow("Malformed sealed value");
+  expect(() => open(key, Buffer.alloc(11).toString("base64url"), sealed.ciphertext)).toThrow(
+    "Malformed sealed value",
+  );
+  expect(open(key, sealed.iv, sealed.ciphertext).toString()).toBe("vault payload");
+});

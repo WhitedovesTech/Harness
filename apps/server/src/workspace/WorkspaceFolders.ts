@@ -14,8 +14,10 @@ import { expandHomePath } from "@ocean/provider-core/server/pathExpansion";
 import { splitsSurrogatePair } from "@ocean/shared/assistantCitations";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { fromLenientJson } from "@ocean/shared/schemaJson";
-import { T3_PROJECT_FILE_NAME } from "@ocean/contracts";
-import { parseT3ProjectFile } from "@ocean/shared/t3ProjectFile";
+import { PROJECT_CONFIG_FILE_NAME } from "@ocean/contracts";
+import { parseProjectConfig } from "@ocean/shared/projectConfig";
+// @effect-diagnostics nodeBuiltinImport:off - mergeProjectFolders is a pure synchronous helper.
+import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -327,9 +329,9 @@ export const discoverFolders = Effect.fn("WorkspaceFolders.discover")(function* 
   const { realPath, ownsHistory } = yield* folderProbes;
   const root = path.resolve(expandHomePath(workspaceRoot.trim(), yield* HostProcess.HomeDirectory));
   const ignored = (
-    parseT3ProjectFile(
+    parseProjectConfig(
       yield* fileSystem
-        .readFileString(path.join(root, T3_PROJECT_FILE_NAME))
+        .readFileString(path.join(root, PROJECT_CONFIG_FILE_NAME))
         .pipe(Effect.orElseSucceed(() => "")),
     )?.ignoreRepositories ?? []
   ).map((entry) => path.resolve(root, entry));
@@ -366,9 +368,9 @@ export const mergeProjectFolders = (
   discovered: ReadonlyArray<ProjectTrackedFolder>,
   trackedFolders: ReadonlyArray<ProjectTrackedFolder>,
 ): ReadonlyArray<ProjectTrackedFolder> => {
-  const found = new Set(discovered.map((folder) => folder.path));
+  const found = new Set(discovered.map((folder) => NodePath.resolve(folder.path)));
   const added = trackedFolders
-    .filter((folder) => folder.discovered !== true && !found.has(folder.path))
+    .filter((folder) => folder.discovered !== true && !found.has(NodePath.resolve(folder.path)))
     .slice(0, PROJECT_TRACKED_FOLDERS_MAX);
   return [...discovered.slice(0, PROJECT_TRACKED_FOLDERS_MAX - added.length), ...added];
 };

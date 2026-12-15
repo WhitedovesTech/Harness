@@ -8,6 +8,7 @@ import {
   resolveUserMessageGrouping,
   resolveUserMessagePresentation,
 } from "./userMessage.ts";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 describe("resolveUserMessageGrouping", () => {
   const own = { role: "user", text: "hello" };
@@ -85,7 +86,7 @@ describe("resolveUserMessageFileCards", () => {
     attachmentId: file.id,
   };
   const context = { version: 1 as const, records: [record] };
-  const reference = "[report.pdf](t3-context://v1/file/report)";
+  const reference = `[report.pdf](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/report)`;
 
   it("shows file cards for bare attachments and bound file references", () => {
     for (const text of ["", " \n", reference]) {
@@ -103,8 +104,8 @@ describe("resolveUserMessageFileCards", () => {
   it("keeps words and unavailable or non-file references in the bubble", () => {
     for (const text of [
       `read ${reference}`,
-      "[missing.pdf](t3-context://v1/file/missing)",
-      "[report.pdf](t3-context://v1/mention/report)",
+      `[missing.pdf](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/missing)`,
+      `[report.pdf](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/mention/report)`,
     ]) {
       expect(resolveUserMessageFileCards({ text, attachments: [file], context })).toBeNull();
     }
@@ -201,7 +202,7 @@ describe("resolveUserMessagePresentation", () => {
   });
 
   it("attributes older server-sent restart continuations to Ocean, not another agent", () => {
-    const text = "Note: the T3 server restarted.";
+    const text = "Note: the Ocean server restarted.";
     expect(
       resolveUserMessagePresentation({
         role: "user",

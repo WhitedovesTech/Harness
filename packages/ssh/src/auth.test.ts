@@ -76,7 +76,7 @@ describe("ssh auth", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-askpass-test-" });
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-ssh-askpass-test-" });
       const env = yield* buildSshChildEnvironment({
         authSecret: "super-secret",
         interactiveAuth: true,
@@ -87,10 +87,13 @@ describe("ssh auth", () => {
       const askpassPath = path.join(directory, "ssh-askpass.sh");
       assert.equal(env.SSH_ASKPASS, askpassPath);
       assert.equal(env.SSH_ASKPASS_REQUIRE, "force");
-      assert.equal(env.T3_SSH_AUTH_SECRET, "super-secret");
+      assert.equal(env.OCEAN_SSH_AUTH_SECRET, "super-secret");
       assert.equal(env.DISPLAY, "ocean");
       assert.equal(yield* fs.exists(askpassPath), true);
-      assert.include(yield* fs.readFileString(askpassPath), 'printf "%s\\n" "$T3_SSH_AUTH_SECRET"');
+      assert.include(
+        yield* fs.readFileString(askpassPath),
+        'printf "%s\\n" "$OCEAN_SSH_AUTH_SECRET"',
+      );
     }).pipe(
       Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(HostProcess.Platform, "linux"))),
     ),
@@ -100,7 +103,7 @@ describe("ssh auth", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-askpass-test-" });
+      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-ssh-askpass-test-" });
       const dir = path.join(temp, "askpass");
       const cases = [
         {
@@ -174,7 +177,7 @@ describe("ssh auth", () => {
         assert.equal(env.NODE_OPTIONS, testCase.nodeOptions);
         assert.equal(env.ELECTRON_RUN_AS_NODE, testCase.runAsNode);
         assert.equal(env.SSH_ASKPASS_REQUIRE, "force");
-        assert.equal(env.T3_SSH_AUTH_SECRET, "super-secret");
+        assert.equal(env.OCEAN_SSH_AUTH_SECRET, "super-secret");
         for (const interactiveAuth of [false, true]) {
           for (const [socket, nativeExpected] of [
             [String.raw`\\.\pipe\pageant.test`, String.raw`\\.\pipe\pageant.test`],
@@ -202,7 +205,7 @@ describe("ssh auth", () => {
       assert.notInclude(yield* fs.readFileString(`${dir}\\ssh-askpass.cjs`), "process.argv");
       assert.include(
         yield* fs.readFileString(`${dir}\\ssh-askpass.sh`),
-        'printf "%s\\n" "$T3_SSH_AUTH_SECRET"',
+        'printf "%s\\n" "$OCEAN_SSH_AUTH_SECRET"',
       );
     }).pipe(
       Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(HostProcess.Platform, "win32"))),
@@ -367,7 +370,7 @@ describe("ssh auth", () => {
       assert.equal(yield* Fiber.join(next), first);
       assert.equal(callsDuringCancellation, callsBeforeCancellation);
       assert.equal(helperWrites, 3);
-      assert.include(yield* fs.readFileString(first), 'printf "%s\\n" "$T3_SSH_AUTH_SECRET"');
+      assert.include(yield* fs.readFileString(first), 'printf "%s\\n" "$OCEAN_SSH_AUTH_SECRET"');
     }).pipe(
       Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(HostProcess.Platform, "linux"))),
     ),

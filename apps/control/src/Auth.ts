@@ -26,7 +26,7 @@ const unverifiedLifetime = day;
 const maxCodeAttempts = 5;
 const iso = (time: number) => DateTime.formatIso(DateTime.makeUnsafe(time));
 
-interface User {
+export interface User {
   readonly id: string;
   readonly email: string;
   readonly password_hash: string | null;
@@ -303,14 +303,14 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
 
   const adminSession = Effect.fn("Auth.adminSession")(function* (token: string) {
     return yield* attempt(() => {
-      const admin = db.get<{ email: string }>(
-        "SELECT a.email FROM sessions s JOIN admins a ON a.id = s.admin_id " +
+      const admin = db.get<{ id: string; email: string }>(
+        "SELECT a.id, a.email FROM sessions s JOIN admins a ON a.id = s.admin_id " +
           "WHERE s.token_hash = ? AND s.expires_at > ?",
         tokenHash(token),
         clock.currentTimeMillisUnsafe(),
       );
       if (!admin) throw new ControlError({ code: "unauthorized" });
-      return { email: admin.email, csrf: crypto.hmac("admin-csrf", token) };
+      return { id: admin.id, email: admin.email, csrf: crypto.hmac("admin-csrf", token) };
     });
   });
 
@@ -323,19 +323,25 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     );
   });
 
-  const logout = Effect.fn("Auth.logout")(function* (token: string) {
+  const logout = Effect.fn("Auth.logout")(function* (token: string, _account: User) {
     yield* attempt(() => {
-      user(token);
       db.run("DELETE FROM sessions WHERE token_hash = ? AND user_id IS NOT NULL", tokenHash(token));
     });
   });
 
-  const me = Effect.fn("Auth.me")(function* (token: string) {
-    return yield* attempt(() => profile(user(token)));
+  const me = Effect.fn("Auth.me")(function* (account: User) {
+    return yield* attempt(() => profile(account));
   });
 
   const requireUser = Effect.fn("Auth.requireUser")(function* (token: string) {
-    yield* attempt(() => user(token));
+    return yield* attempt(() => user(token));
+  });
+
+  // Each Live token is a billable upstream session, so one account gets a small fixed budget.
+  const limitLiveToken = Effect.fn("Auth.limitLiveToken")(function* (account: User) {
+    yield* attempt(() => {
+      rate("live-token-user", account.id, 10, clock.currentTimeMillisUnsafe());
+    });
   });
 
   const forgotPassword = Effect.fn("Auth.forgotPassword")(function* (
@@ -379,12 +385,12 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     token: string,
     input: Input<"changePassword">,
     ip: string,
+    account: User,
   ) {
-    const { account, bucket } = yield* attempt(() => {
+    const { bucket } = yield* attempt(() => {
       const now = clock.currentTimeMillisUnsafe();
       rate("change-ip", ip, 40, now);
-      const account = user(token);
-      return { account, bucket: rate("change-user", account.id, 5, now) };
+      return { bucket: rate("change-user", account.id, 5, now) };
     });
     if (
       !(yield* attemptAsync(() => passwords.matches(input.currentPassword, account.password_hash)))
@@ -427,15 +433,17 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     return result;
   });
 
-  const getVault = Effect.fn("Auth.getVault")(function* (token: string) {
-    return yield* attempt(() => vaultState(user(token)));
+  const getVault = Effect.fn("Auth.getVault")(function* (account: User) {
+    return yield* attempt(() => vaultState(account));
   });
 
-  const putVault = Effect.fn("Auth.putVault")(function* (token: string, input: Input<"putVault">) {
+  const putVault = Effect.fn("Auth.putVault")(function* (account: User, input: Input<"putVault">) {
     return yield* attempt(() =>
       db.transaction(() => {
-        const account = user(token);
-        if (account.vault_version !== input.version)
+        const current = byEmail(account.email);
+        if (!current || current.id !== account.id || current.disabled)
+          throw new ControlError({ code: "unauthorized" });
+        if (current.vault_version !== input.version)
           throw new ControlError({ code: "vault_conflict" });
         const record = { ...input, version: input.version + 1 };
         db.run(
@@ -450,13 +458,13 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
   });
 
   const heartbeat = Effect.fn("Auth.heartbeat")(function* (
-    token: string,
+    account: User,
     input: Device,
     ip: string,
   ) {
     yield* attempt(() =>
       db.transaction(() => {
-        const { id } = user(token);
+        const { id } = account;
         const now = clock.currentTimeMillisUnsafe();
         db.run("DELETE FROM devices WHERE user_id = ? AND last_seen < ?", id, now - 90 * day);
         const existing = db.get(
@@ -484,7 +492,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     );
   });
 
-  const devices = Effect.fn("Auth.devices")((token: string) =>
+  const devices = Effect.fn("Auth.devices")((account: User) =>
     attempt(() =>
       db
         .all<{
@@ -495,7 +503,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
           last_seen: number;
         }>(
           "SELECT device_id, os, platform, app_version, last_seen FROM devices WHERE user_id = ? ORDER BY last_seen DESC",
-          user(token).id,
+          account.id,
         )
         .map((device) => ({
           deviceId: device.device_id,
@@ -630,6 +638,7 @@ const make = Effect.fn("Auth.make")(function* (config: ControlConfig) {
     heartbeat,
     devices,
     requireUser,
+    limitLiveToken,
     adminLogin,
     adminSession,
     adminLogout,

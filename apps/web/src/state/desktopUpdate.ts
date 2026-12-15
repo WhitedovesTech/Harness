@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopBridge, DesktopUpdateState } from "@ocean/contracts";
+import type { DesktopUpdateState } from "@ocean/contracts";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -10,7 +10,10 @@ import { msg } from "gt-react";
 
 import { m } from "../i18n/messages";
 
-type DesktopUpdateBridge = Pick<DesktopBridge, "getUpdateState" | "onUpdateState">;
+type DesktopUpdateBridge = {
+  readonly getUpdateState: () => Promise<DesktopUpdateState>;
+  readonly onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
+};
 
 const INITIAL_STATE_READ_ATTEMPT_COUNT = 3;
 
@@ -28,10 +31,6 @@ export class DesktopUpdateStateReadError extends Schema.TaggedError<DesktopUpdat
       }),
     );
   }
-}
-
-function getDesktopUpdateBridge(): DesktopUpdateBridge | undefined {
-  return typeof window === "undefined" ? undefined : window.desktopBridge;
 }
 
 export function createDesktopUpdateStateAtom(getBridge: () => DesktopUpdateBridge | undefined) {
@@ -86,7 +85,7 @@ export function createDesktopUpdateStateAtom(getBridge: () => DesktopUpdateBridg
   );
 }
 
-export const desktopUpdateStateAtom = createDesktopUpdateStateAtom(getDesktopUpdateBridge);
+export const desktopUpdateStateAtom = createDesktopUpdateStateAtom(() => undefined);
 
 export function useDesktopUpdateState(): DesktopUpdateState | null {
   return AsyncResult.getOrElse(useAtomValue(desktopUpdateStateAtom), () => null);

@@ -95,6 +95,7 @@ export class ServerConfig extends Context.Service<
     readonly baseDir: string;
     readonly staticDir: string | undefined;
     readonly devUrl: URL | undefined;
+    readonly tauriManagedClient?: boolean | undefined;
     readonly devAuthToken?: Redacted.Redacted<string> | undefined;
     readonly devAllowedOrigins: ReadonlyArray<string>;
     readonly noBrowser: boolean;
@@ -131,7 +132,7 @@ export const otlpResource = (
   serviceVersion: packageJson.version,
   attributes: {
     "service.namespace": "ocean",
-    "service.runtime": "t3-server",
+    "service.runtime": "ocean-server",
     "ocean.server.managed_by": config.mode === "desktop" ? "desktop" : "standalone",
     "service.instance.id": processServiceInstanceId(config.otelEnvironment.resourceAttributes),
     ...releaseResourceAttributes(telemetryChannel, config.otelEnvironment.resourceAttributes),

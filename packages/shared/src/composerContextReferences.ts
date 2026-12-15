@@ -9,6 +9,10 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
 } from "@ocean/contracts";
+import {
+  LEGACY_CONTEXT_ENVELOPE_TAG,
+  LEGACY_CONTEXT_LINK_PROTOCOL,
+} from "@ocean/contracts/legacyNames";
 
 import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
@@ -17,13 +21,16 @@ import { unified } from "unified";
 import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
 
-const CONTEXT_PROTOCOL = "t3-context:";
+const CONTEXT_PROTOCOL = "ocean-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
+// Context links written before the rename stay readable; they parse as the current scheme.
+const LEGACY_CONTEXT_HREF_PREFIX = `${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/`;
+const CONTEXT_LINK_SCHEMES = String.raw`(?:ocean-context|${LEGACY_CONTEXT_LINK_PROTOCOL}):\/\/v1\/`;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 const MAX_LINK_LABEL_LENGTH = 512;
 const CONTEXT_LINK = new RegExp(
-  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
+  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${CONTEXT_LINK_SCHEMES}[^\s)]{1,200})\)`,
   "g",
 );
 
@@ -64,8 +71,11 @@ export function formatComposerContextHref(kind: ComposerContextKind, contextId: 
 export function parseComposerContextHref(
   href: string,
 ): { kind: ComposerContextKind; contextId: ComposerContextId } | null {
-  if (!href.startsWith(COMPOSER_CONTEXT_HREF_PREFIX)) return null;
-  const rest = href.slice(COMPOSER_CONTEXT_HREF_PREFIX.length);
+  const prefix = href.startsWith(LEGACY_CONTEXT_HREF_PREFIX)
+    ? LEGACY_CONTEXT_HREF_PREFIX
+    : COMPOSER_CONTEXT_HREF_PREFIX;
+  if (!href.startsWith(prefix)) return null;
+  const rest = href.slice(prefix.length);
   const parts = rest.split("/");
   if (parts.length !== 2) return null;
   const [kind, contextId] = parts as [string, string];
@@ -199,7 +209,9 @@ export function collectComposerContextReferences(
   text: string,
 ): ComposerContextReferenceOccurrence[] {
   const occurrences: ComposerContextReferenceOccurrence[] = [];
-  if (!text.includes("](t3-context:")) return occurrences;
+  if (!text.includes("](ocean-context:") && !text.includes(`](${LEGACY_CONTEXT_LINK_PROTOCOL}:`)) {
+    return occurrences;
+  }
   const fences = fencedCodeRanges(text);
   let fenceIndex = 0;
   for (const match of text.matchAll(CONTEXT_LINK)) {
@@ -269,7 +281,8 @@ export function replaceComposerContextReferences(
   return result + text.slice(cursor);
 }
 
-const CONTEXT_ENVELOPE_TAG = "t3_context";
+const CONTEXT_ENVELOPE_TAG = "ocean_context";
+const ENVELOPE_TAGS = [CONTEXT_ENVELOPE_TAG, LEGACY_CONTEXT_ENVELOPE_TAG];
 const CONTEXT_ENTRY_TAG = "context";
 
 function kindDisplayName(kind: ComposerContextKind): string {
@@ -292,7 +305,7 @@ function formatComposerContextProviderMarker(
 // Escape envelope tags so payload text cannot close the envelope and forge records.
 function escapeComposerContextPayloadText(text: string): string {
   return text.replace(
-    new RegExp(String.raw`<(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`, "gi"),
+    new RegExp(String.raw`<(?=/?(?:${ENVELOPE_TAGS.join("|")}|${CONTEXT_ENTRY_TAG})\b)`, "gi"),
     "&lt;",
   );
 }
@@ -473,9 +486,8 @@ export function projectComposerContextForProvider(input: {
   return `${body}\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n${entries.join("\n")}\n</${CONTEXT_ENVELOPE_TAG}>`;
 }
 
-const ENVELOPE_CLOSE = `</${CONTEXT_ENVELOPE_TAG}>`;
 const PROVIDER_MARKER = /\[([A-Z][^[\]:;\n]*): ([^[\];\n]*); ref=([^[\]\s]+)\]/g;
-const MARKER_ENVELOPE_PREFIX = `\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n<${CONTEXT_ENTRY_TAG} kind="`;
+const envelopePrefix = (tag: string) => `\n\n<${tag} version="1">\n<${CONTEXT_ENTRY_TAG} kind="`;
 
 /**
  * Readable form of a single-reference `projectComposerContextForProvider` output, as question
@@ -487,15 +499,19 @@ export function composerContextProviderTextForDisplay(text: string): string {
   for (const match of text.matchAll(PROVIDER_MARKER)) {
     if (match.index < cursor) continue;
     const markerEnd = match.index + match[0].length;
-    if (!text.startsWith(MARKER_ENVELOPE_PREFIX, markerEnd)) continue;
-    const kindEnd = text.indexOf('"', markerEnd + MARKER_ENVELOPE_PREFIX.length);
+    const tag = ENVELOPE_TAGS.find((candidate) =>
+      text.startsWith(envelopePrefix(candidate), markerEnd),
+    );
+    if (tag === undefined) continue;
+    const kindEnd = text.indexOf('"', markerEnd + envelopePrefix(tag).length);
     if (kindEnd === -1 || !text.startsWith(` id="${escapeAttribute(match[3]!)}"`, kindEnd + 1)) {
       continue;
     }
-    const close = text.indexOf(ENVELOPE_CLOSE, kindEnd);
+    const closeTag = `</${tag}>`;
+    const close = text.indexOf(closeTag, kindEnd);
     if (close === -1) continue;
     result += `${text.slice(cursor, match.index)}[${match[1]}: ${match[2]}]`;
-    cursor = close + ENVELOPE_CLOSE.length;
+    cursor = close + closeTag.length;
   }
   return result + text.slice(cursor);
 }

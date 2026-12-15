@@ -530,8 +530,7 @@ describe("MessagesTimeline work rows", () => {
       (anchor) => anchor.textContent === "Example Domain",
     );
     expect(link).toBeDefined();
-    // A _blank click the app leaves to the browser goes to Electron's popup handler, which
-    // sends it to the system browser.
+    // The app opens a _blank click itself and cancels the native navigation.
     let followedNatively = true;
     await act(async () => {
       followedNatively = link!.dispatchEvent(
@@ -1108,11 +1107,11 @@ describe("MessagesTimeline messages", () => {
 
   it("renders unsafe user HTML as inert source text", async () => {
     const source =
-      '<script>globalThis.__t3Xss = 1</script><img src="x" onerror="globalThis.__t3Xss = 2">';
+      '<script>globalThis.__oceanXss = 1</script><img src="x" onerror="globalThis.__oceanXss = 2">';
     await using screen = await renderTimeline([message(source)]);
     expect(screen.text()).toContain(source);
     expect(screen.container.querySelector("script, img")).toBeNull();
-    expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
+    expect((globalThis as { __oceanXss?: number }).__oceanXss).toBeUndefined();
   });
 
   it("shows the spaces typed at the start of user lines, where find also matches them", async () => {
@@ -1162,11 +1161,11 @@ describe("MessagesTimeline messages", () => {
     await using screen = await renderTimeline([
       message(
         [
-          '<details onclick="globalThis.__t3Xss = 1">',
+          '<details onclick="globalThis.__oceanXss = 1">',
           "<summary>Safe details</summary>",
-          "<script>globalThis.__t3Xss = 2</script>",
-          '<img src="x" onerror="globalThis.__t3Xss = 3">',
-          '<a href="javascript:globalThis.__t3Xss = 4">Unsafe link</a>',
+          "<script>globalThis.__oceanXss = 2</script>",
+          '<img src="x" onerror="globalThis.__oceanXss = 3">',
+          '<a href="javascript:globalThis.__oceanXss = 4">Unsafe link</a>',
           "</details>",
         ].join(""),
         { role: "assistant" },
@@ -1179,7 +1178,7 @@ describe("MessagesTimeline messages", () => {
     expect(screen.container.querySelector("script, [onclick], [onerror]")).toBeNull();
     expect(screen.container.innerHTML).not.toContain("javascript:");
     await click(screen.button("Safe details"));
-    expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
+    expect((globalThis as { __oceanXss?: number }).__oceanXss).toBeUndefined();
   });
 
   const revealModes = ["inline", "at-end", "delayed", "grouped-delayed", "grouped-end"];
@@ -2264,7 +2263,7 @@ describe("MessagesTimeline thread find", () => {
 
     await screen.rerender(element(0, 2));
     await vi.waitFor(() => {
-      const [match] = CSS.highlights.get("t3-thread-find-active") ?? [];
+      const [match] = CSS.highlights.get("ocean-thread-find-active") ?? [];
       if (!(match instanceof Range)) throw new Error("Missing active match range");
       expect(match.startContainer.parentElement?.closest("td")).toBe(viewport.querySelector("td"));
       expect(match.getBoundingClientRect().left).toBeGreaterThanOrEqual(clip.left - 1);
@@ -2308,7 +2307,7 @@ describe("MessagesTimeline thread find", () => {
       />,
     );
     await vi.waitFor(() => {
-      const [match] = CSS.highlights.get("t3-thread-find-active") ?? [];
+      const [match] = CSS.highlights.get("ocean-thread-find-active") ?? [];
       if (!(match instanceof Range)) throw new Error("Missing active match range");
       const bounds = match.getBoundingClientRect();
       const clip = outerViewport.getBoundingClientRect();
@@ -2766,7 +2765,7 @@ it("shows Ocean's push hooks approval as its own question and another server's a
     .element(own.getByText("Run this repository's push hooks?", { exact: true }))
     .toBeVisible();
   // The sentence another client would show, the digest and a server name are not on the card.
-  expect(own.element().textContent).not.toMatch(/contents|7b6cd23a|t3-code|Push feature/);
+  expect(own.element().textContent).not.toMatch(/contents|7b6cd23a|ocean-code|Push feature/);
   const details = own.element().querySelector('[data-approval-detail="push-hooks"]')!;
   expect(
     [...details.querySelectorAll("dt")].map((term, index) => [

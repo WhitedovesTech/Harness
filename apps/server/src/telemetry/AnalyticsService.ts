@@ -1,4 +1,4 @@
-// T3 ingest retains events and deduplicates retries by UUID.
+// Ocean ingest retains events and deduplicates retries by UUID.
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { isDoNotTrackSet } from "@ocean/shared/otelEnvironment";
 import type { ClientOs } from "@ocean/contracts";
@@ -161,8 +161,7 @@ export const make = Effect.gen(function* () {
     if (!enabledAtStartup || !policyAllows || isDoNotTrackSet(hostEnvironment))
       return Effect.succeed(false);
     if (!awaitingShellConsent) return Effect.succeed(true);
-    if (hostEnvironment.OCEAN_DESKTOP_SHELL_DISCOVERY_PENDING === "1")
-      return Effect.succeed(false);
+    if (hostEnvironment.OCEAN_DESKTOP_SHELL_DISCOVERY_PENDING === "1") return Effect.succeed(false);
     const preference = hostEnvironment.OCEAN_TELEMETRY_ENABLED;
     return Config.Boolean("OCEAN_TELEMETRY_ENABLED").pipe(
       Config.withDefault(enabledByDefault),
@@ -255,7 +254,7 @@ export const make = Effect.gen(function* () {
           ? {
               ...event.properties,
               $process_person_profile: false,
-              t3CodeVersion: packageJson.version,
+              oceanCodeVersion: packageJson.version,
               telemetryChannel: ServerConfig.telemetryChannel,
             }
           : {
@@ -265,7 +264,7 @@ export const make = Effect.gen(function* () {
               platform: hostPlatform,
               wsl: wslDistro,
               arch: hostArchitecture,
-              t3CodeVersion: packageJson.version,
+              oceanCodeVersion: packageJson.version,
               telemetryChannel: ServerConfig.telemetryChannel,
               clientType,
               serverOs: serverOsFromNodePlatform(hostPlatform),

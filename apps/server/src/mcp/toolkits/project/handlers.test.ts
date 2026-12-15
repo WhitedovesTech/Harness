@@ -1,3 +1,4 @@
+import { THREAD_LINK_PROTOCOL } from "@ocean/shared/threadLinks";
 // @effect-diagnostics nodeBuiltinImport:off - a directory junction needs no privilege on Windows.
 import * as NodeFSP from "node:fs/promises";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -198,7 +199,7 @@ const clientLaunchHarness = (input: {
     Layer.provideMerge(GitVcsDriver.layer),
     Layer.provideMerge(VcsProcess.layer),
     Layer.provideMerge(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-client-launch-" }).pipe(
+      ServerConfig.layerTest(process.cwd(), { prefix: "ocean-client-launch-" }).pipe(
         Layer.provide(NodeServices.layer),
       ),
     ),
@@ -255,7 +256,7 @@ it.effect(
       expect(belowCeiling.result).toMatchObject({
         projectId: belowCeiling.projectId,
         modelSelection: belowCeiling.modelSelection,
-        link: `[Fix](t3-thread://v2/environment/${belowCeiling.launched[0]?.threadId})`,
+        link: `[Fix](${THREAD_LINK_PROTOCOL}://v2/environment/${belowCeiling.launched[0]?.threadId})`,
       });
       expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
@@ -282,11 +283,11 @@ it.effect(
 
       const aboveCeiling = yield* launchWith("auto-accept-edits", "full-access", {
         title: "Fix",
-        hostedAppUrl: "https://t3.example.com",
+        hostedAppUrl: "https://ocean.example.com",
       });
       expect(aboveCeiling.launched[0]?.runtimeMode).toBe("auto-accept-edits");
       expect(aboveCeiling.result).toMatchObject({
-        link: `https://t3.example.com/threads/environment/${encodeURIComponent(aboveCeiling.launched[0]?.threadId ?? "")}`,
+        link: `https://ocean.example.com/threads/environment/${encodeURIComponent(aboveCeiling.launched[0]?.threadId ?? "")}`,
       });
 
       const requested = yield* launchWith("full-access", "approval-required", {
@@ -589,7 +590,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
                   capabilities: {
                     optionDescriptors: [
                       {
-                        id: "_t3/session-mode",
+                        id: "_ocean/session-mode",
                         label: "Mode",
                         type: "select",
                         options: [
@@ -622,7 +623,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
             modelSelection: {
               instanceId: agent,
               model: "default",
-              options: [{ id: "_t3/session-mode", value: "yolo" }],
+              options: [{ id: "_ocean/session-mode", value: "yolo" }],
             },
           })
           .pipe(
@@ -640,7 +641,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
 
     const fullAccess = yield* launchAs("full-access");
     expect(fullAccess.launched.map((launch) => launch.modelSelection.options)).toEqual([
-      [{ id: "_t3/session-mode", value: "yolo" }],
+      [{ id: "_ocean/session-mode", value: "yolo" }],
     ]);
   }),
 );
@@ -745,7 +746,7 @@ it.effect("a launch binds only an existing checkout that is one of the project's
     const path = yield* Path.Path;
     // Git registers resolved paths, and a launch keeps the registered one.
     const root = yield* fileSystem.realPath(
-      yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-worktree-" }),
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-launch-worktree-" }),
     );
     const repo = path.join(root, "repo");
     const worktree = path.join(root, "feature");
@@ -925,7 +926,7 @@ it.effect("a launch that omits its workspace follows the new-threads-in-a-worktr
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     for (const source of ["setting", "ocean.json"] as const) {
-      const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-env-mode-" });
+      const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-launch-env-mode-" });
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
       const { projectId, dependencies } = clientLaunchHarness({
         runtimeModeCeiling: "auto",
@@ -980,7 +981,7 @@ it.effect("a defaulted worktree launch stays shared only when Git says HEAD has 
       ["branch tip object missing", "worktree"],
       ["git refuses the repository", "refused"],
     ] as const) {
-      const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-launch-head-" });
+      const repo = yield* fileSystem.makeTempDirectoryScoped({ prefix: "ocean-launch-head-" });
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
       const { projectId, dependencies } = clientLaunchHarness({
         runtimeModeCeiling: "auto",
@@ -1232,7 +1233,7 @@ it.effect("an agent's clone is not cut off while git is still transferring", () 
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mcp-clone-" });
+    const parent = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-mcp-clone-" });
     const destinationPath = path.join(parent, "repo");
     const started = yield* Deferred.make<void>();
     const transferred = yield* Deferred.make<void>();

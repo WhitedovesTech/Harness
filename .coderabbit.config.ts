@@ -7,7 +7,7 @@ const DOC_RULES = [
   {
     files: "docs/internals/01_architecture.md",
     applyTo:
-      "{apps/server/src/orchestration-v2,apps/server/src/checkpointing,packages/contracts/src,apps/desktop/src/snapShot}/**/*.ts",
+      "{apps/server/src/orchestration-v2,apps/server/src/checkpointing,packages/contracts/src}/**/*.ts",
     instructions:
       "Hold changed code to the architectural boundaries in docs/internals/01_architecture.md.",
   },
@@ -33,14 +33,9 @@ const DOC_RULES = [
   {
     files: "docs/internals/05_remote.md",
     applyTo:
-      "{apps/server/src/peer,apps/server/src/environment,packages/ssh,packages/tailscale,apps/desktop/src/preview,apps/desktop/src/ssh}/**/*.ts",
+      "{apps/server/src/peer,apps/server/src/environment,packages/ssh,packages/tailscale}/**/*.ts",
     instructions:
       "Hold remote route, peer link, SSH, and preview tunnel changes to docs/internals/05_remote.md.",
-  },
-  {
-    files: "docs/internals/06_t3-connect.md",
-    applyTo: "{infra/relay/src,apps/server/src/cloud}/**/*.ts",
-    instructions: "Hold relay and Ocean Connect changes to docs/internals/06_t3-connect.md.",
   },
   {
     files: "SECURITY.md",
@@ -93,7 +88,7 @@ const DOC_RULES = [
   {
     files: "docs/internals/14_i18n.md",
     applyTo:
-      "{apps/web/src,apps/mobile/src,apps/desktop/src,packages/client-runtime/src,packages/shared/src}/**/*.{ts,tsx}",
+      "{apps/web/src,apps/mobile/src,packages/client-runtime/src,packages/shared/src}/**/*.{ts,tsx}",
     instructions:
       "Hold user-facing copy and translations to the rules in docs/internals/14_i18n.md.",
   },

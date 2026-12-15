@@ -76,7 +76,7 @@ const startMetro = Effect.fn("session.startMetro")(function* (input: {
             CI: "1",
             // Lazily fetched chunks sometimes arrive broken on pool emulators and throw SyntaxErrors.
             EXPO_NO_METRO_LAZY: "1",
-            EXPO_PUBLIC_T3_BEHAVIOR_PROBE: "1",
+            EXPO_PUBLIC_OCEAN_BEHAVIOR_PROBE: "1",
             REACT_NATIVE_PACKAGER_HOSTNAME: input.host,
             ...input.env,
           },
@@ -179,7 +179,7 @@ export const startSession = Effect.fn("session.start")(function* (options: Sessi
     .pipe(Effect.retry({ times: 2 }));
   for (let attempt = 0; ; attempt++) {
     const loaded = yield* device
-      .evaluate("typeof __t3Behavior")
+      .evaluate("typeof __oceanBehavior")
       .pipe(Effect.orElseSucceed(() => ""));
     if (loaded === "object") break;
     // iOS asks before a URL opens another app; busy hosts can miss the first accept.
@@ -194,7 +194,7 @@ export const startSession = Effect.fn("session.start")(function* (options: Sessi
   if (options.fold) yield* device.fold(options.fold);
   const forget = (ids: ReadonlyArray<string>) =>
     device
-      .evaluate(`__t3Behavior.forgetEnvironments(${JSON.stringify(ids)})`)
+      .evaluate(`__oceanBehavior.forgetEnvironments(${JSON.stringify(ids)})`)
       .pipe(Effect.andThen(Effect.sleep("3 seconds")));
   const pair = Effect.gen(function* () {
     const pairing = yield* env.pairingUrl();

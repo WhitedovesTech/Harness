@@ -17,6 +17,18 @@ const repoRoot = NodePath.resolve(tauriRoot, "../..");
 const defaultOutDir = NodePath.join(tauriRoot, "src-tauri/resources");
 const defaultCacheDir = NodePath.join(tauriRoot, ".cache/node");
 
+// NTREA: A shipped script or stylesheet may not point at a source map, at a line start or as
+// trailing code on its last line. A mid-file string literal is not a directive.
+const SOURCE_MAP_SCANNED_FILE = /\.(?:js|mjs|cjs|css)$/;
+const SOURCE_MAP_DIRECTIVE = /\/[/*][#@][ \t]*sourceMappingURL=/;
+const SOURCE_MAP_LINE_START = /^[ \t]*\/[/*][#@][ \t]*sourceMappingURL=/m;
+export function hasSourceMapReference(fileName, text) {
+  if (!SOURCE_MAP_SCANNED_FILE.test(fileName)) return false;
+  if (SOURCE_MAP_LINE_START.test(text)) return true;
+  const lastLine = text.split(/\r?\n/).findLast((line) => line.trim() !== "") ?? "";
+  return SOURCE_MAP_DIRECTIVE.test(lastLine);
+}
+
 export const DEFAULT_NODE_VERSION = "24.23.0";
 const PINNED_NODE_SHA256 = {
   "node-v24.23.0-win-x64.zip": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
@@ -84,6 +96,31 @@ async function sha256File(filePath) {
     hash.update(chunk);
   }
   return hash.digest("hex");
+}
+
+async function writeIntegrityManifest(outDir, appVersion) {
+  const files = [];
+  const seen = new Set();
+  async function visit(relative) {
+    const fullPath = NodePath.join(outDir, ...relative.split("/"));
+    const stat = await NodeFSP.lstat(fullPath);
+    if (stat.isSymbolicLink()) throw new Error(`Link in staged resources: ${relative}`);
+    if (stat.isDirectory()) {
+      for (const name of await NodeFSP.readdir(fullPath)) await visit(`${relative}/${name}`);
+    } else if (stat.isFile()) {
+      const folded = relative.toLowerCase();
+      if (seen.has(folded)) throw new Error(`Case collision in staged resources: ${relative}`);
+      seen.add(folded);
+      files.push({ path: relative, sha256: await sha256File(fullPath) });
+    } else throw new Error(`Non-regular staged resource: ${relative}`);
+  }
+  await visit("server/dist");
+  await visit("node/node.exe");
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  await NodeFSP.writeFile(
+    NodePath.join(outDir, "server/integrity.json"),
+    `${JSON.stringify({ schemaVersion: 1, appVersion, files }, null, 2)}\n`,
+  );
 }
 
 async function downloadToFile(url, destPath) {
@@ -385,6 +422,7 @@ export async function stageServer(options = {}) {
   const buildEnv = {
     ...process.env,
     APP_VERSION: appVersion,
+    ...(options.release ? { OCEAN_TAURI_RELEASE: "1" } : {}),
   };
 
   console.log(`[stage-server] Building server bundle into ${serverDistDir}...`);
@@ -401,7 +439,7 @@ export async function stageServer(options = {}) {
 
   // The server resolves dist/resource-monitor/<platform>-<arch>/; without it Usage > System stays empty.
   // This bundle targets win-x64 only, like the Node runtime above.
-  const monitorName = "t3-resource-monitor.exe";
+  const monitorName = "ocean-resource-monitor.exe";
   const monitorCrate = NodePath.join(repoRoot, "native/resource-monitor");
   console.log("[stage-server] Building the native resource monitor...");
   runSyncChecked("cargo", ["build", "--release", "--locked"], { cwd: monitorCrate });
@@ -439,12 +477,34 @@ export async function stageServer(options = {}) {
     throw new Error(`Expected built web client at ${NodePath.join(webClientDir, "index.html")}`);
   }
 
+  // NTREA: Reject source maps and references in shipping resources.
+  if (options.release) {
+    const check = async (dir) => {
+      for (const entry of await NodeFSP.readdir(dir, { withFileTypes: true })) {
+        const path = NodePath.join(dir, entry.name);
+        if (entry.isDirectory()) await check(path);
+        else if (entry.isFile()) {
+          if (entry.name.endsWith(".map")) throw new Error(`Source map in release: ${path}`);
+          if (
+            SOURCE_MAP_SCANNED_FILE.test(entry.name) &&
+            hasSourceMapReference(entry.name, await NodeFSP.readFile(path, "utf8"))
+          ) {
+            throw new Error(`Source map reference in release: ${path}`);
+          }
+        }
+      }
+    };
+    await check(serverDistDir);
+  }
+
   await stageRuntimeNodeModules({ serverStageDir, appVersion });
 
   let nodeExePath;
   if (!skipNode) {
     nodeExePath = await stageNodeBinary({ outDir, nodeVersion, cacheDir });
   }
+
+  if (options.release) await writeIntegrityManifest(outDir, appVersion);
 
   const distBytes = await dirSizeBytes(serverDistDir);
   const nodeModulesBytes = await dirSizeBytes(NodePath.join(serverStageDir, "node_modules"));

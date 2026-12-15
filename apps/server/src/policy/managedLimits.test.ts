@@ -12,7 +12,6 @@ import * as NetService from "@ocean/shared/Net";
 
 import * as EnvironmentAuthPolicy from "../auth/EnvironmentAuthPolicy.ts";
 import * as ManagedLimits from "./managedLimits.ts";
-import * as ManagedPolicy from "./ManagedPolicy.ts";
 
 const policy = (limits?: ManagedPolicyDocument["limits"]) => ({
   document: {
@@ -113,20 +112,6 @@ it.effect("allows the clients the policy lists", () =>
     authPolicy: "remote-reachable",
     host: "0.0.0.0",
     tailscaleServeEnabled: true,
-  }),
-);
-
-it.effect("tells clients Connect is off when the policy leaves out remote clients", () =>
-  Effect.gen(function* () {
-    const managed = yield* ManagedPolicy.fromDocument("/test/policy.json", {
-      ...desktopAndLocal.document,
-    });
-    assert.deepEqual(managed.summary?.limits, {
-      clients: ["desktop", "local-browser"],
-      connect: false,
-    });
-    assert.isTrue(ManagedLimits.allowsConnect(policy({ clients: ["remote"] })));
-    assert.isFalse(ManagedLimits.allowsConnect(policy({ connect: false })));
   }),
 );
 
@@ -256,7 +241,7 @@ it.effect(
     return Effect.gen(function* () {
       // A route that shares the port with this server's stays, as does one to another loopback
       // address on the same port; a TCP forward here goes too.
-      for (const mount of ["/t3", "/"]) {
+      for (const mount of ["/ocean", "/"]) {
         const web: Web = {
           "box.tailnet.ts.net:443": {
             [mount]: "http://127.0.0.1:3773",
@@ -330,8 +315,8 @@ it.effect(
             },
           },
           Services: {
-            "svc:t3": {
-              Web: { "t3:443": { Handlers: { "/t3": { Proxy: "http://127.0.0.1:3773" } } } },
+            "svc:ocean": {
+              Web: { "ocean:443": { Handlers: { "/ocean": { Proxy: "http://127.0.0.1:3773" } } } },
             },
           },
         }),
@@ -343,7 +328,7 @@ it.effect(
       assert.include(owned.message, 'stop the "tailscale serve" command that runs it');
       assert.include(
         owned.message,
-        '"tailscale serve --service=svc:t3 --https=443 --set-path=/t3 off"',
+        '"tailscale serve --service=svc:ocean --https=443 --set-path=/ocean off"',
       );
       // An answer that cannot be read might hide a mapping, so the server does not start.
       const dialFailure = (reason: string) =>

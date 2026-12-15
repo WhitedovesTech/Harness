@@ -2,7 +2,6 @@ import type { EnvironmentId } from "@ocean/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 
 export const primaryEnvironmentIdAtom = Atom.make((get) => {
   for (const [environmentId, entry] of get(environmentCatalog.catalogValueAtom).entries) {
@@ -18,7 +17,7 @@ export const hostEnvironmentIdAtom = Atom.make<string | null>(null).pipe(
   Atom.withLabel("web-host-environment-id"),
 );
 
-// This computer's environment: the primary, else a connection to the service sharing the app's T3 home.
+// This computer's environment: the primary, else a connection to the service sharing the app's Ocean home.
 export function createLocalEnvironmentIdAtom(input: {
   readonly primaryEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
   readonly hostEnvironmentIdAtom: Atom.Atom<string | null>;
@@ -40,10 +39,3 @@ export const localEnvironmentIdAtom = createLocalEnvironmentIdAtom({
   hostEnvironmentIdAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
 });
-
-export function startHostEnvironmentLookup(): void {
-  void window.desktopBridge
-    ?.getHostEnvironmentId?.()
-    .then((environmentId) => appAtomRegistry.set(hostEnvironmentIdAtom, environmentId))
-    .catch(() => {});
-}

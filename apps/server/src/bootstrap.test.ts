@@ -5,10 +5,10 @@ import { it } from "@effect/vitest";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
-import { vi } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 import * as HostProcess from "@ocean/shared/HostProcess";
 
-import { readBootstrapEnvelope } from "./bootstrap.ts";
+import { captureTauriManagedClient, readBootstrapEnvelope } from "./bootstrap.ts";
 import { assertNone, assertSome } from "@effect/vitest/utils";
 
 const openSyncInterceptor = vi.hoisted(() => ({
@@ -69,7 +69,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   it.effect("reads a bootstrap envelope from a provided fd", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const filePath = yield* fs.makeTempFileScoped({ prefix: "t3-bootstrap-", suffix: ".ndjson" });
+      const filePath = yield* fs.makeTempFileScoped({
+        prefix: "ocean-bootstrap-",
+        suffix: ".ndjson",
+      });
 
       yield* fs.writeFileString(
         filePath,
@@ -88,7 +91,10 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   it.effect("falls back to reading the inherited fd when path duplication fails", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const filePath = yield* fs.makeTempFileScoped({ prefix: "t3-bootstrap-", suffix: ".ndjson" });
+      const filePath = yield* fs.makeTempFileScoped({
+        prefix: "ocean-bootstrap-",
+        suffix: ".ndjson",
+      });
 
       yield* fs.writeFileString(
         filePath,
@@ -122,3 +128,11 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
     }),
   );
 });
+
+it.effect("captures and removes the managed Tauri client marker", () =>
+  Effect.sync(() => {
+    const env = { OCEAN_TAURI_MANAGED_CLIENT: "1" };
+    expect(captureTauriManagedClient(env)).toBe(true);
+    expect(env.OCEAN_TAURI_MANAGED_CLIENT).toBeUndefined();
+  }),
+);

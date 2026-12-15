@@ -161,7 +161,7 @@ export const isolateDeepSeekProbeHistory = Effect.fn("DeepSeekDriver.isolateDeep
   function* (spawn: AcpSessionRuntime.AcpSpawnInput) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dsh-acp-probe-" });
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-dsh-acp-probe-" });
     const patchPath = path.join(directory, "probe.json");
     const patch = deepSeekProbePatch(path.join(directory, "sessions"));
     yield* fs.writeFileString(patchPath, patch);
@@ -330,7 +330,7 @@ const probeDeepSeekAcpSession = Effect.fn("DeepSeekDriver.probeDeepSeekAcpSessio
     AcpSessionRuntime.layer({
       spawn: isolatedSpawn,
       cwd,
-      clientInfo: { name: "t3-code-provider-probe", version: "0.0.0" },
+      clientInfo: { name: "ocean-provider-probe", version: "0.0.0" },
       authenticateOnAuthRequired: false,
     }),
   );

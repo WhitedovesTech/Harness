@@ -20,6 +20,8 @@ Without SMTP, verification and password-reset codes are printed to the process l
 
 In **Releases**, upload a Tauri v2 signed updater artifact and its matching `.sig` file. Select **Set latest** to publish that version for its target. A historical published release can be selected again, while clients with equal or newer versions receive no update. **Withdraw** removes the release from the update API and blocks new downloads.
 
+Control verifies each upload's updater signature against `CONTROL_UPDATER_PUBLIC_KEY` before the release becomes visible. Without that key, Control still serves accounts, Vault, and health, but rejects every release upload. Set it to the same public key as `plugins.updater.pubkey` in `apps/tauri/src-tauri/tauri.conf.json`. On an existing instance, audit the current release rows first, as [NTREA.md](../../NTREA.md#before-enabling-uploads-on-an-existing-control) describes.
+
 **Devices** shows each signed-in device’s last heartbeat, including the app version, platform, and IP address observed by Control. Devices that have never reported an address show **Unknown**.
 
 | Environment variable            | Value                                                                                                                                                       |
@@ -30,6 +32,7 @@ In **Releases**, upload a Tauri v2 signed updater artifact and its matching `.si
 | `CONTROL_ORIGIN`                | Canonical public origin for admin CSRF checks and download URLs. Defaults to `http://127.0.0.1:<port>`. HTTPS is required outside loopback.                 |
 | `CONTROL_DATA_DIR`              | SQLite database and release files. Defaults to `./data` relative to the process working directory.                                                          |
 | `CONTROL_CORS_ORIGINS`          | Comma-separated exact web origins. Same-origin and native requests work without this setting.                                                               |
+| `CONTROL_UPDATER_PUBLIC_KEY`    | Tauri updater public key, the same as `plugins.updater.pubkey`. Required before any release upload. A malformed value stops startup.                         |
 | `CONTROL_TRUST_PROXY`           | Set to `1` only when a trusted proxy sets `X-Forwarded-For` and the service port is private.                                                                |
 | `SMTP_URL`, `SMTP_FROM`         | For example, `smtps://username:password@mail.example.com:465` and `Ocean <ocean@example.com>`. Percent-encode URL credentials. `smtp://` requires STARTTLS. |
 | `CONTROL_DEV_MAIL`              | Set to `1` to use the development outbox on HTTPS without SMTP. Leave unset on production.                                                                  |
@@ -46,11 +49,13 @@ Caddy provisions TLS and is the only service with published ports. After the fir
 
 For a consistent backup, stop the Control service, archive the entire `control-data` volume, and then start Control again. Include the SQLite database, any accompanying WAL and SHM files, and all release files. Store the master key separately in protected backup storage. To restore, stop Control, restore the volume and matching master key, then start it. Test recovery on an isolated instance. The Tauri updater signing private key is held by the release builder. Back it up separately.
 
-The Gemini Live key is encrypted at rest. Signed-in Ocean clients receive the key, so restrict it to the Gemini API and configure quotas appropriate for your deployment.
+The Gemini Live key is encrypted at rest and never leaves Control. Signed-in hosts receive a single-use token per Live session from `POST /v1/live-token`, which is rate limited per account. Restrict the key to the Gemini API and set quotas appropriate for your deployment.
 
 ## HTTP API
 
 The [shared Schema contracts](../../packages/contracts/src/control.ts) define the request and response fields. POST and PUT requests with a body use `application/json`. Protected routes use `Authorization: Bearer <token>`. User sessions expire after 30 days. Errors use `{"error":"<code>"}`, with HTTP 409 on Vault revision conflicts and HTTP 429 with `Retry-After` on rate limits. Password hashing runs two derivations at a time; a burst waits in a queue of 32 and anything beyond that receives 429. JSON and form bodies must arrive within 10 seconds.
+
+Requests are also rate limited per process, in one-minute windows: 600 per IP, 120 per account for ordinary protected routes, 12 downloads per account, and 4 admin uploads per admin with at most 2 concurrent upload streams. The IP key honors `X-Forwarded-For` only with `CONTROL_TRUST_PROXY=1`. Limits reset per process, so they assume a single Control instance. See [NTREA.md](../../NTREA.md#control-rate-limits).
 
 | Method and route                             | Access | Success                                                                                                                                                    |
 | -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,7 +71,8 @@ The [shared Schema contracts](../../packages/contracts/src/control.ts) define th
 | `GET /v1/devices`                            | Bearer | 200 with the account's registered devices and their last heartbeat timestamps.                                                                             |
 | `GET /v1/vault`                              | Bearer | 200 with `{version, record}`. A missing record is `null`.                                                                                                  |
 | `PUT /v1/vault`                              | Bearer | 200 with the next `{version, record}`. Submit the encrypted record with its expected current `version`.                                                    |
-| `GET /v1/config`                             | Bearer | 200 with `{geminiLiveKey}`. The value is `null` until configured.                                                                                          |
+| `GET /v1/config`                             | Bearer | 200 with `{geminiLiveAvailable}`. The key itself is never returned.                                                                                        |
+| `POST /v1/live-token`                        | Bearer | 200 with a single-use Gemini Live `{token, expiresAt}`. 429 after 10 tokens per account in 15 minutes; 503 if no key is configured or Google refuses.      |
 | `GET /v1/updates/{target}/{current_version}` | Bearer | 200 with Tauri's `version`, `notes`, `pub_date`, `url`, and `signature`, or 204 if no newer release.                                                       |
 | `GET /v1/downloads/{id}`                     | Bearer | 200 with the published installer as `application/octet-stream`. Pass the same bearer header on the updater's check and download requests.                  |
 

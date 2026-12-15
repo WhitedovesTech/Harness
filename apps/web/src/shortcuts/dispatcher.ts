@@ -143,24 +143,14 @@ export function registerCommands(
 
 type MenuActionHandler = () => void;
 const menuActionHandlers = new Map<string, MenuActionHandler[]>();
-let menuActionInstalled = false;
 
 export function dispatchMenuAction(action: string): void {
   const handlers = menuActionHandlers.get(action);
   handlers?.at(-1)?.();
 }
 
-function ensureMenuActionListener() {
-  if (menuActionInstalled || typeof window === "undefined") return;
-  const bridge = window.desktopBridge;
-  if (typeof bridge?.onMenuAction !== "function") return;
-  menuActionInstalled = true;
-  bridge.onMenuAction(dispatchMenuAction);
-}
-
-/** Desktop menu actions; the newest handler for an action wins. */
+/** Menu actions; the newest handler for an action wins. */
 export function registerMenuAction(action: string, handler: MenuActionHandler): () => void {
-  ensureMenuActionListener();
   const handlers = menuActionHandlers.get(action) ?? [];
   handlers.push(handler);
   menuActionHandlers.set(action, handlers);

@@ -1,45 +1,11 @@
-import { EnvironmentId } from "@ocean/contracts";
 import { describe, expect, it } from "@effect/vitest";
-import * as Option from "effect/Option";
 
-import {
-  BearerConnectionProfile,
-  type ConnectionCatalogEntry,
-  type ConnectionRoute,
-} from "./catalog.ts";
-import {
-  BearerConnectionTarget,
-  ConnectionBlockedError,
-  ConnectionTransientError,
-  RelayConnectionTarget,
-  type SupervisorConnectionState,
-} from "./model.ts";
+import { ConnectionTransientError, type SupervisorConnectionState } from "./model.ts";
 import {
   connectionStatusText,
   connectionStatusTitle,
-  environmentMcpUrl,
   presentConnectionState,
 } from "./presentation.ts";
-
-const TARGET = new BearerConnectionTarget({
-  environmentId: EnvironmentId.make("environment-1"),
-  label: "Remote environment",
-  connectionId: "connection-1",
-});
-
-const ENTRY: ConnectionCatalogEntry = {
-  target: TARGET,
-  profile: Option.some(
-    new BearerConnectionProfile({
-      connectionId: TARGET.connectionId,
-      environmentId: TARGET.environmentId,
-      label: TARGET.label,
-      httpBaseUrl: "https://environment.example.test",
-      wsBaseUrl: "wss://environment.example.test",
-    }),
-  ),
-  enabled: true,
-};
 
 function supervisorState(overrides: Partial<SupervisorConnectionState>): SupervisorConnectionState {
   return {
@@ -57,70 +23,7 @@ function supervisorState(overrides: Partial<SupervisorConnectionState>): Supervi
 }
 
 describe("connection presentation", () => {
-  it("copies the Ocean Connect MCP address first, then the route this device is connected over", () => {
-    const route = (connectionId: string, httpBaseUrl: string): ConnectionRoute => {
-      const target = new BearerConnectionTarget({ ...TARGET, connectionId });
-      return {
-        target,
-        profile: Option.some(
-          new BearerConnectionProfile({
-            connectionId,
-            environmentId: TARGET.environmentId,
-            label: TARGET.label,
-            httpBaseUrl,
-            wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
-          }),
-        ),
-      };
-    };
-    const lan = route("lan", "http://192.168.4.53:3773/");
-    const tailnet = route("tailnet", "http://100.115.1.44:3773/");
-    const serve = route("serve", "https://machine.tailnet.ts.net/");
-    const entry: ConnectionCatalogEntry = {
-      ...ENTRY,
-      target: lan.target,
-      profile: lan.profile,
-      alternateRoutes: [tailnet, serve],
-    };
-
-    expect(environmentMcpUrl({ entry, connectedTarget: tailnet.target })).toBe(
-      "http://100.115.1.44:3773/mcp",
-    );
-    expect(environmentMcpUrl({ entry })).toBe("http://192.168.4.53:3773/mcp");
-    expect(
-      environmentMcpUrl({
-        entry,
-        connectedTarget: lan.target,
-        relayHttpBaseUrl: "https://tunnel.example.test",
-      }),
-    ).toBe("https://tunnel.example.test/mcp");
-  });
-
   // regression: #16909 Copy MCP URL falls back to an alternate route when the relay route has no address
-  it("passes over routes without an address of their own", () => {
-    const relay = new RelayConnectionTarget({
-      environmentId: TARGET.environmentId,
-      label: TARGET.label,
-    });
-    const entry: ConnectionCatalogEntry = {
-      ...ENTRY,
-      target: relay,
-      profile: Option.none(),
-      alternateRoutes: [{ target: ENTRY.target, profile: ENTRY.profile }],
-    };
-
-    expect(environmentMcpUrl({ entry, connectedTarget: relay })).toBe(
-      "https://environment.example.test/mcp",
-    );
-    expect(
-      environmentMcpUrl({
-        entry,
-        connectedTarget: relay,
-        relayHttpBaseUrl: "https://tunnel.example.test",
-      }),
-    ).toBe("https://tunnel.example.test/mcp");
-  });
-
   it("distinguishes initial connection, reconnect, and retry errors", () => {
     expect(presentConnectionState(supervisorState({ phase: "connecting", attempt: 1 }))).toEqual({
       phase: "connecting",
@@ -184,24 +87,6 @@ describe("connection presentation", () => {
       "Approve this device on Mac mini. It shows code K7QM-2XFD.",
     );
     expect(connectionStatusTitle(awaitingApproval)).toBe("Waiting for approval");
-  });
-
-  it("marks a host that is signed out so the client can offer its sign-in screen", () => {
-    const state = presentConnectionState(
-      supervisorState({
-        phase: "blocked",
-        lastFailure: new ConnectionBlockedError({
-          reason: "permission",
-          hop: "server",
-          failureCause: "account_required",
-          detail: "Ocean on Remote environment is signed out.",
-        }),
-      }),
-    );
-    expect(state).toMatchObject({ phase: "error", accountRequired: true });
-    expect(presentConnectionState(supervisorState({ phase: "blocked" })).accountRequired).toBe(
-      undefined,
-    );
   });
 
   it("preserves an explicitly available environment while offline", () => {

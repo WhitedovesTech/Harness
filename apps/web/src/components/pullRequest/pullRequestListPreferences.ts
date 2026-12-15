@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { LEGACY_PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 import {
   EnvironmentId,
   ProjectId,
@@ -62,7 +63,7 @@ export const PullRequestListPreferencesSchema = Schema.Struct({
 const decodePullRequestListPreferences = Schema.decodeUnknownOption(
   PullRequestListPreferencesSchema,
 );
-const PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY = "t3.pullRequests.preferences";
+const PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY = "ocean.pullRequests.preferences";
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
 
 function resolvePreferenceStorage(
@@ -94,14 +95,17 @@ export function readPullRequestListPreferences(
   storage?: PreferenceStorage,
 ): PullRequestListPreferences {
   try {
-    const raw = resolvePreferenceStorage(storage)?.getItem(
-      PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY,
-    );
+    const current = resolvePreferenceStorage(storage);
+    const canonical = current?.getItem(PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY) ?? null;
+    const raw =
+      canonical ?? current?.getItem(LEGACY_PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY) ?? null;
     if (!raw) return DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
     const decoded = decodePullRequestListPreferences(JSON.parse(raw));
-    return decoded._tag === "Some"
-      ? pullRequestListPreferences(decoded.value)
-      : DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
+    if (decoded._tag !== "Some") return DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
+    const preferences = pullRequestListPreferences(decoded.value);
+    // Saved once under the current key, so the old key is never read again.
+    if (canonical === null) writePullRequestListPreferences(preferences, storage);
+    return preferences;
   } catch {
     return DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
   }

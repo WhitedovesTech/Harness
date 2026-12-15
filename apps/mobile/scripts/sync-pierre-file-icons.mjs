@@ -14,10 +14,10 @@ const webIconSource = NodeFS.readFileSync(
   NodePath.join(repositoryRoot, "apps/web/src/pierre-icons.ts"),
   "utf8",
 );
-const customSprite = webIconSource.match(/const T3_FILE_ICON_SPRITE = `([\s\S]*?)`;/)?.[1];
+const customSprite = webIconSource.match(/const OCEAN_FILE_ICON_SPRITE = `([\s\S]*?)`;/)?.[1];
 
 if (!customSprite) {
-  throw new Error("Could not read the T3 Pierre icon sprite from apps/web/src/pierre-icons.ts");
+  throw new Error("Could not read the Ocean Pierre icon sprite from apps/web/src/pierre-icons.ts");
 }
 
 const colors = {
@@ -87,17 +87,17 @@ const colors = {
 };
 
 const customIcons = {
-  agents: "t3-file-icon-agents",
-  csharp: "t3-file-icon-csharp",
-  elixir: "t3-file-icon-elixir",
-  javascript_test: "t3-file-icon-javascript-test",
-  kotlin: "t3-file-icon-kotlin",
-  objc: "t3-file-icon-objc",
-  pnpm: "t3-file-icon-pnpm",
-  rolldown: "t3-file-icon-rolldown",
-  typescript_test: "t3-file-icon-typescript-test",
-  video: "t3-file-icon-video",
-  vitest: "t3-file-icon-vitest",
+  agents: "ocean-file-icon-agents",
+  csharp: "ocean-file-icon-csharp",
+  elixir: "ocean-file-icon-elixir",
+  javascript_test: "ocean-file-icon-javascript-test",
+  kotlin: "ocean-file-icon-kotlin",
+  objc: "ocean-file-icon-objc",
+  pnpm: "ocean-file-icon-pnpm",
+  rolldown: "ocean-file-icon-rolldown",
+  typescript_test: "ocean-file-icon-typescript-test",
+  video: "ocean-file-icon-video",
+  vitest: "ocean-file-icon-vitest",
 };
 
 function symbolFromSprite(sprite, id) {

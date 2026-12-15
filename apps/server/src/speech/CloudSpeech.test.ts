@@ -4,6 +4,7 @@ import {
   SecretProviderId,
   type SpeechStreamText,
 } from "@ocean/contracts";
+import { AccountError } from "@ocean/contracts/account";
 import * as SecretResolver from "@ocean/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -16,10 +17,17 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import { Account } from "../account/Account.ts";
 
-const CONTROL_GEMINI_KEY = "control-test-key";
-const speechWithControl = CloudSpeech.layer.pipe(
-  Layer.provide(Layer.mock(Account)({ geminiKey: Effect.succeed(CONTROL_GEMINI_KEY) })),
-);
+// Control never hands out its operator key; each Live connection gets a fresh token from it.
+const controlAccount = (minted: string[]) =>
+  Layer.mock(Account)({
+    geminiLiveAvailable: Effect.succeed(true),
+    geminiLiveToken: Effect.sync(() => {
+      const token = `auth_tokens/control-${minted.length + 1}`;
+      minted.push(token);
+      return { token, expiresAt: "2030-01-01T00:00:00.000Z" };
+    }),
+  });
+const speechWithControl = CloudSpeech.layer.pipe(Layer.provide(controlAccount([])));
 
 it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved key", (provider) =>
   Effect.gen(function* () {
@@ -273,49 +281,83 @@ class MockGeminiWebSocket implements CloudSpeech.GeminiLiveWebSocketLike {
   }
 }
 
-it.effect("uses the Control-managed Gemini key until a user key replaces it", () =>
-  Effect.gen(function* () {
-    const urls: string[] = [];
-    const service = yield* CloudSpeech.CloudSpeech.pipe(
-      Effect.provide(
-        speechWithControl.pipe(
-          Layer.provide(FetchHttpClient.layer),
-          Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
-          Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+it.effect(
+  "opens Control-managed Gemini sessions with a fresh single-use token until a user key replaces it",
+  () =>
+    Effect.gen(function* () {
+      const urls: string[] = [];
+      const minted: string[] = [];
+      const service = yield* CloudSpeech.CloudSpeech.pipe(
+        Effect.provide(
+          CloudSpeech.layer.pipe(
+            Layer.provide(controlAccount(minted)),
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+          ),
         ),
+      );
+      const factory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
+        urls.push(url);
+        return new MockGeminiWebSocket(url, (socket, payload) => {
+          if ("setup" in payload) socket.emitJson({ setupComplete: {} });
+          if ((payload.realtimeInput as { audioStreamEnd?: boolean } | undefined)?.audioStreamEnd)
+            socket.emitJson({
+              serverContent: { inputTranscription: { text: "hello", finished: true } },
+            });
+        });
+      });
+      const transcribe = () =>
+        service
+          .transcribe(
+            "gemini",
+            new Uint8Array(new Float32Array([0, 0.5]).buffer),
+            DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          )
+          .pipe(Effect.provide(factory));
+      expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
+      yield* transcribe();
+      yield* service.setKey("gemini", Redacted.make("user-key"));
+      expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: false });
+      yield* transcribe();
+      yield* service.setKey("gemini", null);
+      expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
+      yield* transcribe();
+      expect(minted).toEqual(["auth_tokens/control-1", "auth_tokens/control-2"]);
+      const parsed = urls.map((url) => new URL(url));
+      expect(parsed.map((url) => url.searchParams.get("access_token"))).toEqual([
+        "auth_tokens/control-1",
+        null,
+        "auth_tokens/control-2",
+      ]);
+      expect(parsed.map((url) => url.searchParams.get("key"))).toEqual([null, "user-key", null]);
+      expect(parsed[0]!.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
+      expect(parsed[1]!.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
+    }),
+);
+
+it.effect("maps a rate-limited Control token request to a rate-limit error", () =>
+  Effect.gen(function* () {
+    const limited = CloudSpeech.layer.pipe(
+      Layer.provide(
+        Layer.mock(Account)({
+          geminiLiveAvailable: Effect.succeed(true),
+          geminiLiveToken: Effect.fail(new AccountError({ code: "rate_limited" })),
+        }),
+      ),
+      Layer.provide(FetchHttpClient.layer),
+      Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+      Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+    );
+    const service = yield* CloudSpeech.CloudSpeech.pipe(Effect.provide(limited));
+    const failure = yield* Effect.flip(
+      service.transcribe(
+        "gemini",
+        new Uint8Array(new Float32Array([0, 0.5]).buffer),
+        DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
       ),
     );
-    const factory = Layer.succeed(CloudSpeech.GeminiLiveWebSocketFactory, (url: string) => {
-      urls.push(url);
-      return new MockGeminiWebSocket(url, (socket, payload) => {
-        if ("setup" in payload) socket.emitJson({ setupComplete: {} });
-        if ((payload.realtimeInput as { audioStreamEnd?: boolean } | undefined)?.audioStreamEnd)
-          socket.emitJson({
-            serverContent: { inputTranscription: { text: "hello", finished: true } },
-          });
-      });
-    });
-    const transcribe = () =>
-      service
-        .transcribe(
-          "gemini",
-          new Uint8Array(new Float32Array([0, 0.5]).buffer),
-          DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-        )
-        .pipe(Effect.provide(factory));
-    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
-    yield* transcribe();
-    yield* service.setKey("gemini", Redacted.make("user-key"));
-    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: false });
-    yield* transcribe();
-    yield* service.setKey("gemini", null);
-    expect(yield* service.configured).toMatchObject({ gemini: true, geminiBuiltIn: true });
-    yield* transcribe();
-    expect(urls.map((url) => new URL(url).searchParams.get("key"))).toEqual([
-      CONTROL_GEMINI_KEY,
-      "user-key",
-      CONTROL_GEMINI_KEY,
-    ]);
+    expect(failure).toMatchObject({ provider: "gemini", reason: "rate-limit" });
   }),
 );
 
@@ -596,7 +638,10 @@ it.effect("streams live Gemini partial and finalized transcripts and preserves e
       }),
     ).pipe(Effect.provide(factory));
 
-    expect(new URL(sockets[0]!.url).searchParams.get("key")).toBe(CONTROL_GEMINI_KEY);
+    const liveUrl = new URL(sockets[0]!.url);
+    expect(liveUrl.searchParams.get("key")).toBeNull();
+    expect(liveUrl.searchParams.get("access_token")).toMatch(/^auth_tokens\/control-\d+$/);
+    expect(liveUrl.pathname).toContain("v1beta.GenerativeService.BidiGenerateContent");
     expect(updates).toEqual([
       { committed: "", tentative: "hel" },
       { committed: "", tentative: "hello oc" },

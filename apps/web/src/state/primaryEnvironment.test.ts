@@ -2,7 +2,7 @@ import { isClientHostEnvironment } from "./clientHostEnvironment";
 import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
-  RelayConnectionTarget,
+  BearerConnectionTarget,
 } from "@ocean/client-runtime/connection";
 import { EnvironmentId } from "@ocean/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -34,7 +34,7 @@ describe("localEnvironmentIdAtom", () => {
     ).toBe(PRIMARY);
   });
 
-  it("uses the connected background service sharing the app's T3 home when there is no primary", () => {
+  it("uses the connected background service sharing the app's Ocean home when there is no primary", () => {
     expect(localEnvironmentId({ primary: null, host: "service", catalog: [REMOTE, SERVICE] })).toBe(
       SERVICE,
     );
@@ -46,7 +46,7 @@ describe("localEnvironmentIdAtom", () => {
   });
 });
 
-it("recognizes the desktop host service and direct browser loopback, excluding remote primaries", () => {
+it("recognizes direct browser loopback, excluding remote primaries", () => {
   const target = (httpBaseUrl: string) =>
     new PrimaryConnectionTarget({
       environmentId: PRIMARY,
@@ -54,18 +54,18 @@ it("recognizes the desktop host service and direct browser loopback, excluding r
       httpBaseUrl,
       wsBaseUrl: "ws://localhost/ws",
     });
-  expect(isClientHostEnvironment(SERVICE, "service", null, true)).toBe(true);
-  expect(isClientHostEnvironment(REMOTE, "service", target("https://remote.example"), false)).toBe(
-    false,
-  );
-  expect(isClientHostEnvironment(PRIMARY, null, target("http://localhost:3000"), false)).toBe(true);
-  expect(isClientHostEnvironment(PRIMARY, null, target("http://127.0.0.1:3000"), false)).toBe(true);
-  expect(isClientHostEnvironment(PRIMARY, null, target("https://remote.example"), true)).toBe(true);
-  expect(isClientHostEnvironment(REMOTE, null, null, true)).toBe(false);
+  expect(isClientHostEnvironment(target("https://remote.example"))).toBe(false);
+  expect(isClientHostEnvironment(target("http://localhost:3000"))).toBe(true);
+  expect(isClientHostEnvironment(target("http://127.0.0.1:3000"))).toBe(true);
+  expect(isClientHostEnvironment(null)).toBe(false);
   for (const target of [
     new SshConnectionTarget({ environmentId: REMOTE, label: "SSH", connectionId: "ssh-1" }),
-    new RelayConnectionTarget({ environmentId: REMOTE, label: "Relay" }),
+    new BearerConnectionTarget({
+      environmentId: REMOTE,
+      label: "Bearer",
+      connectionId: "bearer-1",
+    }),
   ]) {
-    expect(isClientHostEnvironment(REMOTE, "service", target, true)).toBe(false);
+    expect(isClientHostEnvironment(target)).toBe(false);
   }
 });

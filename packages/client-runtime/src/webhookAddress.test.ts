@@ -9,21 +9,11 @@ const endpoint = {
 };
 
 describe("webhookAddress", () => {
-  it("returns the public endpoint URL copyable with no note", () => {
-    const result = webhookAddress(
-      { ...endpoint, url: "https://connect.example.com/hooks/abc" },
-      null,
-    );
-    expect(result.address).toBe("https://connect.example.com/hooks/abc");
-    expect(result.copyable).toBe(true);
-    expect(result.note).toBeNull();
-  });
-
-  it("is not copyable and points at Ocean Connect when no base URL exists", () => {
+  it("is not copyable and asks for a reachable address when no base URL exists", () => {
     const result = webhookAddress(endpoint, null);
     expect(result.address).toBe("/hooks/abc");
     expect(result.copyable).toBe(false);
-    expect(result.note).toContain("Ocean Connect");
+    expect(result.note).toContain("reachable address");
   });
 
   it("warns that loopback addresses only work on this computer", () => {

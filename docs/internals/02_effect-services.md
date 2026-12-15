@@ -39,7 +39,7 @@ with per-call context, such as a thread id, adds it with `Effect.annotateCurrent
 
 One module per service, in this order: imports, errors and schemas, the `Context.Service` tag with
 its interface inline, `make`, then `layer`. [`WorkspacePaths.ts`](../../apps/server/src/workspace/WorkspacePaths.ts)
-and [`T3ProjectFileLoader.ts`](../../apps/server/src/project/T3ProjectFileLoader.ts) are good
+and [`ProjectConfigLoader.ts`](../../apps/server/src/project/ProjectConfigLoader.ts) are good
 references.
 
 ```ts
@@ -55,7 +55,7 @@ export class FooWriteError extends Schema.TaggedError<FooWriteError>()("FooWrite
 export class Foo extends Context.Service<
   Foo,
   { readonly write: (input: { readonly path: string }) => Effect.Effect<void, FooWriteError> }
->()("t3/area/Foo") {}
+>()("ocean/area/Foo") {}
 
 const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -84,7 +84,7 @@ export const layer = Layer.effect(Foo, make);
   `Layer.effect`; use the constructor that fits, like `Layer.succeed` or `Layer.sync`.
 - **Names.** A module named for its implementation uses plain `make` and `layer`
   ([`NodePtyAdapter.ts`](../../apps/server/src/terminal/NodePtyAdapter.ts)). A port module that also
-  holds implementations names them, like `makeCloudflaredRelayClient` and `layerCloudflared`.
+  holds implementations names them, like `makeCloudflaredRelayClient` and `layerCloudflared` (names kept from the removed Ocean Connect relay).
 - **Moves.** Moving a service deletes the old files and updates every consumer, including
   orchestration, MCP, tests, and integration harnesses. No re-export shims.
 - **Tests** exercise behavior through the service, with test layers only for external dependencies.

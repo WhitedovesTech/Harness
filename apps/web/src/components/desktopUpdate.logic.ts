@@ -1,9 +1,5 @@
 import { desktopTrackMismatchText } from "@ocean/client-runtime/state/server";
-import type {
-  DesktopBridge,
-  DesktopUpdateActionResult,
-  DesktopUpdateState,
-} from "@ocean/contracts";
+import type { DesktopUpdateActionResult, DesktopUpdateState } from "@ocean/contracts";
 import { desktopUpdateChannelOf } from "@ocean/shared/cliRelease";
 import { msg } from "gt-react";
 
@@ -73,42 +69,8 @@ export function resolveDesktopUpdateButtonAction(
   return "none";
 }
 
-export function shouldShowArm64IntelBuildWarning(state: DesktopUpdateState | null): boolean {
-  return state?.hostArch === "arm64" && state.appArch === "x64";
-}
-
 export function isDesktopUpdateButtonDisabled(state: DesktopUpdateState | null): boolean {
   return state?.status === "downloading";
-}
-
-export function getArm64IntelBuildWarningDescription(
-  state: DesktopUpdateState,
-  resolve: MessageResolver = m,
-): string {
-  if (!shouldShowArm64IntelBuildWarning(state)) {
-    return resolve(msg("This install is using the correct architecture."));
-  }
-
-  const action = resolveDesktopUpdateButtonAction(state);
-  if (action === "download") {
-    return resolve(
-      msg(
-        "This Mac has Apple Silicon, but Ocean is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
-      ),
-    );
-  }
-  if (action === "install") {
-    return resolve(
-      msg(
-        "This Mac has Apple Silicon, but Ocean is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
-      ),
-    );
-  }
-  return resolve(
-    msg(
-      "This Mac has Apple Silicon, but Ocean is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
-    ),
-  );
 }
 
 export function getDesktopUpdateButtonTooltip(
@@ -195,25 +157,6 @@ export function getDesktopUpdateButtonTooltip(
   return resolve(msg("Up to date"));
 }
 
-export function getDesktopUpdateInstallConfirmationMessage(
-  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
-  resolve: MessageResolver = m,
-): string {
-  const version = state.downloadedVersion ?? state.availableVersion;
-  return version
-    ? resolve(
-        msg(
-          "Install update {version} and restart Ocean?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-          { version },
-        ),
-      )
-    : resolve(
-        msg(
-          "Install update and restart Ocean?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-        ),
-      );
-}
-
 export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): string | null {
   if (!result.accepted || result.completed) return null;
   if (typeof result.state.message !== "string") return null;
@@ -226,7 +169,10 @@ export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): 
  * later state with errorContext "install". Success quits the app, so this never resolves then.
  */
 export async function installDesktopUpdate(
-  bridge: Pick<DesktopBridge, "installUpdate" | "onUpdateState">,
+  bridge: {
+    installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
+    onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
+  },
   expectedVersion?: string,
 ): Promise<DesktopUpdateActionResult> {
   let awaitingFailure = false;
@@ -247,10 +193,6 @@ export async function installDesktopUpdate(
   } finally {
     unsubscribe();
   }
-}
-
-export function shouldToastDesktopUpdateActionResult(result: DesktopUpdateActionResult): boolean {
-  return getDesktopUpdateActionError(result) !== null;
 }
 
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {

@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@ocean/shared/Net";
-import { resolveGitWorktreePath, resolveWorktreeT3Home } from "@ocean/shared/devHome";
+import { resolveGitWorktreePath, resolveWorktreeDevHome } from "@ocean/shared/devHome";
 import * as HostProcess from "@ocean/shared/HostProcess";
 import { resolveSpawnCommand } from "@ocean/shared/shell";
 import * as Config from "effect/Config";
@@ -31,7 +31,6 @@ const BASE_SERVER_PORT = 13773;
 const BASE_WEB_PORT = 5733;
 const MAX_HASH_OFFSET = 3000;
 const MAX_PORT = 65535;
-const DESKTOP_DEV_LOOPBACK_HOST = "127.0.0.1";
 // Browsers block these ports before networking even when curl accepts them.
 // https://fetch.spec.whatwg.org/#port-blocking
 const FETCH_BAD_PORTS = new Set([
@@ -68,8 +67,8 @@ function sharedBackendTargetHost(host: string | undefined): string {
   return "127.0.0.1";
 }
 
-export const DEFAULT_T3_HOME = Effect.map(Effect.service(Path.Path), (path) =>
-  path.join(NodeOS.homedir(), ".t3"),
+export const DEFAULT_DEV_HOME = Effect.map(Effect.service(Path.Path), (path) =>
+  path.join(NodeOS.homedir(), ".ocean"),
 );
 
 const MODE_ARGS = {
@@ -83,7 +82,6 @@ const MODE_ARGS = {
   ],
   "dev:server": ["run", "--filter=ocean", "dev"],
   "dev:web": ["run", "--filter=@ocean/web", "dev"],
-  "dev:desktop": ["run", "--filter=@ocean/desktop", "--filter=@ocean/web", "dev"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 
 // `--built`: the web package rebuilds into apps/web/dist and the backend serves
@@ -154,7 +152,7 @@ export class DevRunnerProcessError extends Schema.TaggedError<DevRunnerProcessEr
   "DevRunnerProcessError",
   {
     operation: Schema.Literals(["spawn", "wait-for-exit"]),
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+    mode: Schema.Literals(["dev", "dev:server", "dev:web"]),
     executable: Schema.Literal("vp"),
     argumentCount: Schema.Number,
     shell: Schema.Boolean,
@@ -169,7 +167,7 @@ export class DevRunnerProcessError extends Schema.TaggedError<DevRunnerProcessEr
 export class DevRunnerProcessExitError extends Schema.TaggedError<DevRunnerProcessExitError>()(
   "DevRunnerProcessExitError",
   {
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+    mode: Schema.Literals(["dev", "dev:server", "dev:web"]),
     executable: Schema.Literal("vp"),
     argumentCount: Schema.Number,
     shell: Schema.Boolean,
@@ -196,7 +194,7 @@ export class DevRunnerHostNotProxiableError extends Schema.TaggedError<DevRunner
 export class DevRunnerBuiltNeedsShareError extends Schema.TaggedError<DevRunnerBuiltNeedsShareError>()(
   "DevRunnerBuiltNeedsShareError",
   {
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+    mode: Schema.Literals(["dev", "dev:server", "dev:web"]),
   },
 ) {
   override get message(): string {
@@ -286,7 +284,7 @@ const resolveBaseDir = Effect.fn("dev-runner.resolveBaseDir")(function* (
     return path.resolve(configured);
   }
 
-  return yield* DEFAULT_T3_HOME;
+  return yield* DEFAULT_DEV_HOME;
 });
 
 interface CreateDevRunnerEnvInput {
@@ -294,7 +292,7 @@ interface CreateDevRunnerEnvInput {
   readonly baseEnv: NodeJS.ProcessEnv;
   readonly serverOffset: number;
   readonly webOffset: number;
-  readonly t3Home: string | undefined;
+  readonly devHome: string | undefined;
   readonly browser: boolean | undefined;
   readonly autoBootstrapProjectFromCwd: boolean | undefined;
   readonly logWebSocketEvents: boolean | undefined;
@@ -308,7 +306,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   baseEnv,
   serverOffset,
   webOffset,
-  t3Home,
+  devHome,
   browser,
   autoBootstrapProjectFromCwd,
   logWebSocketEvents,
@@ -318,81 +316,63 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
 }: CreateDevRunnerEnvInput): Effect.fn.Return<NodeJS.ProcessEnv, never, Path.Path> {
   const serverPort = port ?? BASE_SERVER_PORT + serverOffset;
   const webPort = BASE_WEB_PORT + webOffset;
-  const configuredBaseDir = t3Home?.trim() || undefined;
+  const configuredBaseDir = devHome?.trim() || undefined;
   const resolvedBaseDir = yield* resolveBaseDir(configuredBaseDir);
-  const isDesktopMode = mode === "dev:desktop";
 
   const output: NodeJS.ProcessEnv = {
     ...baseEnv,
     PORT: String(webPort),
-    VITE_DEV_SERVER_URL:
-      devUrl?.toString() ??
-      `http://${isDesktopMode ? DESKTOP_DEV_LOOPBACK_HOST : "localhost"}:${webPort}`,
+    VITE_DEV_SERVER_URL: devUrl?.toString() ?? `http://localhost:${webPort}`,
   };
 
   const path = yield* Path.Path;
-  // The server stores an explicit home's state in userdata, which for ~/.t3 is the live
-  // install. Left implicit, dev state goes to ~/.t3/dev.
-  const isLiveHome = resolvedBaseDir === path.join(yield* HostProcess.HomeDirectory, ".t3");
+  // The server stores an explicit home's state in userdata, which for ~/.ocean is the live
+  // install. Left implicit, dev state goes to ~/.ocean/dev.
+  const isLiveHome = resolvedBaseDir === path.join(yield* HostProcess.HomeDirectory, ".ocean");
   if (configuredBaseDir !== undefined && !isLiveHome) {
     output.OCEAN_HOME = resolvedBaseDir;
   } else {
     delete output.OCEAN_HOME;
   }
 
-  // Managed T3 service shells leak launcher variables that make dev servers fail version checks.
+  // Managed Ocean service shells leak launcher variables that make dev servers fail version checks.
   // Dev-runner servers are never launcher-managed (serviceLauncherClient.ts resolveStartup).
-  delete output.T3_SERVICE_LAUNCHER_CONTEXT;
-  delete output.T3_BOOT_SERVICE_UNIT;
+  delete output.OCEAN_SERVICE_LAUNCHER_CONTEXT;
+  delete output.OCEAN_BOOT_SERVICE_UNIT;
 
   // Each worktree has its own state, so a dev server would count as a new
   // install of the developer's real accounts. Set it explicitly to opt in.
   output.OCEAN_TELEMETRY_ENABLED = baseEnv.OCEAN_TELEMETRY_ENABLED ?? "false";
 
-  if (!isDesktopMode) {
-    output.OCEAN_PORT = String(serverPort);
-    // An inherited HOST pins Vite's HMR socket via explicitHost in apps/web/vite.config.ts.
-    // Only desktop mode should set it.
-    delete output.HOST;
-    if (mode === "dev" || mode === "dev:web") {
-      // Browser dev is single-origin: everything (including /ws) is proxied
-      // through Vite, so the client must resolve its backend from
-      // window.location.origin rather than a baked-in localhost URL.
-      delete output.VITE_HTTP_URL;
-      delete output.VITE_WS_URL;
-      // Deleting is not enough on its own: vite.config.ts calls loadRepoEnv,
-      // which merges `.env`/`.env.local` *under* this env, so a developer
-      // with either URL in their `.env` would get it back and silently lose
-      // single-origin mode.
-      output.OCEAN_SINGLE_ORIGIN_DEV = "1";
-    } else {
-      output.VITE_HTTP_URL = `http://localhost:${serverPort}`;
-      output.VITE_WS_URL = `ws://localhost:${serverPort}`;
-      delete output.OCEAN_SINGLE_ORIGIN_DEV;
-    }
+  output.OCEAN_PORT = String(serverPort);
+  // An inherited HOST pins Vite's HMR socket via explicitHost in apps/web/vite.config.ts.
+  delete output.HOST;
+  if (mode === "dev" || mode === "dev:web") {
+    // Browser dev is single-origin: everything (including /ws) is proxied
+    // through Vite, so the client must resolve its backend from
+    // window.location.origin rather than a baked-in localhost URL.
+    delete output.VITE_HTTP_URL;
+    delete output.VITE_WS_URL;
+    // Deleting is not enough on its own: vite.config.ts calls loadRepoEnv,
+    // which merges `.env`/`.env.local` *under* this env, so a developer
+    // with either URL in their `.env` would get it back and silently lose
+    // single-origin mode.
+    output.OCEAN_SINGLE_ORIGIN_DEV = "1";
   } else {
-    output.OCEAN_PORT = String(serverPort);
-    output.VITE_HTTP_URL = `http://${DESKTOP_DEV_LOOPBACK_HOST}:${serverPort}`;
-    output.VITE_WS_URL = `ws://${DESKTOP_DEV_LOOPBACK_HOST}:${serverPort}`;
-    // Desktop pins the renderer to loopback on purpose; an ambient marker
-    // must not make Vite drop those URLs.
+    output.VITE_HTTP_URL = `http://localhost:${serverPort}`;
+    output.VITE_WS_URL = `ws://localhost:${serverPort}`;
     delete output.OCEAN_SINGLE_ORIGIN_DEV;
-    delete output.OCEAN_MODE;
-    delete output.OCEAN_NO_BROWSER;
-    delete output.OCEAN_DEV_AUTH_TOKEN;
   }
 
-  // Agent shells inherit the parent T3 server's bind settings; only --host widens the dev server.
+  // Agent shells inherit the parent Ocean server's bind settings; only --host widens the dev server.
   delete output.OCEAN_LAN;
-  if (!isDesktopMode && host !== undefined) {
+  if (host !== undefined) {
     output.OCEAN_HOST = host;
   } else {
     delete output.OCEAN_HOST;
   }
 
-  if (!isDesktopMode) {
-    output.OCEAN_NO_BROWSER = browser === true ? "0" : "1";
-  }
+  output.OCEAN_NO_BROWSER = browser === true ? "0" : "1";
 
   if (autoBootstrapProjectFromCwd !== undefined) {
     output.OCEAN_AUTO_BOOTSTRAP_PROJECT_FROM_CWD = autoBootstrapProjectFromCwd ? "1" : "0";
@@ -408,17 +388,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
 
   if (mode === "dev") {
     output.OCEAN_MODE = "web";
-    delete output.OCEAN_DESKTOP_WS_URL;
   }
 
   if (mode === "dev:server" || mode === "dev:web") {
     output.OCEAN_MODE = "web";
-    delete output.OCEAN_DESKTOP_WS_URL;
-  }
-
-  if (isDesktopMode) {
-    output.HOST = DESKTOP_DEV_LOOPBACK_HOST;
-    delete output.OCEAN_DESKTOP_WS_URL;
   }
 
   return output;
@@ -648,7 +621,12 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
         );
       }
     }
-    const source = path.join(yield* HostProcess.HomeDirectory, ".t3", "userdata", "statev2.sqlite");
+    const source = path.join(
+      yield* HostProcess.HomeDirectory,
+      ".ocean",
+      "userdata",
+      "statev2.sqlite",
+    );
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.
     if (
@@ -682,7 +660,9 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
   if (input.mode !== "dev:web") {
     const crate = path.join(repoRoot, "native/resource-monitor");
     const binary =
-      (yield* HostProcess.Platform) === "win32" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
+      (yield* HostProcess.Platform) === "win32"
+        ? "ocean-resource-monitor.exe"
+        : "ocean-resource-monitor";
     if (
       !(yield* exists(path.join(crate, "target/release", binary))) &&
       !(yield* exists(path.join(crate, "target/debug", binary)))
@@ -722,7 +702,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
 
 interface DevRunnerCliInput {
   readonly mode: DevMode;
-  readonly t3Home: string | undefined;
+  readonly devHome: string | undefined;
   readonly browser: boolean | undefined;
   readonly autoBootstrapProjectFromCwd: boolean | undefined;
   readonly logWebSocketEvents: boolean | undefined;
@@ -780,14 +760,14 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
 
   const hostEnvironment = yield* HostProcess.Environment;
   // A dev server started inside a worktree defaults to that worktree's own
-  // (gitignored) `.t3` — see @ocean/shared/devHome for why this must
+  // (gitignored) `.ocean` — see @ocean/shared/devHome for why this must
   // outrank an ambient OCEAN_HOME. `--home-dir` still wins.
-  const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+  const worktreeHome = yield* resolveWorktreeDevHome(yield* HostProcess.WorkingDirectory);
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
-  const resolvedT3Home =
-    (input.t3Home?.trim() || undefined) ??
+  const resolvedDevHome =
+    (input.devHome?.trim() || undefined) ??
     worktreeHome ??
     (hostEnvironment.OCEAN_HOME?.trim() || undefined);
   const env = yield* createDevRunnerEnv({
@@ -795,7 +775,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     baseEnv: hostEnvironment,
     serverOffset,
     webOffset,
-    t3Home: resolvedT3Home,
+    devHome: resolvedDevHome,
     browser: input.browser,
     autoBootstrapProjectFromCwd: input.autoBootstrapProjectFromCwd,
     logWebSocketEvents: input.logWebSocketEvents,
@@ -808,7 +788,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     serverOffset !== offset || webOffset !== offset
       ? ` selectedOffset(server=${serverOffset},web=${webOffset})`
       : "";
-  const baseDir = env.OCEAN_HOME ?? (yield* DEFAULT_T3_HOME);
+  const baseDir = env.OCEAN_HOME ?? (yield* DEFAULT_DEV_HOME);
 
   yield* Effect.logInfo(
     `[dev-runner] mode=${input.mode} source=${source}${selectionSuffix} serverPort=${String(env.OCEAN_PORT)} webPort=${String(env.PORT)} baseDir=${baseDir}`,
@@ -835,10 +815,6 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   if (input.share) {
     if (input.mode === "dev:server") {
       yield* Effect.logInfo("[dev-runner] --share has no effect for dev:server (no web server).");
-    } else if (input.mode === "dev:desktop") {
-      yield* Effect.logWarning(
-        "[dev-runner] --share is not supported for dev:desktop (the renderer is pinned to loopback). Use `dev`, which runs the whole browser stack.",
-      );
     } else {
       // acquireRelease, not share-then-addFinalizer: the mapping outlives this
       // process (and reboots), so the cleanup has to be registered atomically
@@ -886,7 +862,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
       if (shared) {
         // The app is reached from the tailnet origin. Vite already allows
         // *.ts.net hosts; the backend needs the origin for credentialed
-        // requests that bypass the proxy (desktop renderer, direct calls).
+        // requests that bypass the proxy (direct calls).
         env.OCEAN_DEV_ALLOWED_ORIGINS = [env.OCEAN_DEV_ALLOWED_ORIGINS, new URL(shared.url).origin]
           .filter((entry) => entry && entry.length > 0)
           .join(",");
@@ -981,9 +957,9 @@ const devRunnerCli = Command.make("dev-runner", {
   mode: Argument.Literals("mode", DEV_RUNNER_MODES).pipe(
     Argument.withDescription("Development mode to run."),
   ),
-  t3Home: Flag.String("home-dir").pipe(
+  devHome: Flag.String("home-dir").pipe(
     Flag.withDescription(
-      "Explicit Ocean data directory; runtime state is stored under userdata (equivalent to OCEAN_HOME). Inside a git worktree this defaults to that worktree's own .t3 so dev state stays off the shared home.",
+      "Explicit Ocean data directory; runtime state is stored under userdata (equivalent to OCEAN_HOME). Inside a git worktree this defaults to that worktree's own .ocean so dev state stays off the shared home.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1005,7 +981,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   host: Flag.String("host").pipe(
     Flag.withDescription(
-      "Server host/interface override (forwards to OCEAN_HOST). Ambient OCEAN_HOST is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server host/interface override (forwards to OCEAN_HOST). Ambient OCEAN_HOST is ignored: agent shells inherit it from the Ocean server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1013,7 +989,7 @@ const devRunnerCli = Command.make("dev-runner", {
   port: Flag.Int("port").pipe(
     Flag.withSchema(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
     Flag.withDescription(
-      "Server port override (forwards to OCEAN_PORT). Ambient OCEAN_PORT is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server port override (forwards to OCEAN_PORT). Ambient OCEAN_PORT is ignored: agent shells inherit it from the Ocean server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1038,7 +1014,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   seed: Flag.Boolean("seed").pipe(
     Flag.withDescription(
-      "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or OCEAN_DEV_SEED=0 skips it.",
+      "Seed an empty worktree database from ~/.ocean on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or OCEAN_DEV_SEED=0 skips it.",
     ),
     Flag.withFallbackConfig(optionalBooleanConfig("OCEAN_DEV_SEED")),
   ),

@@ -1,6 +1,6 @@
 import type { ResourceTelemetryProcess, ResourceTelemetrySnapshot } from "@ocean/contracts";
 
-export type SystemUsageRowId = "total" | "server" | "agents" | "shell";
+export type SystemUsageRowId = "total" | "server" | "agents";
 
 export interface SystemUsageRow {
   readonly id: SystemUsageRowId;
@@ -8,8 +8,6 @@ export interface SystemUsageRow {
   readonly rssBytes: number;
   readonly processCount: number;
 }
-
-const ELECTRON_PREFIX = "electron-";
 
 function sum(id: SystemUsageRowId, processes: readonly ResourceTelemetryProcess[]): SystemUsageRow {
   return {
@@ -22,13 +20,12 @@ function sum(id: SystemUsageRowId, processes: readonly ResourceTelemetryProcess[
 
 /**
  * Splits the app's own footprint into what a user can reason about: the whole app, the server,
- * the agent and tool processes the server launched (provider CLIs, terminals), and the desktop
- * shell. Rows other than the total never overlap, so they add up.
+ * and the agent and tool processes the server launched (provider CLIs, terminals). Rows other
+ * than the total never overlap, so they add up.
  */
 export function systemUsageRows(snapshot: ResourceTelemetrySnapshot): readonly SystemUsageRow[] {
   const { processes } = snapshot;
-  const shell = processes.filter((process) => process.category.startsWith(ELECTRON_PREFIX));
-  const rows: SystemUsageRow[] = [
+  return [
     sum("total", processes),
     sum(
       "server",
@@ -41,17 +38,11 @@ export function systemUsageRows(snapshot: ResourceTelemetrySnapshot): readonly S
       ),
     ),
   ];
-  if (shell.length > 0) rows.push(sum("shell", shell));
-  return rows;
 }
 
 export type SystemProcessLabelId =
   | "server"
   | "monitor"
-  | "appWindow"
-  | "windowContent"
-  | "gpu"
-  | "utility"
   | "claude"
   | "codex"
   | "opencode"
@@ -69,8 +60,6 @@ export interface SystemProcessRow {
   readonly labelId: SystemProcessLabelId;
   /** Raw process name, shown when the label is the generic fallback. */
   readonly name: string;
-  /** Electron service name for utility processes, when the desktop reports one. */
-  readonly detail: string | null;
   readonly cpuPercent: number;
   readonly rssBytes: number;
   readonly depth: number;
@@ -108,14 +97,6 @@ function labelIdFor(process: ResourceTelemetryProcess): SystemProcessLabelId {
       return "server";
     case "resource-monitor":
       return "monitor";
-    case "electron-main":
-      return "appWindow";
-    case "electron-renderer":
-      return "windowContent";
-    case "electron-gpu":
-      return "gpu";
-    case "electron-utility":
-      return "utility";
     case "terminal-root":
       return "shell";
     default:
@@ -145,7 +126,6 @@ export function systemProcessRows(
       key: `${process.identity.pid}:${process.identity.startTimeMs}`,
       labelId: labelIdFor(process),
       name: process.name,
-      detail: process.electronServiceName ?? null,
       cpuPercent: process.cpuPercent,
       rssBytes: process.residentBytes,
       depth: process.depth,

@@ -22,7 +22,7 @@ import type {
 } from "@ocean/contracts";
 import { writeFileStringAtomically } from "@ocean/shared/atomicWrite";
 import { resolveWorktreeCleanup } from "@ocean/shared/projectSettings";
-import { resolveWorktreeT3Home } from "@ocean/shared/devHome";
+import { resolveWorktreeDevHome } from "@ocean/shared/devHome";
 import { makeDrainableWorker } from "@ocean/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -51,6 +51,7 @@ import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointService.ts";
+import { LEGACY_CHECKPOINT_REF_PREFIX } from "@ocean/contracts/legacyNames";
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/UsageLimitRecoveryWorker.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
@@ -485,9 +486,10 @@ const make = Effect.gen(function* () {
             }
             // Removing a shared hardlink leaves its blocks allocated.
             if (stat.type !== "File" || Option.getOrElse(stat.nlink, () => 1n) !== 1n) return empty;
+            // Effect's Windows stat reports blocks as 0, so a file with bytes counts as its size.
             const bytes = Option.match(stat.blocks, {
               onNone: () => Number(stat.size),
-              onSome: (blocks) => Number(blocks * 512n),
+              onSome: (blocks) => (blocks > 0n ? Number(blocks * 512n) : Number(stat.size)),
             });
             return { ...empty, bytes };
           }),
@@ -1027,7 +1029,8 @@ const make = Effect.gen(function* () {
             "--max-count=1",
             "HEAD",
             // Checkpoint refs hold workspace snapshots, not commits a user could lose.
-            "--exclude=refs/t3/*",
+            `--exclude=${LEGACY_CHECKPOINT_REF_PREFIX}*`,
+            "--exclude=refs/ocean/*",
             "--all",
             "--reflog",
             "--not",
@@ -1223,7 +1226,7 @@ const make = Effect.gen(function* () {
     // A git worktree's dev home is seeded from real data, so its threads and any
     // copied settings can point at the developer's real worktrees.
     const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
+      (yield* resolveWorktreeDevHome(config.baseDir)) === path.resolve(config.baseDir);
     for (const directory of isWorktreeDevHome
       ? [config.worktreesDir]
       : managedWorktreesDirectories(
@@ -1970,7 +1973,7 @@ const make = Effect.gen(function* () {
     removed: { files: number; bytes: number },
   ) {
     if (days === null || !(yield* fs.exists(root))) return removed;
-    // A symlinked parent (a linked T3 home) is fine; a symlinked folder is not.
+    // A symlinked parent (a linked Ocean home) is fine; a symlinked folder is not.
     const realRoot = yield* fs.realPath(root);
     const realParent = yield* fs.realPath(path.dirname(root));
     if (realRoot !== path.join(realParent, path.basename(root))) return removed;
@@ -2035,17 +2038,35 @@ const make = Effect.gen(function* () {
           WHERE e.thread_id = t.thread_id AND e.status IN ('pending', 'running')
         )
     `.pipe(NodeSqliteClient.readOnly);
+    const retainedRefs = new Set(
+      (yield* sql<{ ref: string }>`
+      WITH RECURSIVE retained(thread_id) AS (
+        SELECT thread_id FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL
+        UNION
+        SELECT json_extract(t.payload_json, '$.forkedFrom.threadId')
+        FROM orchestration_v2_projection_threads t JOIN retained r ON r.thread_id = t.thread_id
+        WHERE json_extract(t.payload_json, '$.forkedFrom.type') = 'run'
+      )
+      SELECT json_extract(c.payload_json, '$.ref') AS ref
+      FROM orchestration_v2_projection_checkpoints c JOIN retained r ON r.thread_id = c.thread_id
+      WHERE json_type(c.payload_json, '$.ref') = 'text'
+    `.pipe(NodeSqliteClient.readOnly)).map((row) => row.ref),
+    );
     const targets = new Map<string, Set<string>>();
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
-      // another T3 home can own refs in the same Git repository.
-      const prefixes = [`refs/t3/checkpoints/${Base64Url.encode(row.threadId)}/turn/`];
+      // another Ocean home can own refs in the same Git repository.
+      const prefixes = [
+        `${LEGACY_CHECKPOINT_REF_PREFIX}checkpoints/${Base64Url.encode(row.threadId)}/turn/`,
+      ];
       if (row.scopeId !== null) {
+        const prefix = (yield* checkpointRefForScopeOrdinal({
+          scopeId: CheckpointScopeId.make(row.scopeId),
+          ordinalWithinScope: 0,
+        })).slice(0, -1);
         prefixes.push(
-          (yield* checkpointRefForScopeOrdinal({
-            scopeId: CheckpointScopeId.make(row.scopeId),
-            ordinalWithinScope: 0,
-          })).slice(0, -1),
+          prefix,
+          `${LEGACY_CHECKPOINT_REF_PREFIX}${prefix.slice("refs/ocean/".length)}`,
         );
       }
       // A worktree may already be gone; its refs live in the shared repository.
@@ -2080,21 +2101,28 @@ const make = Effect.gen(function* () {
     }
     for (const [commonDir, { cwd, prefixes }] of repositories) {
       yield* Effect.gen(function* () {
-        yield* CheckpointCaptureIndex.removeForScopes(fs, path, commonDir, prefixes);
+        const removableIndexes = new Set(
+          [...prefixes].filter(
+            (prefix) => ![...retainedRefs].some((ref) => ref.startsWith(prefix)),
+          ),
+        );
+        yield* CheckpointCaptureIndex.removeForScopes(fs, path, commonDir, removableIndexes);
         const result = yield* git.execute({
           operation: "StorageCleanup.listCheckpointRefs",
           cwd,
           args: [
             "for-each-ref",
             "--format=%(refname)",
-            "refs/t3/checkpoints/",
-            "refs/t3/orchestration-v2/checkpoints/",
+            `${LEGACY_CHECKPOINT_REF_PREFIX}checkpoints/`,
+            `${LEGACY_CHECKPOINT_REF_PREFIX}orchestration-v2/checkpoints/`,
+            "refs/ocean/orchestration-v2/checkpoints/",
           ],
           maxOutputBytes: 16 * 1024 * 1024,
         });
         const refs = result.stdout.split("\n").filter((ref) => {
           const ordinalStart = ref.lastIndexOf("/") + 1;
           return (
+            !retainedRefs.has(ref) &&
             prefixes.has(ref.slice(0, ordinalStart)) &&
             /^(0|[1-9]\d*)$/.test(ref.slice(ordinalStart))
           );

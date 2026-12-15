@@ -1,3 +1,4 @@
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import { ProjectId, ProviderInstanceId } from "@ocean/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -15,7 +16,7 @@ describe("project thread title", () => {
       type: "image" as const,
       name: "photo.png",
       mimeType: "image/png",
-      text: "![photo.png](t3-context://v1/image/photo)",
+      text: `![photo.png](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/image/photo)`,
       title: "Attached image",
     },
     {
@@ -29,7 +30,7 @@ describe("project thread title", () => {
       type: "file" as const,
       name: "report.pdf",
       mimeType: "application/pdf",
-      text: "[report.pdf](t3-context://v1/file/report)",
+      text: `[report.pdf](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/file/report)`,
       title: "report.pdf",
     },
   ])("titles a $type-only message without changing its data", ({ text, title, ...attachment }) => {
@@ -89,13 +90,13 @@ describe("project thread title", () => {
       worktreePath: null,
       startFromOrigin: false,
       worktreeRepositories: ["/workspace/api"],
-      worktreeBranchName: "t3/new",
+      worktreeBranchName: "ocean/new",
     });
 
     expect(input.bootstrap.prepareWorktree).toEqual({
       projectCwd: "/workspace",
       baseBranch: "HEAD",
-      branch: "t3/new",
+      branch: "ocean/new",
       repositories: [{ path: "/workspace/api" }],
     });
   });

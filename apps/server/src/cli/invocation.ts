@@ -15,9 +15,8 @@ import {
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/ocean$/;
 const CLI_NAME = packageJson.name;
-const LEGACY_CLI_NAME = "t3";
 
 export type CliRunner = "npx" | "pnpm dlx" | "bunx";
 
@@ -46,7 +45,6 @@ const InstallManifest = Schema.Struct({
   bin: Schema.optionalKey(
     Schema.Struct({
       ocean: Schema.optional(Schema.String),
-      t3: Schema.optional(Schema.String),
     }),
   ),
 });
@@ -66,7 +64,7 @@ const readNpmLauncher = Effect.gen(function* () {
     .pipe(Effect.flatMap(decodeInstallManifest), Effect.option);
   if (
     Option.isNone(manifest) ||
-    (manifest.value.name !== CLI_NAME && manifest.value.name !== LEGACY_CLI_NAME) ||
+    manifest.value.name !== CLI_NAME ||
     manifest.value.version !== packageJson.version
   ) {
     return Option.none<{ readonly path: string; readonly name: string }>();
@@ -107,15 +105,14 @@ export const resolveServerInstallation = Effect.gen(function* () {
     const linked = target === undefined ? null : PINNED_RUNTIME_ENTRY.exec(target);
     if (!linked || (yield* fs.realPath(linked[1] || "/")) !== (runtime[1] || "/")) return null;
     return {
-      kind: "t3-launcher",
+      kind: "ocean-launcher",
       launcher,
       baseDir: linked[1] || "/",
     } satisfies ServerInstallation;
   }
-  const match =
-    /^(.*)\/lib\/node_modules\/(ocean|t3)\/(?:dist\/bin\.mjs|bin\/(?:ocean|t3)\.mjs)$/.exec(
-      entry.replaceAll("\\", "/"),
-    );
+  const match = /^(.*)\/lib\/node_modules\/(ocean)\/(?:dist\/bin\.mjs|bin\/ocean\.mjs)$/.exec(
+    entry.replaceAll("\\", "/"),
+  );
   if (!match) {
     const runner = detectCliRunner(entry);
     return runner === null
@@ -136,7 +133,7 @@ export const resolveServerInstallation = Effect.gen(function* () {
   const manifest = yield* fs
     .readFileString(path.join(packageRoot, "package.json"))
     .pipe(Effect.flatMap(decodeInstallManifest));
-  const binPath = installName === "ocean" ? manifest.bin?.ocean : manifest.bin?.t3;
+  const binPath = manifest.bin?.ocean;
   if (manifest.name !== installName || !binPath) return null;
   const bin = yield* fs.realPath(path.join(packageRoot, binPath));
   const globalBin = yield* fs.realPath(path.join(prefix, "bin", installName));
@@ -193,7 +190,7 @@ const resolveInstallLauncher = Effect.gen(function* () {
 });
 
 /**
- * Uses this install's `t3` on PATH, the originating runner, or its absolute launcher path.
+ * Uses this install's `ocean` on PATH, the originating runner, or its absolute launcher path.
  * Arguments are quoted for POSIX shells or PowerShell on Windows.
  */
 export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand")(function* (
@@ -202,7 +199,7 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
 ) {
   const platform = yield* HostProcess.Platform;
   const withArgs = (prefix: string) =>
-    // An empty subcommand names the root `t3` command.
+    // An empty subcommand names the root `ocean` command.
     [prefix.trimEnd(), ...args.map((arg) => hostShellWord(platform, arg))].join(" ");
   const command = yield* resolveCliCommand(subcommand);
   if (command !== `${CLI_NAME} ${subcommand}`)
@@ -212,7 +209,7 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
     const shim = (yield* HostProcess.Environment).OCEAN_CLI_PATH?.trim();
     const fs = yield* FileSystem.FileSystem;
     const real = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
-    // Windows `t3.cmd` shims are text files that never realpath to the executable they run.
+    // Windows `ocean.cmd` shims are text files that never realpath to the executable they run.
     const own = shim
       ? yield* real(shim)
       : platform !== "win32" && (yield* HostProcess.IsExecutable)
@@ -225,7 +222,7 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
     if (own === null || own === (yield* real(onPath))) {
       const path = yield* Path.Path;
       const searchPath = (yield* HostProcess.Environment).PATH ?? "";
-      // With an empty or relative PATH entry, plain `t3` depends on the directory it runs from.
+      // With an empty or relative PATH entry, plain `ocean` depends on the directory it runs from.
       const cwdDependent =
         platform !== "win32" &&
         searchPath.length > 0 &&
@@ -256,7 +253,7 @@ export const resolveHostCliHint = (
 
 /**
  * `sudo` resets PATH on most distributions, which drops a user-installed Node
- * (nvm, fnm, a tarball) and with it `npx` or a global `t3`, so the command
+ * (nvm, fnm, a tarball) and with it `npx` or a global `ocean`, so the command
  * carries PATH through unless Node is on root's PATH too. An absolute launcher
  * needs neither.
  */

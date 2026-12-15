@@ -31,15 +31,12 @@ export interface SignalExport {
 
 /**
  * `process.runtime.*` resource attributes for a Node process, matching the
- * OpenTelemetry Node process detector. Electron embeds Node, so an Electron
- * process reports Node and names Electron in the description.
+ * OpenTelemetry Node process detector.
  */
 export const nodeProcessRuntimeAttributes = (): Record<string, string> => ({
   "process.runtime.name": "nodejs",
   "process.runtime.version": process.versions.node,
-  "process.runtime.description": process.versions.electron
-    ? `Electron ${process.versions.electron}`
-    : "Node.js",
+  "process.runtime.description": "Node.js",
 });
 let generatedServiceInstanceId: string | undefined;
 
@@ -588,7 +585,7 @@ function redactExitCredentials(exit: Exit.Exit<unknown, unknown>): Exit.Exit<unk
   return cause === exit.cause ? exit : ExitRuntime.failCause(cause);
 }
 
-const ROUTINE_ATTRIBUTE = "t3.trace.routine";
+const ROUTINE_ATTRIBUTE = "ocean.trace.routine";
 /** Marks high-volume bookkeeping spans the local trace file may sample. SQLite spans count without it. */
 export const routineSpan = { [ROUTINE_ATTRIBUTE]: true } as const;
 

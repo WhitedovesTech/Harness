@@ -7,7 +7,7 @@ import {
 } from "@ocean/shared/observability";
 import * as OtelEnvironment from "@ocean/shared/otelEnvironment";
 import { parsePersistedServerObservabilitySettings } from "@ocean/shared/serverSettings";
-import { DesktopBackendBootstrap, PortSchema } from "@ocean/contracts";
+import { DesktopBackendBootstrap, PortSchema, desktopBootstrapHome } from "@ocean/contracts";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -23,7 +23,12 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Argument, Flag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import { readBootstrapEnvelope } from "../bootstrap.ts";
+import {
+  readBootstrapEnvelope,
+  tauriManagedClient,
+  tauriReadinessSecret,
+  tauriShipping,
+} from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
@@ -137,7 +142,7 @@ const EnvServerConfig = Config.all({
   ),
   port: Config.Port("OCEAN_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("OCEAN_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
-  t3Home: Config.String("OCEAN_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  oceanHome: Config.String("OCEAN_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
   shellEnvironmentPrepared: Config.String("OCEAN_SHELL_ENV_PREPARED").pipe(
     Config.withDefault(""),
     Config.map((value) => (value === "1" ? true : undefined)),
@@ -269,6 +274,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   flags: CliServerFlags,
   cliLogLevel: Option.Option<LogLevel.LogLevel>,
   options?: {
+    readonly shipping?: boolean;
     readonly startupPresentation?: ServerConfig.StartupPresentation;
     readonly forceAutoBootstrapProjectFromCwd?: boolean;
     readonly rejectRunningServer?: boolean;
@@ -318,15 +324,24 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     resolveOptionPrecedence(normalizedFlags.devUrl, Option.fromUndefinedOr(env.devUrl)),
     () => undefined,
   );
+  // NTREA: A shipping desktop server must never enter development mode.
+  if ((options?.shipping ?? tauriShipping) && devUrl !== undefined) {
+    return yield* new CliError.UserError({
+      cause: "A shipped Ocean desktop build cannot use a development server URL.",
+    });
+  }
   const devAuthToken =
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
   const explicitBaseDir = resolveOptionPrecedence(
     normalizedFlags.baseDir,
-    Option.fromUndefinedOr(env.t3Home),
+    Option.fromUndefinedOr(env.oceanHome),
   ).pipe(Option.filter((value) => value.trim().length > 0));
   const baseDir = yield* resolveBaseDir(
     Option.getOrUndefined(
-      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
+      resolveOptionPrecedence(
+        explicitBaseDir,
+        Option.fromUndefinedOr(bootstrap && desktopBootstrapHome(bootstrap)),
+      ),
     ),
   );
   const rawCwd = Option.getOrElse(normalizedFlags.cwd, () => process.cwd());
@@ -348,7 +363,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       (runtime.value.ownerId === undefined ||
         isServerOwnershipHeld(derivedPaths.serverRuntimeStatePath))
     ) {
-      // Bare `t3 pair` prefers a linked worktree's `.t3`, so always name this home.
+      // Bare `ocean pair` prefers a linked worktree's `.ocean`, so always name this home.
       const { command: pairCommand } = yield* resolveHostCliCommand("pair", [
         "--base-dir",
         baseDir,
@@ -378,7 +393,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   );
   const desktopBootstrapToken = bootstrap?.desktopBootstrapToken;
   const desktopBootstrapSecret = bootstrap?.desktopBootstrapSecret;
-  const desktopReadinessSecret = bootstrap?.desktopReadinessSecret;
+  const desktopReadinessSecret = bootstrap?.desktopReadinessSecret ?? tauriReadinessSecret;
   const shellEnvironmentPrepared =
     bootstrap?.shellEnvironmentPrepared ?? env.shellEnvironmentPrepared;
   const desktopTelemetryFd = bootstrap?.desktopTelemetryFd;
@@ -426,7 +441,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     Option.fromUndefinedOr(bootstrap?.host),
   ).pipe(Option.map((host) => (isWildcardHost(host) ? normalizeHostname(host) : host)));
   // Private networks only, so clients learn a LAN address and prefer it over
-  // Ocean Connect. `t3 service install` writes OCEAN_LAN=false for a new
+  // Ocean Connect. `ocean service install` writes OCEAN_LAN=false for a new
   // service; one installed before OCEAN_LAN existed keeps listening.
   const lan = resolveOptionPrecedence(normalizedFlags.lan, Option.fromUndefinedOr(env.lan));
   const privateNetworkOnly =
@@ -524,6 +539,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...(privateNetworkOnly ? { privateNetworkOnly } : {}),
     staticDir,
     devUrl,
+    tauriManagedClient,
     ...(devAuthToken === undefined ? {} : { devAuthToken }),
     devAllowedOrigins: env.devAllowedOrigins,
     noBrowser,

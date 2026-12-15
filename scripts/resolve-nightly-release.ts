@@ -25,23 +25,23 @@ const RunNumberSchema = Schema.FiniteFromString.check(
   Schema.isGreaterThanOrEqualTo(1),
 );
 const ShaSchema = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/i));
-const DesktopPackageJsonSchema = Schema.Struct({
+const ReleasePackageJsonSchema = Schema.Struct({
   version: Schema.NonEmptyString,
 });
 
-export class InvalidDesktopPackageVersionError extends Schema.TaggedError<InvalidDesktopPackageVersionError>()(
-  "InvalidDesktopPackageVersionError",
+export class InvalidReleasePackageVersionError extends Schema.TaggedError<InvalidReleasePackageVersionError>()(
+  "InvalidReleasePackageVersionError",
   {
     version: Schema.String,
   },
 ) {
   override get message(): string {
-    return `Invalid desktop package version '${this.version}'.`;
+    return `Invalid release package version '${this.version}'.`;
   }
 }
 
-export class NightlyReleaseDesktopPackageError extends Schema.TaggedError<NightlyReleaseDesktopPackageError>()(
-  "NightlyReleaseDesktopPackageError",
+export class NightlyReleasePackageError extends Schema.TaggedError<NightlyReleasePackageError>()(
+  "NightlyReleasePackageError",
   {
     operation: Schema.Literals(["read", "decode"]),
     packageJsonPath: Schema.String,
@@ -49,7 +49,7 @@ export class NightlyReleaseDesktopPackageError extends Schema.TaggedError<Nightl
   },
 ) {
   override get message(): string {
-    return `Failed to ${this.operation} desktop package metadata at ${this.packageJsonPath}.`;
+    return `Failed to ${this.operation} release package metadata at ${this.packageJsonPath}.`;
   }
 }
 
@@ -79,8 +79,8 @@ export class NightlyReleaseGitHubOutputAppendError extends Schema.TaggedError<Ni
 const RepoRoot = Effect.service(Path.Path).pipe(
   Effect.flatMap((path) => path.fromFileUrl(new URL("..", import.meta.url))),
 );
-const decodeDesktopPackageJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(DesktopPackageJsonSchema),
+const decodeReleasePackageJson = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(ReleasePackageJsonSchema),
 );
 
 export const resolveNightlyBaseVersion = (version: string) => version.replace(/[-+].*$/, "");
@@ -89,7 +89,7 @@ export const resolveNightlyTargetVersion = (version: string) => {
   const stableCore = resolveNightlyBaseVersion(version);
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(stableCore);
   if (!match) {
-    return Effect.fail(new InvalidDesktopPackageVersionError({ version }));
+    return Effect.fail(new InvalidReleasePackageVersionError({ version }));
   }
 
   const [, major, minor, patch] = match;
@@ -122,27 +122,27 @@ export const resolveNightlyReleaseMetadata = (
   };
 };
 
-export const readDesktopBaseVersion = Effect.fn("readDesktopBaseVersion")(function* (
+export const readReleaseBaseVersion = Effect.fn("readReleaseBaseVersion")(function* (
   rootDir: string | undefined,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspaceRoot = rootDir ? path.resolve(rootDir) : yield* RepoRoot;
-  const packageJsonPath = path.join(workspaceRoot, "apps/desktop/package.json");
+  const packageJsonPath = path.join(workspaceRoot, "apps/web/package.json");
   const packageJsonSource = yield* fs.readFileString(packageJsonPath).pipe(
     Effect.mapError(
       (cause) =>
-        new NightlyReleaseDesktopPackageError({
+        new NightlyReleasePackageError({
           operation: "read",
           packageJsonPath,
           cause,
         }),
     ),
   );
-  const packageJson = yield* decodeDesktopPackageJson(packageJsonSource).pipe(
+  const packageJson = yield* decodeReleasePackageJson(packageJsonSource).pipe(
     Effect.mapError(
       (cause) =>
-        new NightlyReleaseDesktopPackageError({
+        new NightlyReleasePackageError({
           operation: "decode",
           packageJsonPath,
           cause,
@@ -216,12 +216,12 @@ const command = Command.make(
       Flag.withDefault(false),
     ),
     root: Flag.String("root").pipe(
-      Flag.withDescription("Workspace root used to resolve apps/desktop/package.json."),
+      Flag.withDescription("Workspace root used to resolve apps/web/package.json."),
       Flag.optional,
     ),
   },
   ({ date, runNumber, sha, channel, githubOutput, root }) =>
-    readDesktopBaseVersion(Option.getOrUndefined(root)).pipe(
+    readReleaseBaseVersion(Option.getOrUndefined(root)).pipe(
       Effect.map((baseVersion) =>
         resolveNightlyReleaseMetadata(baseVersion, date, runNumber, sha, channel),
       ),

@@ -1,6 +1,6 @@
 {
   "name": "@ocean/contracts",
-  "version": "0.1.12",
+  "version": "2.0.0",
   "private": true,
   "files": [
     "dist"
@@ -14,6 +14,10 @@
     "./control": {
       "types": "./src/control.ts",
       "import": "./src/control.ts"
+    },
+    "./legacyNames": {
+      "types": "./src/legacyNames.ts",
+      "import": "./src/legacyNames.ts"
     },
     "./account": {
       "types": "./src/account.ts",

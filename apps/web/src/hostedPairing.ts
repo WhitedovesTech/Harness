@@ -1,4 +1,4 @@
-import { DEFAULT_HOSTED_APP_URL } from "@ocean/shared/connectAuth";
+import { DEFAULT_HOSTED_APP_URL } from "@ocean/shared/hostedApp";
 
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@ocean/shared/remote";
 

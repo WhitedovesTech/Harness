@@ -13,7 +13,6 @@ import * as References from "effect/References";
 
 import * as HostProcess from "@ocean/shared/HostProcess";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import { CLOUD_LINKED_USER_ID } from "../cloud/config.ts";
 import * as ServerConfig from "../config.ts";
 import * as Identify from "./Identify.ts";
 
@@ -83,7 +82,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("telemetry identi
         ),
         { distinctId: installId, installId },
       );
-    }).pipe(Effect.provide(layerIdentity("t3-telemetry-identify-install-"))),
+    }).pipe(Effect.provide(layerIdentity("ocean-telemetry-identify-install-"))),
   );
 
   it.effect("leaves no torn anonymous id behind when its write fails midway", () =>
@@ -120,7 +119,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("telemetry identi
 
       assert.deepEqual(identity, { distinctId: null, installId: null });
       assert.isFalse(yield* fileSystem.exists(config.anonymousIdPath));
-    }).pipe(Effect.provide(layerIdentity("t3-telemetry-identify-torn-"))),
+    }).pipe(Effect.provide(layerIdentity("ocean-telemetry-identify-torn-"))),
   );
 
   it.effect("does not overwrite the anonymous id path after a non-NotFound read failure", () => {
@@ -140,19 +139,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("telemetry identi
       assert.notEqual(readLog?.annotations.platformReason, "NotFound");
       assert.notProperty(readLog?.annotations ?? {}, "cause");
       assert.isUndefined(findIdentityLog(logs, "TelemetryAnonymousIdPersistenceError"));
-    }).pipe(Effect.provide(layerIdentity("t3-telemetry-identify-read-", logs)));
+    }).pipe(Effect.provide(layerIdentity("ocean-telemetry-identify-read-", logs)));
   });
-
-  it.effect("reads only the linked Connect account as an owner", () =>
-    Effect.gen(function* () {
-      const secrets = yield* ServerSecretStore.ServerSecretStore;
-      assert.deepEqual(yield* Identify.getServerOwners, []);
-
-      yield* secrets.set(CLOUD_LINKED_USER_ID, new TextEncoder().encode("user_connect"));
-
-      assert.deepEqual(yield* Identify.getServerOwners, [
-        { source: "connect", ownerId: yield* sha256("user_connect") },
-      ]);
-    }).pipe(Effect.provide(layerIdentity("t3-telemetry-identify-owners-"))),
-  );
 });

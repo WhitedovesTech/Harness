@@ -284,7 +284,7 @@ const signalCommand = Command.make("signal", {
             );
       yield* withThreadTools(
         // Named on the answer to a question it sends.
-        { ...flags, json: false, clientLabel: threadTitle || "t3 workflow signal" },
+        { ...flags, json: false, clientLabel: threadTitle || "ocean workflow signal" },
         Effect.fn("cli.workflow.signal")(function* (tools) {
           const { delivery } = yield* tools.call(
             "ocean_workflow",
@@ -464,7 +464,11 @@ const storeDeleteCommand = Command.make("delete", {
     withThreadTools(
       { ...flags, json: false },
       Effect.fn("cli.workflow.store.delete")(function* (tools) {
-        yield* tools.call("ocean_workflow", { action: "store_delete", key: flags.key }, StoreResult);
+        yield* tools.call(
+          "ocean_workflow",
+          { action: "store_delete", key: flags.key },
+          StoreResult,
+        );
         yield* Console.log(`Deleted ${flags.key}.`);
       }),
     ).pipe(reportThreadErrors),

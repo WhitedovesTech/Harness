@@ -17,6 +17,7 @@ import {
   writePromptStashStorageForTest,
   type PromptStashEntry,
 } from "./promptStashStore";
+import { LEGACY_CONTEXT_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 function makeEntry(input: {
   id: string;
@@ -363,7 +364,7 @@ describe("prompt stash context records", () => {
             {
               id: "entry-records",
               createdAt: "2026-01-01T00:00:00.000Z",
-              prompt: "see [Terminal 1 line 4](t3-context://v1/terminal/ctx-1)",
+              prompt: `see [Terminal 1 line 4](${LEGACY_CONTEXT_LINK_PROTOCOL}://v1/terminal/ctx-1)`,
               attachments: [],
               droppedImageNames: [],
               records,

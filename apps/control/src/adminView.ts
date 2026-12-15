@@ -241,24 +241,32 @@ export function releases(
     form +
     table(
       ["Release", "Target", "Uploaded (UTC)", "Status", "Actions"],
-      rows.slice(0, 50).map(
-        (release) => `<tr><td><strong>${escape(release.version)}</strong>
+      rows.slice(0, 50).map((release) => {
+        // A withdrawn row's file is deleted, so it offers no action at all.
+        const withdrawn = release.withdrawn_at !== null;
+        const status = release.latest
+          ? "Latest"
+          : withdrawn
+            ? "Withdrawn"
+            : release.published_at
+              ? "Published"
+              : "Draft";
+        const setLatest =
+          release.latest || withdrawn
+            ? ""
+            : `<form method="post" action="/admin/releases/publish">
+        ${hidden("csrf", csrf)}${hidden("id", release.id)}<button>Set latest</button></form>`;
+        const withdraw =
+          release.published_at === null || withdrawn
+            ? ""
+            : `<form method="post" action="/admin/releases/withdraw">
+        ${hidden("csrf", csrf)}${hidden("id", release.id)}<button>Withdraw</button></form>`;
+        return `<tr><td><strong>${escape(release.version)}</strong>
       <br><small>${escape(release.filename)} · ${fileSize(release.size)}</small></td>
       <td>${escape(release.target)}</td><td>${date(release.created_at)}</td>
-      <td><span class="badge ${release.latest ? "active" : ""}">${release.latest ? "Latest" : release.published_at ? "Published" : "Draft"}</span></td>
-      <td><div class="actions">${
-        release.latest
-          ? ""
-          : `<form method="post" action="/admin/releases/publish">
-        ${hidden("csrf", csrf)}${hidden("id", release.id)}<button>Set latest</button></form>`
-      }
-      ${
-        release.published_at === null
-          ? ""
-          : `<form method="post" action="/admin/releases/withdraw">
-        ${hidden("csrf", csrf)}${hidden("id", release.id)}<button>Withdraw</button></form>`
-      }</div></td></tr>`,
-      ),
+      <td><span class="badge ${release.latest ? "active" : ""}">${status}</span></td>
+      <td><div class="actions">${setLatest}${withdraw}</div></td></tr>`;
+      }),
       "No installers uploaded yet.",
     ) +
     pages(page, rows.length > 50)

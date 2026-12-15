@@ -266,15 +266,15 @@ def render_social_card() -> Image.Image:
 
 
 def main() -> None:
-    # Remove legacy t3-black-* files if present
+    # Remove legacy ocean-black-* files if present
     for old_name in [
-        "t3-black-web-apple-touch-180.png",
-        "t3-black-web-favicon-16x16.png",
-        "t3-black-web-favicon-32x32.png",
-        "t3-black-web-favicon.ico",
-        "t3-black-web-icon-192x192.png",
-        "t3-black-web-icon-512x512.png",
-        "t3-black-windows.ico",
+        "ocean-black-web-apple-touch-180.png",
+        "ocean-black-web-favicon-16x16.png",
+        "ocean-black-web-favicon-32x32.png",
+        "ocean-black-web-favicon.ico",
+        "ocean-black-web-icon-192x192.png",
+        "ocean-black-web-icon-512x512.png",
+        "ocean-black-windows.ico",
         "black-ios-1024.png",
         "black-macos-1024.png",
         "black-universal-1024.png",
@@ -350,17 +350,13 @@ def main() -> None:
 
     # Web public icons (development uses dev/prod; default to prod for clean Ocean branding)
     prod_img = rendered_1024["prod"]
-    for target_dir in [ROOT / "apps/web/public", ROOT / "apps/marketing/public"]:
+    for target_dir in [ROOT / "apps/web/public"]:
         save_png(prod_img.resize((180, 180), Image.Resampling.LANCZOS), target_dir / "apple-touch-icon.png")
         save_png(prod_img.resize((16, 16), Image.Resampling.LANCZOS), target_dir / "favicon-16x16.png")
         save_png(prod_img.resize((32, 32), Image.Resampling.LANCZOS), target_dir / "favicon-32x32.png")
         save_ico(prod_img, target_dir / "favicon.ico", sizes=(16, 32, 48))
     save_png(prod_img.resize((192, 192), Image.Resampling.LANCZOS), ROOT / "apps/web/public/icon-192x192.png")
     save_png(prod_img.resize((512, 512), Image.Resampling.LANCZOS), ROOT / "apps/web/public/icon-512x512.png")
-
-    # Desktop resources
-    save_ico(prod_img, ROOT / "apps/desktop/resources/icon.ico")
-    save_png(prod_img, ROOT / "apps/desktop/resources/icon.png")
 
     # Tauri v2 desktop icons (RGBA)
     tauri_icons = ROOT / "apps/tauri/src-tauri/icons"
@@ -369,11 +365,6 @@ def main() -> None:
     save_png(prod_img.resize((256, 256), Image.Resampling.LANCZOS).convert("RGBA"), tauri_icons / "128x128@2x.png")
     save_png(prod_img.convert("RGBA"), tauri_icons / "icon.png")
     save_ico(prod_img, tauri_icons / "icon.ico")
-
-    # Marketing WebP assets
-    prod_img.save(ROOT / "apps/marketing/src/assets/icon.webp", format="WEBP", quality=95)
-    rendered_1024["nightly"].save(ROOT / "apps/marketing/src/assets/icon-nightly.webp", format="WEBP", quality=95)
-    render_social_card().save(ROOT / "apps/marketing/src/assets/social-card.webp", format="WEBP", quality=92)
 
     # Mobile assets
     mobile_assets = ROOT / "apps/mobile/assets"
@@ -386,9 +377,9 @@ def main() -> None:
     save_png(render_icon(1152, "nightly", rounded=True), mobile_assets / "android-splash-icon-nightly.png")
     save_png(render_icon(1152, "prod", rounded=True), mobile_assets / "android-splash-icon-prod.png")
 
-    widget_t3 = mobile_assets / "widget" / "T3Mark.svg"
-    if widget_t3.exists():
-        widget_t3.unlink()
+    widget_ocean = mobile_assets / "widget" / "OceanMark.svg"
+    if widget_ocean.exists():
+        widget_ocean.unlink()
     write_text(mobile_assets / "widget" / "OceanMark.svg", OCEAN_MARK_SVG)
 
     print("Generated all Ocean brand assets successfully.")

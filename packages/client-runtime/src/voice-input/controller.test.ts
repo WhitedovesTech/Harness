@@ -14,6 +14,7 @@ import {
   type PreparedVoiceTranscription,
   type VoiceTranscriber,
 } from "./transcription.ts";
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -320,7 +321,7 @@ describe("resolveTranscriptCommit", () => {
 
   it("keeps every citation when several were inserted while recording", () => {
     const captured = draft({ text: "[todo", selection: { start: 0, end: 1 } });
-    const current = "[A](t3-citation://v1/a)[todo[B](t3-citation://v1/b)";
+    const current = `[A](${LEGACY_CITATION_LINK_PROTOCOL}://v1/a)[todo[B](${LEGACY_CITATION_LINK_PROTOCOL}://v1/b)`;
     const result = resolveTranscriptCommit(
       captured,
       draft({ text: current, selection: { start: 0, end: 0 } }),

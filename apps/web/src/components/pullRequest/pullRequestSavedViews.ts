@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 import { SavedViewIdentity } from "@ocean/client-runtime/saved-views";
+import { LEGACY_PULL_REQUEST_SAVED_VIEWS_STORAGE_KEY } from "@ocean/contracts/legacyNames";
 
 import type { SavedView, SavedViewsKind } from "../SavedViewsMenu";
 import {
@@ -25,7 +26,8 @@ export function pullRequestViewMatches(
 }
 
 export const PULL_REQUEST_SAVED_VIEWS = {
-  storageKey: "t3.pullRequests.savedViews",
+  storageKey: "ocean.pullRequests.savedViews",
+  legacyStorageKey: LEGACY_PULL_REQUEST_SAVED_VIEWS_STORAGE_KEY,
   schema: Schema.Array(
     Schema.Struct({ ...SavedViewIdentity.fields, preferences: PullRequestListPreferencesSchema }),
   ),

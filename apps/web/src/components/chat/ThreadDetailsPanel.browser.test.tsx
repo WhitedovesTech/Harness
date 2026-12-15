@@ -9,7 +9,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-const SCRATCH_ROOT = "/home/user/.t3/scratch";
+const SCRATCH_ROOT = "/home/user/.ocean/scratch";
 
 const state = vi.hoisted(() => ({
   workspaceRoot: "",
@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The read of ocean.json is a cache: a re-read is the only way to see what is on disk now.
-const t3File = vi.hoisted(() => ({
+const oceanFile = vi.hoisted(() => ({
   disk: "",
   cached: "",
   listeners: new Set<() => void>(),
@@ -33,14 +33,14 @@ vi.mock(import("~/components/files/projectFilesQueryState"), async (importOrigin
     useProjectFileQuery: ((_environmentId: unknown, _cwd: string, relativePath: string | null) => {
       const contents = useSyncExternalStore(
         (listener) => {
-          t3File.listeners.add(listener);
-          return () => t3File.listeners.delete(listener);
+          oceanFile.listeners.add(listener);
+          return () => oceanFile.listeners.delete(listener);
         },
-        () => t3File.cached,
+        () => oceanFile.cached,
       );
       const refresh = () => {
-        t3File.cached = t3File.disk;
-        for (const listener of t3File.listeners) listener();
+        oceanFile.cached = oceanFile.disk;
+        for (const listener of oceanFile.listeners) listener();
       };
       const data =
         relativePath === "ocean.json" && contents !== ""
@@ -297,10 +297,10 @@ it("offers no Initialize Git before the server config says where No project live
 
 it("lists the ocean.json actions on disk when the actions menu opens again after the file changed", async () => {
   using fixture = setup({ workspaceRoot: "/work/plain", folder: "/work/plain" });
-  const t3Json = (name: string) =>
+  const oceanJson = (name: string) =>
     JSON.stringify({ scripts: [{ name, command: `npm run dev -- --port ${name.slice(-4)}` }] });
-  t3File.disk = t3Json("Dev 4100");
-  t3File.cached = t3File.disk;
+  oceanFile.disk = oceanJson("Dev 4100");
+  oceanFile.cached = oceanFile.disk;
   await using _screen = await render(<Panel fixture={fixture} withScripts />);
 
   const chooser = page.getByRole("button", { name: "Choose project action" });
@@ -310,7 +310,7 @@ it("lists the ocean.json actions on disk when the actions menu opens again after
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
   // A setup hook rewrites this checkout's ocean.json outside Ocean.
-  t3File.disk = t3Json("Dev 4200");
+  oceanFile.disk = oceanJson("Dev 4200");
 
   await chooser.click();
   await expect.element(page.getByRole("menuitem", { name: /Dev 4200/ })).toBeVisible();

@@ -29,7 +29,6 @@ export interface EnvironmentConnectionPresentation {
    */
   readonly awaitingApproval?: true;
   /** An older host is signed out, so it refuses this device until someone signs in there. */
-  readonly accountRequired?: true;
 }
 
 /**
@@ -90,9 +89,6 @@ export function presentConnectionState(
     case "blocked":
       return {
         phase: state.lastFailure?.reason === "unsupported" ? "unsupported" : "error",
-        ...(state.lastFailure?.failureCause === "account_required"
-          ? { accountRequired: true as const }
-          : {}),
         ...failureError(state.lastFailure),
       };
   }
@@ -159,11 +155,8 @@ export function connectionStatusTitle(
  */
 export function environmentMcpUrl(input: {
   readonly entry: ConnectionCatalogEntry;
-  readonly relayHttpBaseUrl?: string | undefined;
   readonly connectedTarget?: ConnectionTarget | null | undefined;
 }): string | null {
-  const relayMcpUrl = input.relayHttpBaseUrl ? mcpUrlFromBase(input.relayHttpBaseUrl) : null;
-  if (relayMcpUrl !== null) return relayMcpUrl;
   const connectedRouteId = input.connectedTarget ? connectionRouteId(input.connectedTarget) : null;
   const routes = connectionRoutes(input.entry);
   const connectedRoute = routes.find(
@@ -194,8 +187,6 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
   switch (entry.target._tag) {
     case "PrimaryConnectionTarget":
       return entry.target.httpBaseUrl;
-    case "RelayConnectionTarget":
-      return null;
     case "BearerConnectionTarget":
       return Option.isSome(entry.profile) && entry.profile.value._tag === "BearerConnectionProfile"
         ? entry.profile.value.httpBaseUrl

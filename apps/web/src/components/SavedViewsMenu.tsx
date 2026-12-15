@@ -2,10 +2,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { BookmarkIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type * as Schema from "effect/Schema";
-import {
-  SAVED_VIEW_NAME_MAX_LENGTH,
-  savedViewNameError,
-} from "@ocean/client-runtime/saved-views";
+import { SAVED_VIEW_NAME_MAX_LENGTH, savedViewNameError } from "@ocean/client-runtime/saved-views";
 
 import { getLocalStorageItem, useLocalStorage } from "../hooks/useLocalStorage";
 import { randomUUID } from "../lib/utils";
@@ -37,6 +34,8 @@ export interface SavedView<Preferences> {
  */
 export interface SavedViewsKind<Preferences extends Stored, Stored, Encoded> {
   readonly storageKey: string;
+  /** Pre-rename key, read only while `storageKey` is absent. */
+  readonly legacyStorageKey?: string;
   readonly schema: Schema.Codec<ReadonlyArray<SavedView<Stored>>, Encoded>;
   readonly empty: ReadonlyArray<SavedView<Stored>>;
   /** Picks whole translated sentences for this list; never inject it into copy. */
@@ -61,7 +60,12 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [views, setViews] = useLocalStorage(kind.storageKey, kind.empty, kind.schema);
+  const [views, setViews] = useLocalStorage(
+    kind.storageKey,
+    kind.empty,
+    kind.schema,
+    kind.legacyStorageKey,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ id?: string; name: string } | null>(null);
   const inputId = useId();
@@ -89,7 +93,7 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
     try {
       if (
         written &&
-        JSON.stringify(getLocalStorageItem(kind.storageKey, kind.schema)) ===
+        JSON.stringify(getLocalStorageItem(kind.storageKey, kind.schema, kind.legacyStorageKey)) ===
           JSON.stringify(written)
       ) {
         return true;

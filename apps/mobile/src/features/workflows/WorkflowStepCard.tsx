@@ -10,12 +10,7 @@ import {
 } from "@ocean/client-runtime/workflows";
 import { scopeThreadRef } from "@ocean/client-runtime/environment";
 import { resolveLinkedThreadOpen } from "@ocean/client-runtime/linked-thread";
-import {
-  EnvironmentId,
-  ThreadId,
-  type ScopedThreadRef,
-  type WorkflowStep,
-} from "@ocean/contracts";
+import { EnvironmentId, ThreadId, type ScopedThreadRef, type WorkflowStep } from "@ocean/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -68,7 +63,7 @@ export function Facts(props: {
       {props.facts.map((fact) => (
         <View key={fact.label} className="max-w-full flex-row gap-1 rounded-md bg-subtle px-2 py-1">
           <Text className="text-xs text-foreground-muted">{fact.label}</Text>
-          <Text className="shrink font-t3-medium text-xs text-foreground">{fact.value}</Text>
+          <Text className="shrink font-app-medium text-xs text-foreground">{fact.value}</Text>
         </View>
       ))}
     </View>

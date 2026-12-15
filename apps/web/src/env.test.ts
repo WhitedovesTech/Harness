@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { isDesktopApp, isElectron, isTauri } from "./env";
+import { isDesktopApp, isTauri } from "./env";
 
 type MutableTestWindow = {
   __OCEAN_TAURI__?: boolean;
@@ -22,14 +22,13 @@ afterEach(() => {
 });
 
 describe("desktop shell detection", () => {
-  it("reports web when neither Electron nor Tauri globals exist", () => {
+  it("reports web when no Tauri global exists", () => {
     Object.defineProperty(globalThis, "window", {
       value: {} as Window,
       configurable: true,
       writable: true,
     });
 
-    expect(isElectron).toBe(false);
     expect(isTauri()).toBe(false);
     expect(isDesktopApp()).toBe(false);
   });

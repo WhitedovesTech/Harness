@@ -134,7 +134,7 @@ const withHarness = <A, E>(
 ) =>
   Effect.acquireUseRelease(
     Effect.promise(async () => ({
-      dir: await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-api-loop-")),
+      dir: await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-api-loop-")),
       server: await startFakeServer(script),
     })),
     ({ dir, server }) => {
@@ -299,7 +299,7 @@ describe("approval gating", () => {
     ["full-access", "command", {}, false],
     ["full-access", "file-change", { path: "../outside.txt" }, false],
   ] as const)("%s / %s %j -> approval %s", (mode, kind, args, expected) => {
-    const cwd = NodePath.join(NodeOS.tmpdir(), "t3-api-approval-root");
+    const cwd = NodePath.join(NodeOS.tmpdir(), "ocean-api-approval-root");
     assert.strictEqual(requiresApproval(mode, tool(kind), args, cwd, [cwd]), expected);
   });
 

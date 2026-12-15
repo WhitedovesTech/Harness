@@ -371,7 +371,7 @@ export function ServerAddressForm({
         <span>
           <T>Server address</T>
         </span>
-        <Input name="address" type="url" defaultValue={address} required />
+        <Input name="address" type="url" defaultValue={address} key={address} required />
       </label>
       <Button type="submit" variant="outline" size="sm">
         {signedIn ? <T>Save and log out</T> : <T>Save</T>}

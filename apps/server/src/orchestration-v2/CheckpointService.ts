@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { LEGACY_CHECKPOINT_REF_PREFIX } from "@ocean/contracts/legacyNames";
 
 import { isGitImport, parseTurnDiffFilesFromNumstat } from "../checkpointing/Diffs.ts";
 import type { CheckpointStoreError } from "../checkpointing/Errors.ts";
@@ -34,7 +35,7 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as IdAllocator from "@ocean/provider-core/server/IdAllocator";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
-const CHECKPOINT_REFS_PREFIX = "refs/t3/orchestration-v2/checkpoints";
+const CHECKPOINT_REFS_PREFIX = "refs/ocean/orchestration-v2/checkpoints";
 const ROOT_CHECKPOINT_SCOPE_NAME = "root";
 // The provider turn waits on the baseline, so a workspace too slow for this starts without one.
 // It bounds only the snapshot: waiting on the lock lets an in-flight capture finish the same ref.
@@ -296,6 +297,21 @@ export const checkpointRefForScopeOrdinal = Effect.fn("checkpointRefForScopeOrdi
     scopeRef(input.scopeId, `ordinal/${input.ordinalWithinScope}`),
 );
 
+/** The same checkpoint ref as a thread recorded before the rename. */
+const legacyCheckpointRef = (ref: CheckpointRef) =>
+  CheckpointRef.make(`${LEGACY_CHECKPOINT_REF_PREFIX}${ref.slice("refs/ocean/".length)}`);
+
+/** A thread that began before the rename keeps its baselines under the legacy namespace. */
+export const resolveComputedCheckpointRef = Effect.fnUntraced(function* (
+  checkpointStore: CheckpointStore.CheckpointStore["Service"],
+  cwd: string,
+  ref: CheckpointRef,
+) {
+  if (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: ref })) return ref;
+  const legacy = legacyCheckpointRef(ref);
+  return (yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: legacy })) ? legacy : ref;
+});
+
 function checkpointIdForScopeOrdinal(
   idAllocator: IdAllocator.IdAllocatorV2["Service"],
   input: {
@@ -385,6 +401,8 @@ export const layer: Layer.Layer<
     const crypto = yield* Digest.Digest;
     const checkpointRefFor = (input: Parameters<typeof checkpointRefForScopeOrdinal>[0]) =>
       checkpointRefForScopeOrdinal(input).pipe(Effect.provideService(Digest.Digest, crypto));
+    const readComputedRef = (cwd: string, ref: CheckpointRef) =>
+      resolveComputedCheckpointRef(checkpointStore, cwd, ref);
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const workspaceLocks = yield* KeyedLock.make<string>();
     const withWorkspaceLock = <A, E, R>(cwd: string, effect: Effect.Effect<A, E, R>) =>
@@ -490,9 +508,10 @@ export const layer: Layer.Layer<
             scopeId: input.scope.id,
             ordinalWithinScope: input.ordinalWithinScope,
           });
+          const existingRef = yield* readComputedRef(input.scope.cwd, checkpointRef);
           const exists = yield* checkpointStore.hasCheckpointRef({
             cwd: input.scope.cwd,
-            checkpointRef,
+            checkpointRef: existingRef,
           });
           if (exists) {
             return;
@@ -549,7 +568,8 @@ export const layer: Layer.Layer<
               scopeId: id,
               ordinalWithinScope: input.ordinalWithinScope,
             });
-            if (!(yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef }))) {
+            const existingRef = yield* readComputedRef(cwd, checkpointRef);
+            if (!(yield* checkpointStore.hasCheckpointRef({ cwd, checkpointRef: existingRef }))) {
               yield* checkpointStore.captureCheckpoint({
                 cwd,
                 checkpointRef,
@@ -566,7 +586,7 @@ export const layer: Layer.Layer<
         withWorkspaceLock(
           input.scope.cwd,
           Effect.gen(function* () {
-            const checkpointRef = yield* checkpointRefFor({
+            const computedRef = yield* checkpointRefFor({
               scopeId: input.scope.id,
               ordinalWithinScope: input.ordinalWithinScope,
             });
@@ -576,6 +596,12 @@ export const layer: Layer.Layer<
             });
             const repository =
               input.forceMissing === true ? "missing" : yield* probeRepository(input.scope);
+            const checkpointRef =
+              repository === "repository"
+                ? yield* readComputedRef(input.scope.cwd, computedRef).pipe(
+                    Effect.orElseSucceed(() => computedRef),
+                  )
+                : computedRef;
             const status =
               repository === "repository"
                 ? yield* checkpointStore
@@ -641,7 +667,7 @@ export const layer: Layer.Layer<
             scopeId: input.scope.id,
             ordinalWithinScope: input.ordinalWithinScope,
           });
-          const previousCheckpointRef = yield* checkpointRefFor({
+          const previousComputedRef = yield* checkpointRefFor({
             scopeId: input.scope.id,
             ordinalWithinScope: Math.max(0, input.ordinalWithinScope - 1),
           });
@@ -666,6 +692,10 @@ export const layer: Layer.Layer<
               summaryFailed: false,
             };
           }
+          const previousCheckpointRef =
+            input.ordinalWithinScope > 0
+              ? yield* readComputedRef(input.scope.cwd, previousComputedRef)
+              : previousComputedRef;
 
           // Threads sharing a folder queue on its lock. One that waited out another's timeout
           // would only time out again while its own queued messages wait behind it.
@@ -877,9 +907,10 @@ export const layer: Layer.Layer<
                   cwd: target.scope.cwd,
                   ...(excludePaths === undefined ? {} : { excludePaths }),
                 };
-                const preRewindRef = yield* scopeRef(target.scope.id, "pre-rewind").pipe(
+                const computedPreRewindRef = yield* scopeRef(target.scope.id, "pre-rewind").pipe(
                   Effect.provideService(Digest.Digest, crypto),
                 );
+                const preRewindRef = yield* readComputedRef(target.scope.cwd, computedPreRewindRef);
                 // One an earlier failed rewind left is still the only copy of how the folder was.
                 const kept = yield* checkpointStore.hasCheckpointRef({
                   cwd: target.scope.cwd,
@@ -1044,8 +1075,11 @@ export const layer: Layer.Layer<
             scopeId: id,
             ordinalWithinScope: baselineOrdinal,
           });
+          const existingBaselineRef = yield* readComputedRef(cwd, baselineRef).pipe(
+            Effect.orElseSucceed(() => baselineRef),
+          );
           const baselineExists = yield* checkpointStore
-            .hasCheckpointRef({ cwd, checkpointRef: baselineRef })
+            .hasCheckpointRef({ cwd, checkpointRef: existingBaselineRef })
             .pipe(Effect.orElseSucceed(() => false));
           if (!baselineExists) {
             // The turn started on a clean folder; its snapshot was left until one was needed.
@@ -1119,9 +1153,12 @@ export const layer: Layer.Layer<
                 repositoryStates.delete(scope.id);
                 yield* checkpointStore.deleteCheckpointRefs({
                   cwd: scope.cwd,
+                  // A snapshot taken before the rename would otherwise pass for a later baseline.
                   checkpointRefs: yield* Effect.forEach(input.ordinals, (ordinalWithinScope) =>
-                    checkpointRefFor({ scopeId: scope.id, ordinalWithinScope }),
-                  ),
+                    checkpointRefFor({ scopeId: scope.id, ordinalWithinScope }).pipe(
+                      Effect.map((ref) => [ref, legacyCheckpointRef(ref)]),
+                    ),
+                  ).pipe(Effect.map((refs) => refs.flat())),
                 });
               }),
             ).pipe(

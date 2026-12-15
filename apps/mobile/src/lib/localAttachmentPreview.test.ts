@@ -1,3 +1,4 @@
+import { LEGACY_COMPOSER_ATTACHMENT_DIRECTORY } from "@ocean/contracts/legacyNames";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
@@ -39,8 +40,7 @@ const attachment = {
   name: "clip.mov",
   mimeType: "video/quicktime",
   sizeBytes: 12,
-  fileUri:
-    "file:///var/mobile/Containers/Data/Application/11111111-1111-4111-8111-111111111111/Documents/t3-composer-attachments/33333333-3333-4333-8333-333333333333-clip.mov",
+  fileUri: `file:///var/mobile/Containers/Data/Application/11111111-1111-4111-8111-111111111111/Documents/${LEGACY_COMPOSER_ATTACHMENT_DIRECTORY}/33333333-3333-4333-8333-333333333333-clip.mov`,
 };
 
 beforeEach(() => {

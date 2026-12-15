@@ -2,15 +2,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { CircleArrowUpIcon } from "lucide-react";
 import { APP_VERSION } from "~/branding";
-import { ensureLocalApi } from "~/localApi";
 import { useDesktopUpdateState } from "~/state/desktopUpdate";
 import { useEnvironments } from "~/state/environments";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
-import {
-  getDesktopUpdateInstallConfirmationMessage,
-  resolveDesktopUpdateButtonAction,
-} from "./desktopUpdate.logic";
-import { installLocalUpdate } from "./sidebar/SidebarUpdatePill";
+import { resolveDesktopUpdateButtonAction } from "./desktopUpdate.logic";
 import { Button } from "./ui/button";
 
 function useAvailableUpdate() {
@@ -23,7 +18,7 @@ function useAvailableUpdate() {
     version &&
     (action === "download" || action === "install" || desktop.status === "downloading")
   ) {
-    return { kind: "desktop" as const, version, ready: action === "install", state: desktop };
+    return { kind: "desktop" as const, version, ready: action === "install" };
   }
   const server = environments.find(
     (environment) =>
@@ -50,18 +45,7 @@ export function UpdateChip() {
       variant="secondary"
       title={title}
       onClick={() => {
-        if (update.kind === "desktop" && update.ready && window.desktopBridge) {
-          const bridge = window.desktopBridge;
-          void ensureLocalApi()
-            .dialogs.confirm(getDesktopUpdateInstallConfirmationMessage(update.state), {
-              initialFocus: "confirm",
-            })
-            .then((confirmed) => {
-              if (confirmed) void installLocalUpdate(bridge);
-            });
-        } else {
-          void navigate({ to: "/settings/about", hash: "app-version" });
-        }
+        void navigate({ to: "/settings/about", hash: "app-version" });
       }}
     >
       <CircleArrowUpIcon aria-hidden />

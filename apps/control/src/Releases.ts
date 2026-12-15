@@ -13,6 +13,7 @@ import type { ControlConfig } from "./config.ts";
 import { newId } from "./crypto.ts";
 import { ControlDatabase } from "./database.ts";
 import { attempt, attemptAsync, ControlError } from "./errors.ts";
+import { verifyUpdateSignature } from "./updateSignature.ts";
 
 export const ReleaseMetadata = Schema.Struct({
   target: ControlTarget,
@@ -41,6 +42,7 @@ interface Release {
   readonly size: number;
   readonly created_at: number;
   readonly published_at: number | null;
+  readonly withdrawn_at: number | null;
   readonly latest: number;
 }
 
@@ -81,6 +83,20 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
         yield* file.sync;
       }).pipe(Effect.scoped);
       yield* auth.adminSession(token);
+      // NTREA: verify the staged artifact before making the release visible.
+      const publicKey = config.updaterPublicKey;
+      const verification = publicKey
+        ? yield* attemptAsync(() =>
+            verifyUpdateSignature({
+              publicKey,
+              signature: metadata.signature,
+              artifactPath: filename,
+              expected: metadata,
+            }),
+          )
+        : "malformed";
+      if (verification !== "ok")
+        return yield* new ControlError({ code: "bad_request", cause: "invalid_update_signature" });
       yield* attempt(() => {
         const result = db.run(
           "INSERT INTO releases(id,target,version,notes,signature,filename,size,created_at) " +
@@ -104,6 +120,8 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
       db.transaction(() => {
         const release = db.get<Release>("SELECT * FROM releases WHERE id = ?", id);
         if (!release) throw new ControlError({ code: "not_found" });
+        // A withdrawn row's artifact file is gone, so it must not be pointed at again.
+        if (release.withdrawn_at !== null) throw new ControlError({ code: "conflict" });
         db.run("UPDATE releases SET latest = 0 WHERE target = ? AND latest = 1", release.target);
         db.run(
           "UPDATE releases SET latest = 1, published_at = COALESCE(published_at, ?) WHERE id = ?",
@@ -115,10 +133,24 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
   });
 
   const withdraw = Effect.fn("Releases.withdraw")(function* (id: string) {
-    yield* attempt(() => {
-      const result = db.run("UPDATE releases SET latest = 0, published_at = NULL WHERE id = ?", id);
+    const withdrawn = yield* attempt(() => {
+      const release = db.get<{ id: string }>("SELECT id FROM releases WHERE id = ?", id);
+      if (!release) throw new ControlError({ code: "not_found" });
+      const result = db.run(
+        "UPDATE releases SET latest = 0, published_at = NULL, withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?",
+        clock.currentTimeMillisUnsafe(),
+        id,
+      );
       if (!result.changes) throw new ControlError({ code: "not_found" });
+      return release;
     });
+    const file = path.resolve(directory, withdrawn.id);
+    if (!file.startsWith(path.resolve(directory) + path.sep)) {
+      return yield* new ControlError({ code: "internal_error" });
+    }
+    yield* fs
+      .remove(file, { force: true })
+      .pipe(Effect.mapError(() => new ControlError({ code: "internal_error" })));
   });
 
   const list = Effect.fn("Releases.list")(function* (page: number) {
@@ -131,11 +163,10 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
   });
 
   const check = Effect.fn("Releases.check")(function* (
-    token: string,
+    _account: import("./Auth.ts").User,
     target: Target,
     current: string,
   ) {
-    yield* auth.requireUser(token);
     return yield* attempt(() => {
       const latest = db.get<Release>(
         "SELECT * FROM releases WHERE target = ? AND latest = 1",
@@ -158,8 +189,10 @@ const make = Effect.fn("Releases.make")(function* (config: ControlConfig) {
     });
   });
 
-  const download = Effect.fn("Releases.download")(function* (token: string, id: string) {
-    yield* auth.requireUser(token);
+  const download = Effect.fn("Releases.download")(function* (
+    _account: import("./Auth.ts").User,
+    id: string,
+  ) {
     return yield* attempt(() => {
       const release = db.get<Release>(
         "SELECT * FROM releases WHERE id = ? AND published_at IS NOT NULL",

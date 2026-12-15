@@ -189,17 +189,11 @@ export function buildResourceTelemetryHistory(
       snapshot.externalProcesses ??
       Option.match(input.desktopSnapshot, {
         onNone: () => [],
-        onSome: (desktopSnapshot) => [
-          {
-            pid: desktopSnapshot.electronPid,
-            startTimeMs: desktopSnapshot.electronProcesses.find(
-              (metric) => metric.pid === desktopSnapshot.electronPid,
-            )?.creationTimeMs,
-          },
-        ],
+        onSome: (desktopSnapshot) =>
+          desktopSnapshot.desktopShell === undefined ? [] : [desktopSnapshot.desktopShell],
       });
-    const electronRootPids = new Set(recordedExternalProcesses.map((process) => process.pid));
-    const electronRootStartTimes = new Map(
+    const desktopShellPids = new Set(recordedExternalProcesses.map((process) => process.pid));
+    const desktopShellStartTimes = new Map(
       recordedExternalProcesses.flatMap((process) =>
         process.startTimeMs === undefined ? [] : [[process.pid, process.startTimeMs] as const],
       ),
@@ -210,8 +204,8 @@ export function buildResourceTelemetryHistory(
       fallbackSampledAtMs: snapshot.sampledAtUnixMs,
       nativeSnapshot: Option.some(snapshot),
       desktopSnapshot: Option.none(),
-      electronRootPids,
-      electronRootStartTimes,
+      desktopShellPids,
+      desktopShellStartTimes,
       previous,
       counters,
       updatePrevious: true,
@@ -238,9 +232,9 @@ export function buildResourceTelemetryHistory(
     );
     aggregateSamples.push({
       sampledAtMs: snapshot.sampledAtUnixMs,
-      cpuPercent: merged.groups.allT3.currentCpuPercent,
-      rssBytes: merged.groups.allT3.currentRssBytes,
-      processCount: merged.groups.allT3.processCount,
+      cpuPercent: merged.groups.allOcean.currentCpuPercent,
+      rssBytes: merged.groups.allOcean.currentRssBytes,
+      processCount: merged.groups.allOcean.processCount,
       ioReadBytes: deltas.reduce((total, process) => total + process.ioReadBytes, 0),
       ioWriteBytes: deltas.reduce((total, process) => total + process.ioWriteBytes, 0),
     });

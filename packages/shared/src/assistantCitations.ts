@@ -5,11 +5,15 @@ import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   AssistantCitation,
 } from "@ocean/contracts";
+import { LEGACY_CITATION_LINK_PROTOCOL } from "@ocean/contracts/legacyNames";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-const CITATION_PROTOCOL = "t3-citation:";
+const CITATION_PROTOCOL = "ocean-citation:";
 const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`;
+// Citations saved before the rename stay readable; they parse as the current scheme.
+const LEGACY_CITATION_HREF_PREFIX = `${LEGACY_CITATION_LINK_PROTOCOL}://v1/`;
+const CITATION_HREF_SCHEMES = String.raw`(?:ocean-citation|${LEGACY_CITATION_LINK_PROTOCOL}):\/\/v1/`;
 // Percent encoding needs up to nine characters per UTF-16 code unit; 1k covers keys and offsets.
 const MAX_CITATION_HREF_LENGTH =
   9 *
@@ -19,7 +23,7 @@ const MAX_CITATION_HREF_LENGTH =
       2 * ASSISTANT_CITATION_CONTEXT_LENGTH) +
   1_000;
 const CITATION_LINK = new RegExp(
-  String.raw`\[Assistant quote\]\((${CITATION_HREF_PREFIX}[^\s)]{1,${MAX_CITATION_HREF_LENGTH - CITATION_HREF_PREFIX.length}})\)`,
+  String.raw`\[Assistant quote\]\((${CITATION_HREF_SCHEMES}[^\s)]{1,${MAX_CITATION_HREF_LENGTH - CITATION_HREF_PREFIX.length}})\)`,
   "g",
 );
 const decodeCitation = Schema.decodeUnknownOption(AssistantCitation);
@@ -55,10 +59,12 @@ export function formatAssistantCitationHref(citation: AssistantCitation): string
   return `${CITATION_HREF_PREFIX}${path}?${query}`;
 }
 
-export function parseAssistantCitationHref(href: string): AssistantCitation | null {
-  if (!href.startsWith(CITATION_HREF_PREFIX) || href.length > MAX_CITATION_HREF_LENGTH) {
-    return null;
-  }
+export function parseAssistantCitationHref(written: string): AssistantCitation | null {
+  if (written.length > MAX_CITATION_HREF_LENGTH) return null;
+  const href = written.startsWith(LEGACY_CITATION_HREF_PREFIX)
+    ? CITATION_HREF_PREFIX + written.slice(LEGACY_CITATION_HREF_PREFIX.length)
+    : written;
+  if (!href.startsWith(CITATION_HREF_PREFIX)) return null;
   try {
     const url = new URL(href);
     const parts = url.pathname.slice(1).split("/");
@@ -101,6 +107,13 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
   } catch {
     return null;
   }
+}
+
+/** Whether markdown holds a citation link in either the current or the pre-rename scheme. */
+export function hasAssistantCitationLinks(markdown: string): boolean {
+  return (
+    markdown.includes(CITATION_PROTOCOL) || markdown.includes(LEGACY_CITATION_LINK_PROTOCOL + ":")
+  );
 }
 
 export function assistantCitationLabel(citation: AssistantCitation): string {

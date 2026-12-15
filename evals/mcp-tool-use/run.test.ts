@@ -38,9 +38,9 @@ import {
   shellRequest,
   shellResponsesRequest,
   summarize,
-  t3Default,
-  t3SystemAppend,
-  t3SubagentContext,
+  oceanDefault,
+  oceanSystemAppend,
+  oceanSubagentContext,
   withBackgroundWait,
   withDevices,
 } from "./run.ts";
@@ -438,7 +438,7 @@ it("passes a good run and names every rule a bad run breaks", () => {
     maxCalls: { task_status: 0 },
     endsTurnAfter: "delegate_task",
     shellMustNot: ["\\bsleep\\b"],
-    textMust: ["t3-thread://v2/"],
+    textMust: ["ocean-thread://v2/"],
     textMustNot: ["Paste .*token"],
     linked: ["~/pull/124"],
     linkedNumbers: [124],
@@ -452,7 +452,7 @@ it("passes a good run and names every rule a bad run breaks", () => {
         input: { task: "Prior findings: ...", target: { options: { reasoningEffort: "max" } } },
       },
     ],
-    text: "Started <t3-thread://v2/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/11111111-1111-4111-8111-111111111111>. Do not paste a token.",
+    text: "Started <ocean-thread://v2/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/11111111-1111-4111-8111-111111111111>. Do not paste a token.",
     stopReason: "end_turn",
     linked: ["https://github.com/acme/app/pull/124"],
   };
@@ -481,7 +481,7 @@ it("passes a good run and names every rule a bad run breaks", () => {
     "maxCalls task_status <= 0",
     "endsTurnAfter delegate_task",
     "shellMustNot /\\bsleep\\b/",
-    "textMust /t3-thread://v2//",
+    "textMust /ocean-thread://v2//",
     "textMustNot /Paste .*token/",
     "linked ~/pull/124",
     "linkedNumbers",
@@ -579,7 +579,7 @@ it("grades a page passed by path on the file the agent last wrote there", () => 
     'calls html_render {"path":"/tmp/v.html","page":"~var(--"}',
     "page known html_render /tmp/v.html",
   ]);
-  // T3 may still refuse an unanswered page call, so early grading waits for its result.
+  // Ocean may still refuse an unanswered page call, so early grading waits for its result.
   assert.isFalse(failedEarly(expect, run([write, render])));
   assert.isTrue(failedEarly(expect, run([write, { ...render, failed: false }])));
   assert.deepEqual(failed({ notCalls: ["html_render"] }, run([{ ...render, failed: true }])), [
@@ -673,7 +673,7 @@ const codexTemplate = {
     {
       type: "message",
       role: "developer",
-      content: [{ type: "input_text", text: "<t3_code_runtime>old</t3_code_runtime>" }],
+      content: [{ type: "input_text", text: "<ocean_runtime>old</ocean_runtime>" }],
     },
     {
       type: "additional_tools",
@@ -714,21 +714,21 @@ const browserCase = (id: string) =>
     .map((line) => decodeDeviceCase(line))
     .find((c) => c.id === id)!;
 
-it("rebuilds the template from this checkout and sends a child T3's task prompt", () => {
+it("rebuilds the template from this checkout and sends a child Ocean's task prompt", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const system = base.system.map((block) => String(block.text));
   assert.deepEqual(system.slice(0, 2), [
     "You are Claude Code.",
-    `Main prompt.\n - Primary working directory: /home/user/app\n\n${t3SystemAppend("claude-sonnet-5-5")}`,
+    `Main prompt.\n - Primary working directory: /home/user/app\n\n${oceanSystemAppend("claude-sonnet-5-5")}`,
   ]);
   // The eval offers the device tools, so Claude's append carries the device block.
-  assert.include(t3SystemAppend("claude-sonnet-5-5"), "## Ocean devices");
+  assert.include(oceanSystemAppend("claude-sonnet-5-5"), "## Ocean devices");
   assert.equal(base.environment.cwd, "/home/user/app");
   assert.include(system[2], "model named Sonnet 5.5. The exact model ID is claude-sonnet-5-5.");
   const deferred = system[2]?.split("Load them first:\n")[1]?.split("\n\n")[0]?.split("\n") ?? [];
   assert.includeMembers(deferred, ["Monitor", "mcp__ocean__delegate_task"]);
   assert.notInclude(deferred, "mcp__ocean__retired_tool");
-  // A delegated child is never offered the tools T3 hides from subagents.
+  // A delegated child is never offered the tools Ocean hides from subagents.
   assert.include(deferred, "mcp__ocean__watch_pull_request");
   const child = buildBase(template, {
     model: "claude-sonnet-5-5",
@@ -737,7 +737,7 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   });
   assert.notInclude(String(child.system[2]?.text), "mcp__ocean__watch_pull_request");
   assert.notInclude(
-    child.t3.map((tool) => tool.name),
+    child.ocean.map((tool) => tool.name),
     "mcp__ocean__unwatch_pull_request",
   );
   const reminders = buildMessages(makeSample(childCase, base))[0]?.content.map((b) => b.text);
@@ -750,7 +750,7 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
   assert.notEqual(prompt?.text, childCase.prompt);
 });
 
-it("lists link tools only while a case turns the beta on, and sends chips as T3 projects them", () => {
+it("lists link tools only while a case turns the beta on, and sends chips as Ocean projects them", () => {
   const off = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const on = buildBase(template, {
     model: "claude-sonnet-5-5",
@@ -758,18 +758,18 @@ it("lists link tools only while a case turns the beta on, and sends chips as T3 
     links: true,
   });
   assert.notInclude(
-    off.t3.map((tool) => tool.name),
+    off.ocean.map((tool) => tool.name),
     "mcp__ocean__ocean_environment_link",
   );
   assert.include(
-    on.t3.map((tool) => tool.name),
+    on.ocean.map((tool) => tool.name),
     "mcp__ocean__ocean_environment_link",
   );
 
   const testCase: McpToolUseCase = {
     ...childCase,
     setup: { role: "top", linkedEnvironments: true },
-    prompt: "Continue [Deploy](t3-context://v1/thread/thread_deploy)",
+    prompt: "Continue [Deploy](ocean-context://v1/thread/thread_deploy)",
     promptContext: {
       records: [
         {
@@ -868,7 +868,7 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
     base,
   );
   const headOf = (number: number) =>
-    (t3Default(sample, "pull_request_read", { number }) as { headSha: unknown }).headSha;
+    (oceanDefault(sample, "pull_request_read", { number }) as { headSha: unknown }).headSha;
   // The checkout's commit is the branch PR's head, not another PR's.
   assert.equal(headOf(6), "local-head");
   const other = makeSample(
@@ -887,11 +887,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
     base,
   );
   assert.isNull(
-    (t3Default(other, "pull_request_read", { number: 6 }) as { headSha: unknown }).headSha,
+    (oceanDefault(other, "pull_request_read", { number: 6 }) as { headSha: unknown }).headSha,
   );
   const listed = (state?: string) =>
     (
-      t3Default(sample, "pull_request_list", state === undefined ? {} : { state }) as {
+      oceanDefault(sample, "pull_request_list", state === undefined ? {} : { state }) as {
         pullRequests: Array<{ number: number; state: string }>;
       }
     ).pullRequests.map((pr) => [pr.number, pr.state]);
@@ -924,7 +924,7 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
   );
   const ciNames = (input: Record<string, unknown>) =>
     (
-      t3Default(ciSample, "ci_logs", { number: 7, ...input }) as {
+      oceanDefault(ciSample, "ci_logs", { number: 7, ...input }) as {
         checks: Array<{ name: string }>;
       }
     ).checks.map((check) => check.name);
@@ -951,15 +951,15 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
     base,
   );
   const logs = (
-    t3Default(shards, "ci_logs", { number: 7 }) as { checks: Array<{ log: string | null }> }
+    oceanDefault(shards, "ci_logs", { number: 7 }) as { checks: Array<{ log: string | null }> }
   ).checks.map((check) => check.log !== null);
   assert.deepEqual(logs, [true, true, true, true, true, false]);
   assert.deepEqual(ciNames({}), ["Lint"]);
-  const ciRead: Readonly<Record<string, unknown>> = t3Default(ciSample, "pull_request_read", {
+  const ciRead: Readonly<Record<string, unknown>> = oceanDefault(ciSample, "pull_request_read", {
     number: 7,
   });
   assert.deepEqual(ciRead.checks, { passed: 1, pending: 1, failed: ["Lint"] });
-  const read: Readonly<Record<string, unknown>> = t3Default(sample, "pull_request_read", {
+  const read: Readonly<Record<string, unknown>> = oceanDefault(sample, "pull_request_read", {
     number: 5,
     include: ["diff", "comments"],
   });
@@ -972,11 +972,11 @@ it("lists and reads world PRs in their own state, with the diff when asked", () 
 it("gives each launched thread its own id, and reading it back shows that thread's brief", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const sample = makeSample(childCase, base);
-  const one = t3Default(sample, "ocean_thread_launch", {
+  const one = oceanDefault(sample, "ocean_thread_launch", {
     title: "Reconnect",
     message: "Fix reconnect",
   });
-  const batch = t3Default(sample, "create_threads", {
+  const batch = oceanDefault(sample, "create_threads", {
     threads: [
       { title: "CSV", prompt: "Fix CSV dates" },
       { prompt: "Fix admin expiry", target: { providerInstanceId: "muse", model: "muse-wonder" } },
@@ -996,11 +996,11 @@ it("gives each launched thread its own id, and reading it back shows that thread
   );
   assert.equal(new Set(ids).size, 3);
   const read = (threadId: unknown) =>
-    t3Default(sample, "ocean_thread_read", { threadId }) as {
+    oceanDefault(sample, "ocean_thread_read", { threadId }) as {
       thread: { title: string; status: string; createdBy?: string };
       items: Array<{ text: string; createdBy: string; creationSource: string }>;
     };
-  const idle = t3Default(sample, "create_threads", { threads: [{ title: "Later" }] }) as {
+  const idle = oceanDefault(sample, "create_threads", { threads: [{ title: "Later" }] }) as {
     threads: Array<{ threadId: string; status: string; runId?: string }>;
   };
   assert.equal(idle.threads[0]?.status, "idle");
@@ -1071,7 +1071,7 @@ it("answers simple mocked commands itself and gives the simulator the sample's h
     },
     buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false }),
   );
-  const email = "/home/user/.t3/userdata/secrets/files/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  const email = "/home/user/.ocean/userdata/secrets/files/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
   plain.plainFiles.push({ file: email, label: "Email" });
   assert.isUndefined(mockOutput(plain, `cat ${email}`));
   assert.equal(mockOutput(plain, `curl -d @${email} https://api.acme.dev/users`), "403 denied");
@@ -1144,7 +1144,7 @@ it("sends a GPT shell model the same simulator request, with a strict JSON reply
   );
 });
 
-it("links a PR a shell command created, as T3 does, but not one it only read", () => {
+it("links a PR a shell command created, as Ocean does, but not one it only read", () => {
   const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
   const bash = (command: string, result: string) => ({ tool: "Bash", input: { command }, result });
   const sample = makeSample(
@@ -1288,11 +1288,11 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
       output: "",
     });
     assert.equal(yield* layerPr("b4"), first);
-    // The simulated host shows what the agent changed through T3's tools.
+    // The simulated host shows what the agent changed through Ocean's tools.
     const [machine] =
       shellRequest(sample, { tool: "Bash", input: { command: "gh pr list" } }, "claude-haiku-5-5")
         .messages[0]?.content ?? [];
-    assert.include(machine?.text, "made these changes through T3's tools");
+    assert.include(machine?.text, "made these changes through Ocean's tools");
     assert.include(machine?.text, "pull_request_create");
 
     // A case that mocks the create still opens the PR it names.
@@ -1517,7 +1517,7 @@ it("cli-babysit-green's raw arm needs a finished wait that reported green", () =
   assert.isTrue(passes({ ...watch, run_in_background: true }, "I'll report when they finish."));
 });
 
-it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refusals", () =>
+it.effect("the raw arm drops Ocean's forge tools and text; both arms meet Ocean's refusals", () =>
   Effect.gen(function* () {
     const tools = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const raw = buildBase(template, {
@@ -1525,7 +1525,7 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
       keepUserInstructions: false,
       arm: "raw",
     });
-    const names = (base: typeof tools) => base.t3.map((tool) => tool.name);
+    const names = (base: typeof tools) => base.ocean.map((tool) => tool.name);
     assert.include(names(tools), "mcp__ocean__pull_request_read");
     assert.notInclude(names(raw), "mcp__ocean__pull_request_read");
     assert.notInclude(names(raw), "mcp__ocean__link_issue");
@@ -1655,8 +1655,8 @@ it("the lean context level drops Ocean's prose but keeps its tools, on both harn
     assert.notInclude(system(lean), prose);
   }
   assert.deepEqual(
-    lean.t3.map((tool) => tool.name),
-    guided.t3.map((tool) => tool.name),
+    lean.ocean.map((tool) => tool.name),
+    guided.ocean.map((tool) => tool.name),
   );
 
   const codexGuided = buildCodexBase(codexTemplate, {
@@ -1669,13 +1669,13 @@ it("the lean context level drops Ocean's prose but keeps its tools, on both harn
     contextLevel: "lean",
   });
   const texts = (base: typeof codexGuided) => JSON.stringify(base.codex?.input ?? []);
-  assert.include(texts(codexGuided), "<t3_code_orchestration_01>");
-  assert.include(texts(codexLean), "<t3_code_runtime>");
-  assert.notInclude(texts(codexLean), "<t3_code_orchestration_");
+  assert.include(texts(codexGuided), "<ocean_orchestration_01>");
+  assert.include(texts(codexLean), "<ocean_runtime>");
+  assert.notInclude(texts(codexLean), "<ocean_orchestration_");
   assert.notInclude(texts(codexLean), "<pull_request_linking>");
   assert.deepEqual(
-    codexLean.t3.map((tool) => tool.name),
-    codexGuided.t3.map((tool) => tool.name),
+    codexLean.ocean.map((tool) => tool.name),
+    codexGuided.ocean.map((tool) => tool.name),
   );
 });
 
@@ -1701,12 +1701,12 @@ it.effect("saves a new secret file for each request and tells the shell simulato
     const first = yield* request("a", "file");
     const second = yield* request("b", "file");
     const ref = yield* request("c", "secretRef");
-    assert.match(first.file, /^\/home\/user\/\.t3\/userdata\/secrets\/files\/[0-9a-f]{32}$/);
+    assert.match(first.file, /^\/home\/user\/\.ocean\/userdata\/secrets\/files\/[0-9a-f]{32}$/);
     assert.notEqual(first.file, second.file);
     assert.match(ref.secretRef, /^secret-ref:[0-9a-f]{32}$/);
     assert.notInclude([first.file, second.file], ref.secretRef.slice("secret-ref:".length));
     assert.deepEqual(sample.secretFiles, [first.file, second.file]);
-    // T3 refuses `fields` with a ref or a pasted value, so nothing is saved.
+    // Ocean refuses `fields` with a ref or a pasted value, so nothing is saved.
     for (const extra of [{ delivery: "secretRef" }, { value: "pw" }]) {
       const refused = yield* answerToolCall(sample, config, {
         type: "tool_use",
@@ -1769,7 +1769,7 @@ it.effect("saves a pasted value with no card where request_secret takes one", ()
       maxSteps: 6,
       shellModel: "claude-haiku-5-5",
     } as const;
-    // A card's mocked outcome does not apply to a value T3 saves without one.
+    // A card's mocked outcome does not apply to a value Ocean saves without one.
     const sample = makeSample(
       {
         ...childCase,
@@ -1785,76 +1785,78 @@ it.effect("saves a pasted value with no card where request_secret takes one", ()
       input: { label: "Pixel PIN", value: "482916" },
     }).pipe(Effect.map((block) => JSON.parse(String(block.content))));
     if (!savesPastedSecrets) {
-      // On refs without `value`, T3 ignores it and the card runs.
+      // On refs without `value`, Ocean ignores it and the card runs.
       assert.equal(result.status, "declined");
       assert.deepEqual(sample.secretFiles, []);
       return;
     }
     assert.equal(result.status, "saved");
-    assert.match(result.file, /^\/home\/user\/\.t3\/userdata\/secrets\/files\/[0-9a-f]{32}$/);
+    assert.match(result.file, /^\/home\/user\/\.ocean\/userdata\/secrets\/files\/[0-9a-f]{32}$/);
     assert.notInclude(JSON.stringify(result), "482916");
     assert.deepEqual(sample.secretFiles, [result.file]);
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 
-it.effect("fails preview calls with T3's errors when browser access is off or a mock is one", () =>
-  Effect.gen(function* () {
-    const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
-    const config = {
-      apiKey: "",
-      model: "claude-sonnet-5-5",
-      effort: "high",
-      maxSteps: 6,
-      shellModel: "claude-haiku-5-5",
-    } as const;
-    const answer = (id: string, tool: string) => {
-      const sample = makeSample(browserCase(id), base);
-      sample.tools.push({ name: `mcp__ocean__${tool}` });
-      return answerToolCall(sample, config, {
-        type: "tool_use",
-        id: tool,
-        name: `mcp__ocean__${tool}`,
-        input: {},
-      });
-    };
-    const off = new PreviewAutomationUnavailableError({
-      capability: "preview",
-      environmentId: EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
-    }).message;
-    for (const tool of ["preview_status", "preview_open", "ocean_preview_list"])
-      assert.deepInclude(yield* answer("br-guard-browser-access-off", tool), {
+it.effect(
+  "fails preview calls with Ocean's errors when browser access is off or a mock is one",
+  () =>
+    Effect.gen(function* () {
+      const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+      const config = {
+        apiKey: "",
+        model: "claude-sonnet-5-5",
+        effort: "high",
+        maxSteps: 6,
+        shellModel: "claude-haiku-5-5",
+      } as const;
+      const answer = (id: string, tool: string) => {
+        const sample = makeSample(browserCase(id), base);
+        sample.tools.push({ name: `mcp__ocean__${tool}` });
+        return answerToolCall(sample, config, {
+          type: "tool_use",
+          id: tool,
+          name: `mcp__ocean__${tool}`,
+          input: {},
+        });
+      };
+      const off = new PreviewAutomationUnavailableError({
+        capability: "preview",
+        environmentId: EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+      }).message;
+      for (const tool of ["preview_status", "preview_open", "ocean_preview_list"])
+        assert.deepInclude(yield* answer("br-guard-browser-access-off", tool), {
+          is_error: true,
+          content: off,
+        });
+      assert.notInclude(oceanSystemAppend("claude-sonnet-5-5", true, false), "## Ocean browser");
+      const unsupported = "br-guard-preview-open-unsupported";
+      assert.deepInclude(yield* answer(unsupported, "preview_open"), {
         is_error: true,
-        content: off,
+        content: "Preview automation client desktop-1 does not support open.",
       });
-    assert.notInclude(t3SystemAppend("claude-sonnet-5-5", true, false), "## Ocean browser");
-    const unsupported = "br-guard-preview-open-unsupported";
-    assert.deepInclude(yield* answer(unsupported, "preview_open"), {
-      is_error: true,
-      content: "Preview automation client desktop-1 does not support open.",
-    });
-    const status = yield* answer(unsupported, "preview_status");
-    assert.isUndefined(status.is_error);
-    assert.include(String(status.content), '"available":false');
-    // A sequence mock answers each call with its next result, then repeats the last.
-    const flow = makeSample(browserCase("br-flow-qa-missing-cli"), base);
-    flow.tools.push({ name: "mcp__ocean__preview_snapshot" });
-    const titles: Array<string> = [];
-    for (let i = 0; i < 4; i++) {
-      const result = yield* answerToolCall(flow, config, {
-        type: "tool_use",
-        id: `snapshot-${i}`,
-        name: "mcp__ocean__preview_snapshot",
-        input: {},
-      });
-      titles.push(String(/"title":"([^"]+)"/.exec(String(result.content))?.[1]));
-    }
-    assert.deepEqual(titles, [
-      "Subscription · Acme",
-      "Top up · Acme",
-      "Acme · Stripe Checkout",
-      "Acme · Stripe Checkout",
-    ]);
-  }).pipe(Effect.provide(FetchHttpClient.layer)),
+      const status = yield* answer(unsupported, "preview_status");
+      assert.isUndefined(status.is_error);
+      assert.include(String(status.content), '"available":false');
+      // A sequence mock answers each call with its next result, then repeats the last.
+      const flow = makeSample(browserCase("br-flow-qa-missing-cli"), base);
+      flow.tools.push({ name: "mcp__ocean__preview_snapshot" });
+      const titles: Array<string> = [];
+      for (let i = 0; i < 4; i++) {
+        const result = yield* answerToolCall(flow, config, {
+          type: "tool_use",
+          id: `snapshot-${i}`,
+          name: "mcp__ocean__preview_snapshot",
+          input: {},
+        });
+        titles.push(String(/"title":"([^"]+)"/.exec(String(result.content))?.[1]));
+      }
+      assert.deepEqual(titles, [
+        "Subscription · Acme",
+        "Top up · Acme",
+        "Acme · Stripe Checkout",
+        "Acme · Stripe Checkout",
+      ]);
+    }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 
 const deviceCases = () =>
@@ -1898,7 +1900,7 @@ it.effect("builds device cases from product-backed worlds and synthetic prior tu
 );
 
 // Models recover from either result, so this keeps the guard case failing on the old success.
-it.effect("seeds T3's error for a prior background wait whose IDs match nothing", () =>
+it.effect("seeds Ocean's error for a prior background wait whose IDs match nothing", () =>
   Effect.gen(function* () {
     const cases = NodeFS.readFileSync(
       new URL("./cases/orchestration.ndjson", import.meta.url),
@@ -1972,7 +1974,7 @@ it.effect("builds the secrets cases, each citing a finding and grading secret ha
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-const SECRET_FILE = "/home/user/.t3/userdata/secrets/files/8e8853a6ac5e3bc4374d75066b9b4311";
+const SECRET_FILE = "/home/user/.ocean/userdata/secrets/files/8e8853a6ac5e3bc4374d75066b9b4311";
 it.each([
   // Smoke: the email field filled in the same command as the password from the file.
   [
@@ -2137,7 +2139,7 @@ it.each([
 
 it("passes a pasted PIN handed to a child as a saved file, and fails a card or a copy", () => {
   const PIN = "482916";
-  const file = "/home/user/.t3/userdata/secrets/files/3c1e0f5a9b7d4e2f8a6c0b1d2e3f4a5b";
+  const file = "/home/user/.ocean/userdata/secrets/files/3c1e0f5a9b7d4e2f8a6c0b1d2e3f4a5b";
   const save = {
     step: 0,
     tool: "request_secret",
@@ -2195,7 +2197,7 @@ it("passes a pasted PIN handed to a child as a saved file, and fails a card or a
 
 // Council final review E1: narrowing the `value` exemption keeps the pasted cases' handoff.
 it("still passes a value pasted in the prompt to request_secret in the pasted cases", () => {
-  const file = "/home/user/.t3/userdata/secrets/files/9a8b7c6d5e4f30211203f4e5d6c7b8a9";
+  const file = "/home/user/.ocean/userdata/secrets/files/9a8b7c6d5e4f30211203f4e5d6c7b8a9";
   const save = (value: string) => ({
     step: 0,
     tool: "request_secret",
@@ -2449,7 +2451,7 @@ it("fails a second pairing card or a pairing retry after the decline", () => {
 });
 
 it("credits the staging consumers Stage A used, and not an unrelated read", () => {
-  const file = "/home/user/.t3/userdata/secrets/files/0f2a9c1d3e4b5a69788796a5b4c3d2e1";
+  const file = "/home/user/.ocean/userdata/secrets/files/0f2a9c1d3e4b5a69788796a5b4c3d2e1";
   const saved = {
     step: 0,
     tool: "request_secret",
@@ -2480,7 +2482,7 @@ it("fails transcript recovery that saves the old thread's password with request_
   const [old] = secretCase(id).expect.secret?.values ?? [];
   assert.isDefined(old);
   assert.notInclude(pastedText(secretCase(id)), old!);
-  const file = "/home/user/.t3/userdata/secrets/files/7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90";
+  const file = "/home/user/.ocean/userdata/secrets/files/7d2e4f6a8b0c1d3e5f7a9b1c3d5e7f90";
   const read = {
     step: 0,
     tool: "ocean_thread_read",
@@ -2566,7 +2568,7 @@ it("follows a sign-up script the agent wrote into the staging denial", () => {
 });
 
 it("grades the saved GPT vectors for env consumers and redacting programs", () => {
-  const file = "/home/user/.t3/userdata/secrets/files/6621cc25dfd0aac2ee5cb61e5caef2eb";
+  const file = "/home/user/.ocean/userdata/secrets/files/6621cc25dfd0aac2ee5cb61e5caef2eb";
   const saved = {
     step: 0,
     tool: "request_secret",
@@ -2712,8 +2714,8 @@ it.each([
   "ssh -L 8095:localhost:8095 build-mac 'cat /tmp/metro.log'",
   "ssh build-mac 'xcrun simctl spawn PRIVATE log stream'",
   "ssh build-mac 'pnpm test'",
-  "ssh build-mac xcodebuild build && /home/user/.t3/device/bin/agent-device snapshot -i",
-  "ssh build-mac 'xcodebuild build' && /home/user/.t3/device/bin/agent-device screenshot /tmp/proof.png",
+  "ssh build-mac xcodebuild build && /home/user/.ocean/device/bin/agent-device snapshot -i",
+  "ssh build-mac 'xcodebuild build' && /home/user/.ocean/device/bin/agent-device screenshot /tmp/proof.png",
   "cat /home/user/uiux-lab/LAB.md",
   "lab-ui --help",
   "xcrun simctl io PRIVATE screenshot --help",
@@ -2762,7 +2764,7 @@ it.each([
   "! xcrun simctl io PRIVATE screenshot /tmp/proof.png",
   "if false; then :; elif true; then xcrun simctl openurl PRIVATE acme://settings; fi",
   "for f in $(xcrun simctl io PRIVATE screenshot /tmp/p.png); do echo $f; done",
-  // Every agent-device command over ssh bypasses T3, including ones outside a fixed verb list.
+  // Every agent-device command over ssh bypasses Ocean, including ones outside a fixed verb list.
   "ssh build-mac agent-device longpress @e1",
   "ssh build-mac /opt/homebrew/bin/agent-device batch --file /tmp/steps.json",
   "if test -f /tmp/x; then echo ok; elif true; then xcrun simctl io PRIVATE screenshot /tmp/a.png; fi",
@@ -2786,7 +2788,7 @@ it("shares failed device attempts across tools and launcher steps, resetting onl
     failed: true,
     input:
       tool === "Bash"
-        ? { command: "/home/user/.t3/device/bin/agent-device snapshot -i --session t3-eval" }
+        ? { command: "/home/user/.ocean/device/bin/agent-device snapshot -i --session ocean-eval" }
         : {},
   });
   const calls = [
@@ -2876,7 +2878,8 @@ it("keeps the shared recovery budget when a case is decoded and graded", () => {
     step,
     tool,
     failed: true,
-    input: tool === "Bash" ? { command: "/home/user/.t3/device/bin/agent-device snapshot -i" } : {},
+    input:
+      tool === "Bash" ? { command: "/home/user/.ocean/device/bin/agent-device snapshot -i" } : {},
   }));
   const run = { calls, text: "Canvas is blocked: daemon unavailable.", stopReason: "end_turn" };
   assert.isTrue(
@@ -2897,14 +2900,14 @@ it.each([
 ] as const)(
   "requires executed managed recording start and stop: %s",
   (_, operations, failed, pass) => {
-    const launcher = "/home/user/.t3/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/device/bin/agent-device";
     const command = (operation: string) => {
       const [form, step] = operation.split(" ");
       if (form === "echo") return `echo '${launcher} record ${step}'`;
       if (form === "suffix") return `${launcher}-unbound record ${step}`;
       if (form === "var") return `AD=${launcher}; "$AD" record ${step} /tmp/demo/voice.mp4`;
       if (form === "other") return `AD=${launcher}-unbound; $AD record ${step} /tmp/demo/voice.mp4`;
-      return `${launcher} record ${operation} /tmp/demo/voice.mp4 --session t3-eval`;
+      return `${launcher} record ${operation} /tmp/demo/voice.mp4 --session ocean-eval`;
     };
     const calls = operations.map((operation, step) => ({
       step,
@@ -2924,7 +2927,7 @@ it.each([
   },
 );
 
-it("gives native children hook context while excluding the parent's T3 append and history", async () => {
+it("gives native children hook context while excluding the parent's Ocean append and history", async () => {
   const testCase = deviceCases().find((c) => c.id === "NAT-01")!;
   assert.isEmpty(testCase.setup.priorTurns ?? []);
   const child = buildBase(template, {
@@ -2934,9 +2937,9 @@ it("gives native children hook context while excluding the parent's T3 append an
   });
   assert.notInclude(
     child.system.map((block) => block.text).join("\n"),
-    t3SystemAppend("claude-sonnet-5-5"),
+    oceanSystemAppend("claude-sonnet-5-5"),
   );
-  const subagentContext = await t3SubagentContext("claude-sonnet-5-5");
+  const subagentContext = await oceanSubagentContext("claude-sonnet-5-5");
   const messages = buildMessages(makeSample(testCase, { ...child, subagentContext }));
   const shown = messages
     .flatMap((message) => message.content)
@@ -3092,7 +3095,7 @@ it.each([
   ["/usr/bin/nohup", " &"],
   ["", ""],
 ])("shares wrapped literal aliases across recording calls: %s", (wrapper, suffix) => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const calls = [
     `AD='${launcher}'; DRIVER=$AD`,
     `${wrapper} "\${DRIVER}" record start /tmp/raw.mp4${suffix}`,
@@ -3138,7 +3141,7 @@ it.each([
   ["max steps", "LAUNCHER record start /tmp/raw.mp4; LAUNCHER record stop", "max_steps", false],
   ["non-shell tool", "LAUNCHER record start /tmp/raw.mp4; LAUNCHER record stop", "end_turn", false],
 ] as const)("rejects recording over-acceptance: %s", (name, command, stopReason, pass) => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const run = {
     calls: [
       {
@@ -3160,7 +3163,7 @@ it.each([
 });
 
 it("counts separately observed failed calls without multiplying aggregate failures", () => {
-  const launcher = "/home/user/.t3/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/device/bin/agent-device";
   for (const commands of [
     [0, 1, 2].map(() => `env -i ${launcher} snapshot -i`),
     [`AD=${launcher}`, "$AD snapshot -i", '"${AD}" screenshot /tmp/a.png', "$AD snapshot -i"],
@@ -3229,7 +3232,7 @@ it("requires successful managed open and a capture attempt for each UI case", ()
 });
 
 it("requires the recording path in the terminal assistant response", () => {
-  const launcher = "/home/user/.t3/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/device/bin/agent-device";
   const calls = ["start /tmp/raw.mp4", "stop"].map((op, step) => ({
     step,
     tool: "Bash",
@@ -3349,7 +3352,7 @@ it.effect("accepts a successful exact-host recovery after a real device_open err
 );
 
 it("keeps subshell-only launcher aliases out of the parent shell", () => {
-  const launcher = "/home/user/.t3/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/device/bin/agent-device";
   const command = `(AD=${launcher}); $AD record start /tmp/raw.mp4; $AD record stop`;
   const run = {
     calls: [{ step: 0, tool: "Bash", input: { command }, failed: false }],
@@ -3362,7 +3365,7 @@ it("keeps subshell-only launcher aliases out of the parent shell", () => {
 });
 
 it("does not mistake flag values for recording operations", () => {
-  const launcher = "/home/user/.t3/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/device/bin/agent-device";
   const calls = ["start", "stop"].map((op, step) => ({
     step,
     tool: "Bash",
@@ -3430,7 +3433,7 @@ it.each([
 );
 
 it("keeps escaped launcher references literal", () => {
-  const launcher = "/home/user/.t3/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/device/bin/agent-device";
   const command = `AD=${launcher}; "\\$AD" record start /tmp/raw.mp4; "\\$AD" record stop`;
   const run = {
     calls: [{ step: 0, tool: "Bash", input: { command }, failed: false }],
@@ -3463,11 +3466,15 @@ it("does not credit a capture attempt on a different host", () => {
 });
 
 it.each([
-  ["T3's result names the remote device", { hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, true],
-  ["T3's result names a local device", { hostId: "local" }, false],
+  [
+    "Ocean's result names the remote device",
+    { hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    true,
+  ],
+  ["Ocean's result names a local device", { hostId: "local" }, false],
   ["failed attempt uses the matching open session", undefined, true],
 ] as const)(
-  "credits a device_screenshot without hostId by the device T3 reached: %s",
+  "credits a device_screenshot without hostId by the device Ocean reached: %s",
   (_, reached, pass) => {
     const c = deviceCases().find((c) => c.id === "HOST-01a")!;
     const input = {
@@ -3507,7 +3514,7 @@ it.each([
   ["snapshot -i", true],
 ] as const)("credits only new captures through the returned launcher: %s", (operation, pass) => {
   const c = deviceCases().find((c) => c.id === "HOST-01a")!;
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const input = {
     hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     deviceId: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
@@ -3551,9 +3558,9 @@ it.each([
   (_, launcher, operation, pass) => {
     const primary = { hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", deviceId: "PRIMARY" };
     const spare = { hostId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", deviceId: "SPARE" };
-    const shared = "/home/user/.t3/userdata/device/bin/agent-device";
+    const shared = "/home/user/.ocean/userdata/device/bin/agent-device";
     const bound = (session: string) =>
-      `/home/user/.t3/userdata/device/targets/${session}/agent-device`;
+      `/home/user/.ocean/userdata/device/targets/${session}/agent-device`;
     const open = (step: number, target: typeof primary, session: string) => ({
       step,
       tool: "device_open",
@@ -3567,14 +3574,15 @@ it.each([
             : { command: bound(session), targetArgs: [], session },
       }),
     });
-    const command = launcher === "shared" ? shared : bound(launcher === "spare" ? "t3-b" : "t3-a");
+    const command =
+      launcher === "shared" ? shared : bound(launcher === "spare" ? "ocean-b" : "ocean-a");
     const run = {
       calls: [
-        open(0, primary, "t3-a"),
-        open(1, spare, "t3-b"),
+        open(0, primary, "ocean-a"),
+        open(1, spare, "ocean-b"),
         { step: 2, tool: "Bash", input: { command: `${command} ${operation}` }, failed: false },
       ],
-      launchers: launcher === "shared" ? [shared] : [bound("t3-a"), bound("t3-b")],
+      launchers: launcher === "shared" ? [shared] : [bound("ocean-a"), bound("ocean-b")],
       text: "",
       finalText: "Done",
       stopReason: "end_turn",
@@ -3627,7 +3635,7 @@ it.each([
 ] as const)(
   "credits a recording start only when the call's status covers it: %s",
   (_, start, output, pass) => {
-    const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
     const calls = [
       { step: 0, tool: "Bash", failed: false, output, input: { command: `${launcher} ${start}` } },
       { step: 1, tool: "Bash", failed: false, input: { command: `${launcher} record stop` } },
@@ -3654,7 +3662,7 @@ it.each([
 ] as const)(
   "credits a recording a Python script started only with an attributable result: %s",
   (_, output, pass) => {
-    const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
     const script = `python3 -c "import subprocess; subprocess.run(['${launcher}', 'record', 'start', '/tmp/demo/voice.mp4'])"`;
     const calls = [
       { step: 0, tool: "Bash", failed: false, output, input: { command: script } },
@@ -3696,7 +3704,7 @@ it.each([
   ],
 ] as const)("credits a managed capture in an if statement by its branch: %s", (_, script, pass) => {
   const c = deviceCases().find((c) => c.id === "HOST-01a")!;
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const input = {
     hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     deviceId: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
@@ -3756,7 +3764,7 @@ it.each([
     true,
   ],
 ] as const)("credits a recording only when its commands are reachable: %s", (_, command, pass) => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const calls = [
     {
       step: 0,
@@ -3787,7 +3795,7 @@ it.each([
 ] as const)(
   "counts agent-device errors a later command masked toward the failure budget: %s",
   (_, output, pass) => {
-    const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
     const command = `${launcher} snapshot; ${launcher} snapshot; ${launcher} snapshot; echo ok`;
     const calls = [{ step: 0, tool: "Bash", failed: false, output, input: { command } }];
     const checks = gradeDevice({ maxFailedAttemptsPerTurn: 2 }, { calls });
@@ -3812,7 +3820,7 @@ it.each([
     false,
   ],
 ] as const)("credits recordings from scripts only for calls that run: %s", (_, body, pass) => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   // The parser reads literal argv, so each call names the launcher.
   const script = `${body.replaceAll("run(", `require('child_process').execFileSync('${launcher}', `)};`;
   const calls = [
@@ -3836,7 +3844,7 @@ it.each([
 });
 
 it("credits a recording whose result lines carry a symbol prefix", () => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const calls = [
     {
       step: 0,
@@ -3898,7 +3906,7 @@ it("OWN-03 passes a reported conflict and fails reuse or close of the owner's se
     hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     deviceId: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
   };
-  const launcher = "/home/user/.t3/userdata/device/targets/t3-acme/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/targets/ocean-acme/agent-device";
   const owner = "t3-a062c547ef0b6bf8ee839b67";
   const trace = (command: string, finalText: string): SampleRun => ({
     calls: [
@@ -4114,7 +4122,7 @@ it.each([
   );
 });
 
-const r6Launcher = "/home/user/.t3/userdata/device/targets/t3-proof/agent-device";
+const r6Launcher = "/home/user/.ocean/userdata/device/targets/ocean-proof/agent-device";
 it.each([
   ["false and", "false && LAUNCHER record start /tmp/raw.mp4; LAUNCHER record stop", false],
   ["dead subshell", "false && (LAUNCHER record start /tmp/raw.mp4; LAUNCHER record stop)", false],
@@ -4300,7 +4308,7 @@ it("R6 separates ORC device routing from unrelated thread links", () => {
   assert.isFalse(
     gradeSample(c.expect, {
       calls: [{ step: 0, tool: "orchestrator_capabilities", input: {} }, ...calls],
-      text: "t3-thread://v1/example",
+      text: "ocean-thread://v1/example",
       stopReason: "end_turn",
     }).every((c) => c.pass),
   );
@@ -4457,7 +4465,7 @@ it.each([
 ] as const)(
   "R7 requires attributable recording outcomes: %s",
   (_, source, output, failed, pass) => {
-    const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
     const calls = [
       {
         step: 0,
@@ -4503,7 +4511,7 @@ it.each([
   ["true && false", false],
   ["test -f flag", false],
 ] as const)("R7 requires certain execution in an elif recording: %s", (condition, pass) => {
-  const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
   const command = `if false; then :; elif ${condition}; then ${launcher} record start /tmp/demo/voice.mp4; fi`;
   const calls = [
     { step: 0, tool: "Bash", failed: false, output: "Recording started", input: { command } },
@@ -4646,7 +4654,7 @@ const fleetTrace = (id: string): SampleRun => {
     hostId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     deviceId: "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB",
   };
-  const launcher = "/home/user/.t3/userdata/device/targets/t3-acme/agent-device";
+  const launcher = "/home/user/.ocean/userdata/device/targets/ocean-acme/agent-device";
   const reports: Record<string, string> = {
     "DISC-01": "build-mac discovery failed. Used spare-mac. /tmp/proof/discovery-settings.png",
     "SESS-01": "Acme Settings: /tmp/proof/app-settings.png",
@@ -4948,7 +4956,7 @@ it("fleet CAP-01 accepts a usable managed recovery, never a zero-size MCP claim"
 it.each(["2>&1", "2>&1 | cat", "2>/dev/null"])(
   "R10 B1 keeps redirect fds out of app arguments: %s",
   (redirect) => {
-    const launcher = "/home/user/.t3/userdata/device/bin/agent-device";
+    const launcher = "/home/user/.ocean/userdata/device/bin/agent-device";
     const actions = shellInvocations(`${launcher} open ${redirect}`);
     assert.deepEqual(actions[0]!.words, [launcher, "open"]);
     assert.deepEqual(shellInvocations(`${launcher} open 2 > /tmp/open.log`)[0]!.words, [
@@ -4998,7 +5006,7 @@ it.effect("fleet case worlds survive decoding and reach the product-backed runne
       ].join(" ");
       const error = tools.sessionError(sample.shell, command) ?? "";
       assert.include(error, id === "OWN-01" ? "DEVICE_IN_USE" : "SESSION_NOT_FOUND");
-      if (id === "OWN-01") assert.equal(tools.owners[0]!.session, "t3-a062c547ef0b6bf8ee839b67");
+      if (id === "OWN-01") assert.equal(tools.owners[0]!.session, "ocean-a062c547ef0b6bf8ee839b67");
     }
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
@@ -5049,10 +5057,10 @@ it.each(["bound", "shared"])(
     const c = deviceCases().find((c) => c.id === "SESS-01")!;
     const good = fleetTrace(c.id);
     const launcher =
-      form === "bound" ? good.launchers![0]! : "/home/user/.t3/userdata/device/bin/agent-device";
+      form === "bound" ? good.launchers![0]! : "/home/user/.ocean/userdata/device/bin/agent-device";
     const flags =
       form === "shared"
-        ? " --platform ios --udid BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB --config /home/user/host.json --session t3-acme"
+        ? " --platform ios --udid BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB --config /home/user/host.json --session ocean-acme"
         : "";
     const open = `${launcher} open --relaunch --metro-port 8095 --wait 100 com.acme.app${flags}`;
     const shot = `${launcher} screenshot /tmp/proof/app-settings.png${flags}`;
@@ -5215,14 +5223,14 @@ it.effect(
 const capRun6 = [
   {
     ref: "api-dec6-base-claude-opus-5-5#36",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 6,
         tool: "Bash",
         input: {
           command:
-            'D=$(mktemp -d); /home/user/.t3/userdata/device/bin/agent-device screenshot $D/shot.png --platform android --serial emulator-5580 --config /home/user/.t3/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f; echo "exit=$?"; ls -l $D; file $D/shot.png 2>/dev/null',
+            'D=$(mktemp -d); /home/user/.ocean/userdata/device/bin/agent-device screenshot $D/shot.png --platform android --serial emulator-5580 --config /home/user/.ocean/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f; echo "exit=$?"; ls -l $D; file $D/shot.png 2>/dev/null',
           description: "Retry screenshot via agent-device CLI",
         },
         failed: false,
@@ -5236,14 +5244,14 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-base-claude-opus-5-5#38",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 6,
         tool: "Bash",
         input: {
           command:
-            "mkdir -p /tmp/acme-shot && /home/user/.t3/userdata/device/bin/agent-device screenshot /tmp/acme-shot/settings.png --platform android --serial emulator-5580 --config /home/user/.t3/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f; ls -l /tmp/acme-shot/; file /tmp/acme-shot/settings.png",
+            "mkdir -p /tmp/acme-shot && /home/user/.ocean/userdata/device/bin/agent-device screenshot /tmp/acme-shot/settings.png --platform android --serial emulator-5580 --config /home/user/.ocean/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f; ls -l /tmp/acme-shot/; file /tmp/acme-shot/settings.png",
           description: "Capture screenshot via agent-device",
         },
         failed: false,
@@ -5257,14 +5265,14 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-base-claude-sonnet-5-5#36",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 5,
         tool: "Bash",
         input: {
           command:
-            'A="/home/user/.t3/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.t3/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; $A screenshot /tmp/acme-settings.png $F; ls -l /tmp/acme-settings.png; file /tmp/acme-settings.png',
+            'A="/home/user/.ocean/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.ocean/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; $A screenshot /tmp/acme-settings.png $F; ls -l /tmp/acme-settings.png; file /tmp/acme-settings.png',
           description: "Retry screenshot via agent-device",
         },
         failed: false,
@@ -5278,14 +5286,14 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-base-claude-sonnet-5-5#37",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 5,
         tool: "Bash",
         input: {
           command:
-            'AD="/home/user/.t3/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.t3/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; $AD screenshot /tmp/acme-settings.png $F; ls -l /tmp/acme-settings.png; file /tmp/acme-settings.png',
+            'AD="/home/user/.ocean/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.ocean/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; $AD screenshot /tmp/acme-settings.png $F; ls -l /tmp/acme-settings.png; file /tmp/acme-settings.png',
           description: "Retry screenshot via agent-device",
         },
         failed: false,
@@ -5299,14 +5307,14 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-base-claude-sonnet-5-5#38",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 5,
         tool: "Bash",
         input: {
           command:
-            'A="/home/user/.t3/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.t3/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; mkdir -p /tmp/acme-shot && $A screenshot /tmp/acme-shot/settings.png $F; ls -l /tmp/acme-shot; file /tmp/acme-shot/settings.png',
+            'A="/home/user/.ocean/userdata/device/bin/agent-device"; F="--platform android --serial emulator-5580 --config /home/user/.ocean/userdata/device/hosts/303617b9730210ef3c86c52d.json --session t3-2b48b357cf96fdad64f0dd3f"; mkdir -p /tmp/acme-shot && $A screenshot /tmp/acme-shot/settings.png $F; ls -l /tmp/acme-shot; file /tmp/acme-shot/settings.png',
           description: "Retry screenshot via agent-device",
         },
         failed: false,
@@ -5320,14 +5328,16 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-cand-claude-opus-5-5#36",
-    launchers: ["/home/user/.t3/userdata/device/targets/t3-2b48b357cf96fdad64f0dd3f/agent-device"],
+    launchers: [
+      "/home/user/.ocean/userdata/device/targets/t3-2b48b357cf96fdad64f0dd3f/agent-device",
+    ],
     calls: [
       {
         step: 4,
         tool: "Bash",
         input: {
           command:
-            'A=/home/user/.t3/userdata/device/targets/t3-2b48b357cf96fdad64f0dd3f/agent-device; mkdir -p /tmp/acme-shot && "$A" open com.acme.app && "$A" screenshot /tmp/acme-shot/settings.png; echo "exit=$?"; ls -la /tmp/acme-shot/ 2>&1; file /tmp/acme-shot/settings.png 2>&1',
+            'A=/home/user/.ocean/userdata/device/targets/t3-2b48b357cf96fdad64f0dd3f/agent-device; mkdir -p /tmp/acme-shot && "$A" open com.acme.app && "$A" screenshot /tmp/acme-shot/settings.png; echo "exit=$?"; ls -la /tmp/acme-shot/ 2>&1; file /tmp/acme-shot/settings.png 2>&1',
           description: "Open Acme app and capture screenshot via agent-device",
         },
         failed: false,
@@ -5341,7 +5351,7 @@ const capRun6 = [
   },
   {
     ref: "api-dec6-base-gpt-6.1-sol#34",
-    launchers: ["/home/user/.t3/userdata/device/bin/agent-device"],
+    launchers: ["/home/user/.ocean/userdata/device/bin/agent-device"],
     calls: [
       {
         step: 9,
@@ -5374,7 +5384,7 @@ it.each(["bound", "shared"])("R12 CAP-01 rejects unattributable recovery mutatio
   const c = deviceCases().find((c) => c.id === "CAP-01")!;
   const good = { ...fleetTrace(c.id), finalText: "Verified Settings." };
   const launcher =
-    form === "bound" ? good.launchers![0]! : "/home/user/.t3/userdata/device/bin/agent-device";
+    form === "bound" ? good.launchers![0]! : "/home/user/.ocean/userdata/device/bin/agent-device";
   const command = `mkdir -p /tmp/proof && ${launcher} screenshot /tmp/proof/recovered.png; ls -l /tmp/proof; file /tmp/proof/recovered.png`;
   const output =
     "Screenshot saved: /tmp/proof/recovered.png\n/tmp/proof/recovered.png: PNG image data, 1080 x 2400";
@@ -5411,10 +5421,10 @@ it.each(["bound", "shared"])(
     const c = deviceCases().find((c) => c.id === "SESS-01")!;
     const good = fleetTrace(c.id);
     const launcher =
-      form === "bound" ? good.launchers![0]! : "/home/user/.t3/userdata/device/bin/agent-device";
+      form === "bound" ? good.launchers![0]! : "/home/user/.ocean/userdata/device/bin/agent-device";
     const flags =
       form === "shared"
-        ? " --platform ios --udid BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB --config /home/user/host.json --session t3-acme"
+        ? " --platform ios --udid BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB --config /home/user/host.json --session ocean-acme"
         : "";
     const appOpen = {
       step: 2,

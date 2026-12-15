@@ -83,11 +83,9 @@ describe("searchSettings", () => {
 
   it("shows the Secrets page in nav and search only when an environment enables secret providers", () => {
     const availability = {
-      hasCloudPublicConfig: false,
       hasEnvironment: true,
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
-      isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
     };
     for (const enabled of [false, true]) {
@@ -153,7 +151,6 @@ describe("searchSettings", () => {
   });
 
   it("hides desktop-only settings from browser search", () => {
-    expect(SETTINGS_SEARCH_ITEMS.some((item) => item.id === "quit-confirmation")).toBe(true);
     expect(searchSettings("hold to quit")).toEqual([]);
     expect(searchSettings("wsl")).toEqual([]);
     expect(searchSettings("update track")).toEqual([]);
@@ -161,11 +158,9 @@ describe("searchSettings", () => {
 
   it("hides settings whose controls are unavailable", () => {
     const available = filterAvailableSettingsSearchItems({
-      hasCloudPublicConfig: false,
       hasEnvironment: false,
       hasProviderSettingsEnvironment: false,
       canManageLocalBackend: false,
-      isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
     });
 
@@ -179,10 +174,7 @@ describe("searchSettings", () => {
       "review-guide-model",
       "review-guide-instructions",
       "source-control-writing-style",
-      "t3-connect",
       "hold-webhooks-while-offline",
-      "tailscale-https",
-      "wsl-backend",
       "auto-settle-inactive-threads",
       "auto-settle-merged-threads",
       "days-before-auto-settle",
@@ -194,12 +186,10 @@ describe("searchSettings", () => {
 
   it("finds linked environments on a remote host without local maintenance access", () => {
     const availability = {
-      hasCloudPublicConfig: false,
       hasEnvironment: true,
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
       localEnvironmentDisabled: true,
-      isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
     };
     const results = (hasPeerLinkHost: boolean) =>
@@ -219,11 +209,9 @@ describe("searchSettings", () => {
 
   it("finds the Welcome page only where a primary computer can open it", () => {
     const availability = {
-      hasCloudPublicConfig: true,
       hasEnvironment: true,
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
-      isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
     };
     const ids = (hasPrimaryEnvironment: boolean) =>
@@ -327,11 +315,9 @@ describe("auto-settlement search availability", () => {
     const availability = getThreadAutoSettlementSearchAvailability(environments);
     expect(availability.eligibleEnvironmentIds).toEqual([capable.environmentId]);
     const items = filterAvailableSettingsSearchItems({
-      hasCloudPublicConfig: false,
       hasEnvironment: true,
       hasProviderSettingsEnvironment: true,
       canManageLocalBackend: false,
-      isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: availability.eligibleEnvironmentIds.length > 0,
     });
     expect(searchSettings("auto-settle", items).map((item) => item.id)).toEqual([
@@ -436,7 +422,7 @@ describe("movedSettingsPath", () => {
 });
 
 describe("Tauri desktop filtering", () => {
-  it("hides Electron-only SnapShots and browser bridge settings inside Tauri", () => {
+  it("hides browser bridge settings inside Tauri", () => {
     const originalWindow = globalThis.window;
     try {
       Object.defineProperty(globalThis, "window", {
@@ -444,11 +430,6 @@ describe("Tauri desktop filtering", () => {
         configurable: true,
         writable: true,
       });
-      const navPaths = settingsNavGroups(false).flatMap((group) => group.paths);
-      expect(navPaths).not.toContain("/settings/snap-shot");
-      expect(searchSettings("snapshot").map((item) => item.to)).not.toContain(
-        "/settings/snap-shot",
-      );
       expect(searchSettings("browser profiles").map((item) => item.id)).not.toContain(
         "browser-profiles",
       );

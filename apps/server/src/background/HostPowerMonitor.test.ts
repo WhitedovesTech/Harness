@@ -17,7 +17,7 @@ describe("HostPowerMonitor", () => {
     Effect.gen(function* () {
       const monitor = yield* HostPowerMonitor.make();
       const initial = {
-        source: "electron-main",
+        source: "unknown",
         idle: "false",
         idleSeconds: 0,
         locked: "false",
@@ -50,7 +50,7 @@ describe("HostPowerMonitor", () => {
   it.effect("ignores host power reports older than the latest accepted snapshot", () =>
     Effect.gen(function* () {
       const initial = {
-        source: "electron-main",
+        source: "unknown",
         idle: "false",
         idleSeconds: 0,
         locked: "false",
@@ -89,9 +89,8 @@ describe("HostPowerMonitor", () => {
           type: "desktopTelemetry",
           sequence: 1,
           sampledAtUnixMs: DateTime.toEpochMillis(sampledAt),
-          electronPid: 100,
           power: {
-            source: "electron-main",
+            source: "unknown",
             idle: "false",
             idleSeconds: 0,
             locked: "false",
@@ -103,7 +102,6 @@ describe("HostPowerMonitor", () => {
             updatedAt: sampledAt,
           },
           speedLimitPercent: Option.none(),
-          electronProcesses: [],
         };
         const updated: DesktopHostTelemetrySnapshot = {
           ...initial,

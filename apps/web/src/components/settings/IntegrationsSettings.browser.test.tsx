@@ -4,14 +4,9 @@ import { DEFAULT_CLIENT_SETTINGS } from "@ocean/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
-import {
-  ensureClientSettingsHydrated,
-  getClientSettings,
-  persistClientSettingsPatch,
-} from "../../hooks/useSettings";
+import { ensureClientSettingsHydrated, persistClientSettingsPatch } from "../../hooks/useSettings";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import type { EnvironmentPresentation } from "../../state/environments";
 import type { Project } from "../../types";
@@ -30,7 +25,7 @@ const config = Schema.decodeSync(ServerConfig)({
     policy: "loopback-browser",
     bootstrapMethods: ["one-time-token"],
     sessionMethods: ["browser-session-cookie"],
-    sessionCookieName: "t3_session",
+    sessionCookieName: "ocean_session",
   },
   cwd: "/workspace/browser",
   keybindingsConfigPath: "/workspace/keybindings.json",
@@ -51,7 +46,6 @@ const environments: EnvironmentPresentation[] = [
     environmentId,
     label: "Desk",
     displayUrl: "http://localhost:12345",
-    relayManaged: false,
     entry: {
       target: new PrimaryConnectionTarget({
         environmentId,
@@ -81,8 +75,6 @@ const projects: Project[] = [
   },
 ];
 
-// Profiles, link target and the advanced rows only work in the desktop app.
-vi.mock(import("../../env"), async (original) => ({ ...(await original()), isElectron: true }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: () => ({
@@ -142,36 +134,4 @@ it.each([
   expect(isInert(screen.getByRole("switch", { name: "Agent browser access" }).element())).toBe(
     false,
   );
-  // Profiles save for this device in every scope, but the default profile is a device preference.
-  await expect.element(screen.getByRole("button", { name: "Add profile" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("button", { name: "Work options" }));
-  await expect
-    .element(page.getByRole("menuitem", { name: "Set as default" }))
-    .toHaveAttribute("aria-disabled", "true");
-});
-
-it("saves a typed default viewport size on Enter", async () => {
-  await ensureClientSettingsHydrated();
-  await persistClientSettingsPatch(
-    { browserDefaultViewport: { _tag: "freeform", width: 1280, height: 800 } },
-    async () => {},
-  );
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <BrowserSettingsPanel />
-    </SettingsScopeProvider>,
-    { router: "/settings/browser" },
-  );
-
-  await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
-  const width = screen.getByRole("textbox", { name: "Default viewport width" });
-  await userEvent.clear(width);
-  await userEvent.type(width, "1440");
-  await userEvent.keyboard("{Enter}");
-  await expect.element(width).toHaveFocus();
-  expect(getClientSettings().browserDefaultViewport).toEqual({
-    _tag: "freeform",
-    width: 1440,
-    height: 800,
-  });
 });

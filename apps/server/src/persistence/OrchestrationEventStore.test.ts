@@ -10,6 +10,7 @@ import {
   type OrchestrationV2DomainEvent,
 } from "@ocean/contracts";
 import { assert, it } from "@effect/vitest";
+import { LEGACY_MCP_APP_OUTPUT_KEY } from "@ocean/contracts/legacyNames";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -37,6 +38,65 @@ const layerTest = OrchestrationEventStore.layer.pipe(
 const layer = it.layer(layerTest);
 
 layer("OrchestrationEventStore", (it) => {
+  it.effect("normalizes legacy MCP output on replay without rewriting the event", () =>
+    Effect.gen(function* () {
+      const store = yield* OrchestrationEventStore.OrchestrationEventStore;
+      const sql = yield* SqlClient.SqlClient;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread:legacy-mcp-output");
+      const app = {
+        attachmentId: "a",
+        server: "weather",
+        tool: "chart",
+        resourceUri: "ui://weather/chart",
+      };
+      const event: OrchestrationV2DomainEvent = {
+        id: EventId.make("event:legacy-mcp-output"),
+        type: "turn-item.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: TurnItemId.make("item:legacy-mcp-output"),
+          type: "dynamic_tool",
+          threadId,
+          runId: null,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "completed",
+          title: "Chart",
+          toolName: "weather.chart",
+          input: {},
+          output: { oceanMcpApp: app },
+          startedAt: now,
+          completedAt: now,
+          updatedAt: now,
+        },
+      };
+      yield* store.appendAgentEvents({ events: [event] });
+      const [before] = yield* sql<{
+        payload_json: string;
+      }>`SELECT payload_json FROM orchestration_events WHERE event_id = ${event.id}`;
+      assert.include(before!.payload_json, "oceanMcpApp");
+      const legacy = before!.payload_json.replace("oceanMcpApp", LEGACY_MCP_APP_OUTPUT_KEY);
+      yield* sql`UPDATE orchestration_events SET payload_json = ${legacy} WHERE event_id = ${event.id}`;
+      const [stored] = yield* store.readAgentEvents({ threadId }).pipe(Stream.runCollect);
+      assert.equal(stored!.event.type, "turn-item.updated");
+      if (
+        stored!.event.type !== "turn-item.updated" ||
+        stored!.event.payload.type !== "dynamic_tool"
+      )
+        return;
+      assert.deepEqual(stored!.event.payload.output, { oceanMcpApp: app });
+      const [after] = yield* sql<{
+        payload_json: string;
+      }>`SELECT payload_json FROM orchestration_events WHERE event_id = ${event.id}`;
+      assert.equal(after!.payload_json, legacy);
+    }),
+  );
   it.effect("retains only shell metadata from oversized replay and live application events", () =>
     Effect.gen(function* () {
       const store = yield* OrchestrationEventStore.OrchestrationEventStore;

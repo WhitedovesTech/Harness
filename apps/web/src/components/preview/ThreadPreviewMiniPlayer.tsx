@@ -20,10 +20,6 @@ import { scopedThreadKey } from "@ocean/client-runtime/environment";
 import { useChatCanvas } from "../chat/ChatCanvasContext";
 import type { ChatCanvasPreview } from "../chat/chatCanvasLayout";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
-import {
-  findActiveBrowserRecordingRuntimeTabId,
-  useActiveBrowserRecordingTabIds,
-} from "~/browser/browserRecording";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import type { BrowserViewportResizeDirection } from "~/browser/browserViewportLayout";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
@@ -37,7 +33,7 @@ import {
   supportsServerPictureInPicture,
   useServerPictureInPictureKey,
 } from "~/browser/serverPictureInPicture";
-import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
+import { browserLayoutZoomFactor } from "~/browser/browserLayoutZoomFactor";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
@@ -58,7 +54,6 @@ import type { DeviceScreenSize } from "@ocean/client-runtime/device/stream";
 import { Atom } from "effect/reactivity";
 import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamSession";
 import type { PreviewStreamViewport } from "@ocean/client-runtime/preview/server-browser-stream";
-import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
 import { showPreviewPopup } from "./showPreviewPopup";
 import {
@@ -137,7 +132,7 @@ function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: st
       ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
       : null;
   const desktopOverlay = tabId === null ? null : (previewState.desktopByTabId[tabId] ?? null);
-  const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
+  const layoutZoomFactor = browserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const fittedSourceContent = useBrowserSurfaceStore((state) =>
     runtimeTabId === null ? null : (state.byTabId[runtimeTabId]?.fittedSourceContent ?? null),
   );
@@ -226,10 +221,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
   const { serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize } =
     useBrowserMiniPlayerSource(threadRef, tabId);
   const runtimeTabId = previewRuntimeTabId(threadRef, serverEpoch, tabId);
-  const recordingTabIds = useActiveBrowserRecordingTabIds();
-  const recording =
-    recordingTabIds.has(runtimeTabId) ||
-    findActiveBrowserRecordingRuntimeTabId(threadRef, tabId) !== null;
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverPictureInPicture =
     useServerPictureInPictureKey() === serverPictureInPictureKey(threadRef.threadId, tabId);
@@ -253,11 +244,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
             tabId,
             seed: serverSurfaceRef.current?.canvas() ?? null,
           });
-      } else if (previewBridge) {
-        const operation = desktopOverlay?.pictureInPicture
-          ? previewBridge.pictureInPicture.close
-          : previewBridge.pictureInPicture.open;
-        await operation(runtimeTabId);
       }
     } catch (error) {
       toastManager.add({
@@ -276,10 +262,9 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
       ? previewPdfAssetUrl(snapshot.navStatus.url, httpBaseUrl)
       : null;
   const loadFailed = snapshot.navStatus._tag === "LoadFailed" ? snapshot.navStatus : null;
-  const poppedOut = serverTab ? serverPictureInPicture : Boolean(desktopOverlay?.pictureInPicture);
-  const canPopOut = serverTab
-    ? poppedOut || (pdfUrl === null && supportsServerPictureInPicture())
-    : true;
+  const poppedOut = serverTab && serverPictureInPicture;
+  const canPopOut =
+    serverTab && (poppedOut || (pdfUrl === null && supportsServerPictureInPicture()));
 
   return (
     <MiniPlayerShell
@@ -287,7 +272,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
       miniPlayer={miniPlayer}
       sourceSize={sourceSize}
       label={gt("Floating browser preview")}
-      recording={recording}
       onOpenInPanel={openInPanel}
       pillActions={
         canPopOut ? (
@@ -301,7 +285,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
                     ? gt("Close popped-out preview")
                     : gt("Pop preview into separate window")
                 }
-                disabled={!serverTab && !desktopOverlay?.hasWebContents}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={toggleNativePictureInPicture}
               />
@@ -360,7 +343,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
                   url={loadFailed.url}
                   code={loadFailed.code}
                   description={loadFailed.description}
-                  onReload={() => void previewBridge?.refresh(runtimeTabId)}
                 />
               </div>
             ) : !desktopOverlay?.hasWebContents ? (
@@ -442,7 +424,6 @@ function MiniPlayerShell({
   label,
   onOpenInPanel,
   pillActions,
-  recording = false,
   cornerRadius = frameCornerRadius,
   children,
 }: {
@@ -452,7 +433,6 @@ function MiniPlayerShell({
   readonly label: string;
   readonly onOpenInPanel: () => void;
   readonly pillActions?: ReactNode;
-  readonly recording?: boolean;
   readonly cornerRadius?: (frame: PreviewMiniPlayerSize) => number;
   readonly children: (frame: PreviewMiniPlayerFrame) => ReactNode;
 }) {
@@ -623,26 +603,12 @@ function MiniPlayerShell({
             }}
           >
             <div
-              role={recording ? "status" : undefined}
-              aria-label={recording ? gt("Recording preview") : undefined}
-              aria-hidden={!recording}
+              aria-hidden
               className="absolute right-0 top-0 size-2 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-data-pill-open:opacity-0 pointer-coarse:right-2.5 pointer-coarse:top-2.5"
             >
-              <span
-                className={cn(
-                  "block size-2 rounded-full shadow-sm ring-1 ring-background/70",
-                  recording
-                    ? "bg-destructive motion-safe:animate-status-pulse"
-                    : "bg-foreground/25",
-                )}
-              />
+              <span className="block size-2 rounded-full bg-foreground/25 shadow-sm ring-1 ring-background/70" />
             </div>
             <div className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5">
-              {recording ? (
-                <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-                  <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
-                </span>
-              ) : null}
               <SharedTooltipTrigger
                 render={
                   <Button

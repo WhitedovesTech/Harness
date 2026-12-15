@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
 import { CheckpointRef, CheckpointScopeId, RunId, ThreadId } from "@ocean/contracts";
+import { LEGACY_CHECKPOINT_REF_PREFIX } from "@ocean/contracts/legacyNames";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -22,7 +23,7 @@ const firstRunId = RunId.make("run:checkpoint-diff-v2:1");
 const secondRunId = RunId.make("run:checkpoint-diff-v2:2");
 const firstScopeId = CheckpointScopeId.make("scope:checkpoint-diff-v2:1");
 const secondScopeId = CheckpointScopeId.make("scope:checkpoint-diff-v2:2");
-const secondRef = CheckpointRef.make("refs/t3/test/second");
+const secondRef = CheckpointRef.make("refs/ocean/test/second");
 
 function makeProjection(): ProjectionCheckpointContext {
   return {
@@ -51,6 +52,7 @@ function layerFor(input: {
   readonly projection: Effect.Effect<ProjectionCheckpointContext, OrchestratorProjectionError>;
   readonly diffCheckpoints?: CheckpointStore.CheckpointStore["Service"]["diffCheckpoints"];
   readonly authoredPaths?: ReadonlySet<string>;
+  readonly hasCheckpointRef?: (ref: string) => boolean;
 }) {
   return CheckpointDiffQuery.layer.pipe(
     Layer.provide(
@@ -61,6 +63,8 @@ function layerFor(input: {
         Layer.mock(CheckpointStore.CheckpointStore)({
           diffCheckpoints: input.diffCheckpoints ?? (() => Effect.succeed("diff")),
           listAuthoredPaths: () => Effect.succeed(input.authoredPaths ?? null),
+          hasCheckpointRef: ({ checkpointRef }) =>
+            Effect.succeed(input.hasCheckpointRef?.(checkpointRef) ?? false),
         }),
       ),
     ),
@@ -82,7 +86,7 @@ it.effect("excludes ready checkpoints from rolled-back runs", () => {
           scopeId: firstScopeId,
           runId: firstRunId,
           appRunOrdinal: 1,
-          ref: CheckpointRef.make("refs/t3/test/first"),
+          ref: CheckpointRef.make("refs/ocean/test/first"),
         },
         ...projection.checkpoints,
       ],
@@ -117,7 +121,7 @@ function makeProjectionAfterStoppedRun(stoppedRunCheckpoint: boolean) {
     ordinalWithinScope,
     appRunOrdinal: runId === null ? null : ordinalWithinScope,
     status: "ready",
-    ref: CheckpointRef.make(`refs/t3/test/ordinal/${ordinalWithinScope}`),
+    ref: CheckpointRef.make(`refs/ocean/test/ordinal/${ordinalWithinScope}`),
   });
   return {
     runs: [
@@ -133,7 +137,7 @@ function makeProjectionAfterStoppedRun(stoppedRunCheckpoint: boolean) {
       {
         ...checkpoint(2, null),
         scopeId: secondScopeId,
-        ref: CheckpointRef.make("refs/t3/test/tool/2"),
+        ref: CheckpointRef.make("refs/ocean/test/tool/2"),
       },
       checkpoint(0, null),
       checkpoint(1, firstRunId),
@@ -167,14 +171,14 @@ it.effect.each([false, true])(
           to: input.toCheckpointRef,
         })),
         [
-          { from: "refs/t3/test/ordinal/2", to: "refs/t3/test/ordinal/3" },
-          { from: "refs/t3/test/ordinal/1", to: "refs/t3/test/ordinal/3" },
+          { from: "refs/ocean/test/ordinal/2", to: "refs/ocean/test/ordinal/3" },
+          { from: "refs/ocean/test/ordinal/1", to: "refs/ocean/test/ordinal/3" },
           {
             from: yield* checkpointRefForScopeOrdinal({
               scopeId: firstScopeId,
               ordinalWithinScope: 0,
             }),
-            to: "refs/t3/test/ordinal/3",
+            to: "refs/ocean/test/ordinal/3",
           },
         ],
       );
@@ -186,6 +190,67 @@ it.effect.each([false, true])(
         { checkpoint: stoppedTurnError.checkpoint, turnCount: stoppedTurnError.turnCount },
         { checkpoint: "to", turnCount: 2 },
       );
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+function legacyThreadProjection(runCount: 1 | 2): ProjectionCheckpointContext {
+  const runs = Array.from({ length: runCount }, (_, index) => ({
+    id: RunId.make(`run:checkpoint-diff-legacy:${index + 1}`),
+    ordinal: index + 1,
+    status: "completed" as const,
+  }));
+  return {
+    runs,
+    checkpointScopes: [{ id: firstScopeId, runId: runs[0]!.id, kind: "root_run", cwd: "/repo" }],
+    checkpoints: runs.map((run) => ({
+      scopeId: firstScopeId,
+      runId: run.id,
+      ordinalWithinScope: run.ordinal,
+      appRunOrdinal: run.ordinal,
+      status: "ready" as const,
+      // Turns recorded before the rename keep the legacy name they were stored under.
+      ref: CheckpointRef.make(
+        run.ordinal === 1
+          ? `${LEGACY_CHECKPOINT_REF_PREFIX}test/legacy-turn/1`
+          : `refs/ocean/test/turn/${run.ordinal}`,
+      ),
+    })),
+  };
+}
+
+it.effect.each([
+  { name: "legacy-only history", runCount: 1 as const },
+  { name: "old baseline with new later checkpoints", runCount: 2 as const },
+])(
+  "reads a pre-rename baseline for the first-turn and full-thread diffs: $name",
+  ({ runCount }) => {
+    const diffCheckpoints = vi.fn((_input: CheckpointStore.DiffCheckpointsInput) =>
+      Effect.succeed("diff --git a/file b/file"),
+    );
+    // Only the legacy copy of the ordinal-0 baseline exists; turn refs are whatever the projection says.
+    const layer = layerFor({
+      projection: Effect.succeed(legacyThreadProjection(runCount)),
+      diffCheckpoints,
+      hasCheckpointRef: (ref) =>
+        ref.startsWith(LEGACY_CHECKPOINT_REF_PREFIX) && ref.endsWith("/ordinal/0"),
+    });
+    return Effect.gen(function* () {
+      const canonical = yield* checkpointRefForScopeOrdinal({
+        scopeId: firstScopeId,
+        ordinalWithinScope: 0,
+      }).pipe(Effect.provide(NodeCrypto.layer));
+      const legacyBaseline = CheckpointRef.make(
+        `${LEGACY_CHECKPOINT_REF_PREFIX}${canonical.slice("refs/ocean/".length)}`,
+      );
+      const query = yield* CheckpointDiffQuery.CheckpointDiffQuery;
+      yield* query.getTurnDiff({ threadId, fromTurnCount: 0, toTurnCount: runCount });
+      yield* query.getFullThreadDiff({ threadId, toTurnCount: runCount });
+
+      const fromRefs = new Set(
+        diffCheckpoints.mock.calls.map(([input]) => input.fromCheckpointRef),
+      );
+      assert.deepEqual([...fromRefs], [legacyBaseline]);
     }).pipe(Effect.provide(layer));
   },
 );
@@ -206,7 +271,7 @@ it.effect("shares the turn and full-thread diff budget across real Git batches",
     const path = yield* Path.Path;
     const process = yield* VcsProcess.VcsProcess;
     const store = yield* CheckpointStore.CheckpointStore;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-diff-aggregate-" });
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "ocean-diff-aggregate-" });
     const git = (args: ReadonlyArray<string>, env?: NodeJS.ProcessEnv) =>
       process.run({
         operation: "CheckpointDiffQuery.test.git",
@@ -229,7 +294,7 @@ it.effect("shares the turn and full-thread diff budget across real Git batches",
       scopeId,
       ordinalWithinScope: 0,
     });
-    const toCheckpointRef = CheckpointRef.make("refs/t3/test/aggregate-after");
+    const toCheckpointRef = CheckpointRef.make("refs/ocean/test/aggregate-after");
     yield* store.captureCheckpoint({ cwd, checkpointRef: fromCheckpointRef });
     // The old commit models files imported by a pull after the baseline was captured.
     yield* fs.writeFileString(path.join(cwd, "upstream.ts"), "imported\n");
@@ -365,7 +430,7 @@ it.effect("adds a patch for each tracked repository that changed in the range", 
         ordinalWithinScope,
         appRunOrdinal: null,
         status: "ready" as const,
-        ref: CheckpointRef.make(`refs/t3/test/${name}/${ordinalWithinScope}`),
+        ref: CheckpointRef.make(`refs/ocean/test/${name}/${ordinalWithinScope}`),
       })),
     };
   };

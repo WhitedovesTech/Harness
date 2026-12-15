@@ -27,6 +27,7 @@ import * as Database from "./database.ts";
 import { ControlError, isControlError } from "./errors.ts";
 import * as Mail from "./Mail.ts";
 import * as Releases from "./Releases.ts";
+import { createRateLimiter, createUploadSlots } from "./rateLimit.ts";
 import * as Settings from "./Settings.ts";
 
 type ErrorCode = typeof ControlErrorCode.Type;
@@ -136,9 +137,11 @@ const redirect = (response: NodeHttp.ServerResponse, path: string) =>
 
 function requestIp(request: NodeHttp.IncomingMessage, config: ControlConfig) {
   const forwarded = header(request, "x-forwarded-for").split(",").at(-1)?.trim();
-  return config.trustProxy && forwarded && NodeNet.isIP(forwarded)
-    ? forwarded
-    : (request.socket.remoteAddress ?? "unknown");
+  const ip =
+    config.trustProxy && forwarded && NodeNet.isIP(forwarded)
+      ? forwarded
+      : (request.socket.remoteAddress ?? "unknown");
+  return ip.replace(/^::ffff:/i, "");
 }
 
 function setHeaders(response: NodeHttp.ServerResponse, config: ControlConfig) {
@@ -169,9 +172,19 @@ function handleError(response: NodeHttp.ServerResponse, error: unknown) {
     response.destroy();
     return;
   }
-  if (code === "rate_limited") response.setHeader("retry-after", "900");
+  if (code === "rate_limited" && !response.hasHeader("retry-after"))
+    response.setHeader("retry-after", "900");
   if (code === "too_large") response.setHeader("connection", "close");
-  send(response, statusFor[code], JSON.stringify({ error: code }));
+  send(
+    response,
+    statusFor[code],
+    JSON.stringify({
+      error: code,
+      ...(isControlError(error) && error.cause === "invalid_update_signature"
+        ? { message: "The update signature is not valid for this release." }
+        : {}),
+    }),
+  );
 }
 
 const Id = ControlApi.downloadUpdate.input.fields.id;
@@ -211,9 +224,18 @@ const layers = (config: ControlConfig) =>
 
 export async function createControlServer(
   config: ControlConfig,
-  options: { readonly bodyTimeoutMs?: number } = {},
+  options: { readonly bodyTimeoutMs?: number; readonly clock?: () => number } = {},
 ) {
   const bodyTimeoutMs = options.bodyTimeoutMs ?? 10_000;
+  const limiter = createRateLimiter(options.clock);
+  const slots = createUploadSlots();
+  const gate = (response: NodeHttp.ServerResponse, key: string, limit: number) => {
+    const result = limiter.take(key, limit, 60_000);
+    if (!result.ok) {
+      response.setHeader("retry-after", String(result.retryAfterSeconds));
+      throw new ControlError({ code: "rate_limited" });
+    }
+  };
   const runtime = ManagedRuntime.make(layers(config));
   const run = runtime.runPromise.bind(runtime);
   try {
@@ -247,6 +269,7 @@ export async function createControlServer(
         input: NoInfer<Input>,
         token: string,
         ip: string,
+        account: Auth.User,
       ) => Effect.Effect<NoInfer<Output>, ControlError>,
     ) => ({
       ...route,
@@ -261,7 +284,11 @@ export async function createControlServer(
             ? /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header(request, "authorization"))?.[1]
             : "";
         if (token === undefined) throw new ControlError({ code: "unauthorized" });
-        if (route.method === "PUT") await run(auth.requireUser(token));
+        const account = route.access === "bearer" ? await run(auth.requireUser(token)) : undefined;
+        if (account) {
+          // NTREA: Limit verified accounts before decoding request bodies.
+          gate(response, `account:${account.id}:api`, 120);
+        }
         const requestPayload =
           route.input.ast === Schema.Void.ast
             ? undefined
@@ -276,7 +303,7 @@ export async function createControlServer(
                   ),
                 );
         const output = await run(
-          handler(decode(route.input, requestPayload), token, requestIp(request, config)),
+          handler(decode(route.input, requestPayload), token, requestIp(request, config), account!),
         );
         if (output === undefined)
           send(response, route.success === 204 ? route.success : ControlApi.checkUpdate.noUpdate);
@@ -288,18 +315,21 @@ export async function createControlServer(
       api(ControlApi.signup, (input, _, ip) => auth.signup(input, ip)),
       api(ControlApi.verify, (input, _, ip) => auth.verify(input, ip)),
       api(ControlApi.login, (input, _, ip) => auth.login(input, ip)),
-      api(ControlApi.logout, (_, token) => auth.logout(token)),
-      api(ControlApi.me, (_, token) => auth.me(token)),
-      api(ControlApi.changePassword, (input, token, ip) => auth.changePassword(token, input, ip)),
+      api(ControlApi.logout, (_, token, _ip, account) => auth.logout(token, account)),
+      api(ControlApi.me, (_, _token, _ip, account) => auth.me(account)),
+      api(ControlApi.changePassword, (input, token, ip, account) =>
+        auth.changePassword(token, input, ip, account),
+      ),
       api(ControlApi.forgotPassword, (input, _, ip) => auth.forgotPassword(input, ip)),
       api(ControlApi.resetPassword, (input, _, ip) => auth.resetPassword(input, ip)),
-      api(ControlApi.heartbeat, (input, token, ip) => auth.heartbeat(token, input, ip)),
-      api(ControlApi.devices, (_, token) => auth.devices(token)),
-      api(ControlApi.getVault, (_, token) => auth.getVault(token)),
-      api(ControlApi.putVault, (input, token) => auth.putVault(token, input)),
-      api(ControlApi.getConfig, (_, token) => settings.getConfig(token)),
-      api(ControlApi.checkUpdate, (input, token) =>
-        releases.check(token, input.target, input.current_version),
+      api(ControlApi.heartbeat, (input, _token, ip, account) => auth.heartbeat(account, input, ip)),
+      api(ControlApi.devices, (_, _token, _ip, account) => auth.devices(account)),
+      api(ControlApi.getVault, (_, _token, _ip, account) => auth.getVault(account)),
+      api(ControlApi.putVault, (input, _token, _ip, account) => auth.putVault(account, input)),
+      api(ControlApi.getConfig, (_, _token, _ip, account) => settings.getConfig(account)),
+      api(ControlApi.liveToken, (_, _token, _ip, account) => settings.liveToken(account)),
+      api(ControlApi.checkUpdate, (input, _token, _ip, account) =>
+        releases.check(account, input.target, input.current_version),
       ),
     ];
     const downloadPattern = new URLPattern({ pathname: ControlApi.downloadUpdate.path });
@@ -348,11 +378,14 @@ export async function createControlServer(
       if (download) {
         const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header(request, "authorization"))?.[1];
         if (!token) throw new ControlError({ code: "unauthorized" });
+        const account = await run(auth.requireUser(token));
+        // NTREA: Limit downloads before opening or streaming files.
+        gate(response, `account:${account.id}:downloads`, 12);
         const { id } = decode(
           ControlApi.downloadUpdate.input,
           pathParams(download.pathname.groups),
         );
-        const file = await run(releases.download(token, id));
+        const file = await run(releases.download(account, id));
         await using handle = await NodeFSP.open(file.path, "r");
         response.writeHead(200, {
           "content-type": binaryType,
@@ -482,22 +515,33 @@ export async function createControlServer(
       if (method === "POST" && path === "/admin/releases/upload") {
         if (!equal(admin.csrf, header(request, "x-control-csrf")))
           throw new ControlError({ code: "forbidden" });
-        const size = Number(header(request, "content-length"));
-        if (size > 512 * 1024 * 1024) throw new ControlError({ code: "too_large" });
-        if (contentType(request) !== binaryType || !Number.isSafeInteger(size) || size <= 0) {
-          throw new ControlError({ code: "bad_request" });
+        // NTREA: Bound verified admin uploads and concurrent streams.
+        gate(response, `admin:${admin.id}:uploads`, 4);
+        const release = slots.acquire();
+        if (!release) {
+          response.setHeader("retry-after", "1");
+          throw new ControlError({ code: "rate_limited" });
         }
-        const raw = Buffer.from(header(request, "x-control-release"), "base64").toString("utf8");
-        const metadata = decode(Releases.ReleaseMetadata, parseJson(raw));
-        await run(
-          releases.upload(token, metadata, size, (file) =>
-            NodeStreamPromises.pipeline(
-              request,
-              NodeFS.createWriteStream(file, { flags: "wx", mode: 0o600 }),
+        try {
+          const size = Number(header(request, "content-length"));
+          if (size > 512 * 1024 * 1024) throw new ControlError({ code: "too_large" });
+          if (contentType(request) !== binaryType || !Number.isSafeInteger(size) || size <= 0) {
+            throw new ControlError({ code: "bad_request" });
+          }
+          const raw = Buffer.from(header(request, "x-control-release"), "base64").toString("utf8");
+          const metadata = decode(Releases.ReleaseMetadata, parseJson(raw));
+          await run(
+            releases.upload(token, metadata, size, (file) =>
+              NodeStreamPromises.pipeline(
+                request,
+                NodeFS.createWriteStream(file, { flags: "wx", mode: 0o600 }),
+              ),
             ),
-          ),
-        );
-        send(response, 201);
+          );
+          send(response, 201);
+        } finally {
+          release();
+        }
         return;
       }
       if (method !== "POST") throw new ControlError({ code: "not_found" });
@@ -569,6 +613,13 @@ export async function createControlServer(
         }
         if (request.method === "GET" && url.pathname === "/") {
           redirect(response, "/admin");
+          return;
+        }
+        try {
+          // NTREA: Bound requests by IP before dispatch or body reads.
+          gate(response, `ip:${requestIp(request, config)}`, 600);
+        } catch (error) {
+          handleError(response, error);
           return;
         }
         const handle = url.pathname.startsWith("/v1/")

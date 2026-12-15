@@ -65,7 +65,7 @@ const dependencies = Layer.mergeAll(
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-notebook-mcp-" }).pipe(
+    ServerConfig.layerTest(process.cwd(), { prefix: "ocean-notebook-mcp-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
   ),

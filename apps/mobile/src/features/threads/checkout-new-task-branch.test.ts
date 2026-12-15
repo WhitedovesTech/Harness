@@ -19,10 +19,14 @@ const environmentId = EnvironmentId.make("branch-test-environment");
 
 beforeEach(async () => {
   directory = await NodeFSP.realpath(
-    await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-branch-selection-")),
+    await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "ocean-branch-selection-")),
   );
   cwd = NodePath.join(directory, "project");
   await exec("git", ["init", "-b", "main", cwd]);
+  // Windows git defaults to autocrlf=true, which would write CRLF into the files these tests read.
+  await git("config", "core.autocrlf", "false");
+  // Windows caps paths at MAX_PATH; the long-branch cases write refs deeper than that.
+  await git("config", "core.longpaths", "true");
   await git("config", "user.name", "Branch test");
   await git("config", "user.email", "branch-test@example.com");
   await NodeFSP.writeFile(NodePath.join(cwd, "file.txt"), "main\n");
@@ -77,14 +81,17 @@ const readRefs: CheckoutInput["readRefs"] = (request) =>
           current: head.trim() === `refs/heads/${name}`,
           isDefault: name === "main",
           isRemote: false,
-          worktreePath: path || null,
+          // git prints forward slashes for worktree paths on Windows.
+          worktreePath: path ? NodePath.normalize(path) : null,
           ...(upstreamRef ? { upstreamRef } : {}),
         };
       })
       .filter((ref) => ref.name.includes(input.query ?? ""));
     const cursor = input.cursor ?? 0;
     return {
-      isAtRepositoryRoot: (await NodeFSP.realpath(input.cwd)) === rootPath.trim(),
+      // git prints forward slashes on Windows; realpath gives native separators.
+      isAtRepositoryRoot:
+        (await NodeFSP.realpath(input.cwd)) === (await NodeFSP.realpath(rootPath.trim())),
       refs: refs.slice(cursor, cursor + REF_PAGE_SIZE),
       isRepo: true,
       hasPrimaryRemote: false,

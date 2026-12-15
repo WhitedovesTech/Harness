@@ -74,24 +74,35 @@ export function makeCrypto(masterKey: Buffer) {
       .digest();
   const hmacKey = key("auth/v1");
   const configKey = key("gemini-live/v1");
+  const ivBytes = 12;
+  const tagBytes = 16;
   return {
     hmac: (scope: string, ...parts: string[]) =>
       NodeCrypto.createHmac("sha256", hmacKey)
         .update(JSON.stringify([scope, ...parts]))
         .digest("hex"),
     encryptConfig: (value: string) => {
-      const iv = NodeCrypto.randomBytes(12);
+      const iv = NodeCrypto.randomBytes(ivBytes);
       const cipher = NodeCrypto.createCipheriv("aes-256-gcm", configKey, iv);
       const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
       return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
     },
     decryptConfig: (value: string) => {
       const bytes = Buffer.from(value, "base64url");
-      const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", configKey, bytes.subarray(0, 12));
-      decipher.setAuthTag(bytes.subarray(12, 28));
-      return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString(
-        "utf8",
+      // A stored value carries one IV, one auth tag, and at least one byte of ciphertext.
+      if (bytes.length < ivBytes + tagBytes + 1) {
+        throw new ControlError({ code: "internal_error" });
+      }
+      const decipher = NodeCrypto.createDecipheriv(
+        "aes-256-gcm",
+        configKey,
+        bytes.subarray(0, ivBytes),
       );
+      decipher.setAuthTag(bytes.subarray(ivBytes, ivBytes + tagBytes));
+      return Buffer.concat([
+        decipher.update(bytes.subarray(ivBytes + tagBytes)),
+        decipher.final(),
+      ]).toString("utf8");
     },
   };
 }

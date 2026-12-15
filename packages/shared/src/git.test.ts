@@ -1,4 +1,8 @@
 import { SourceControlProviderKind } from "@ocean/contracts";
+import {
+  LEGACY_GENERATED_BRANCH_PREFIX,
+  LEGACY_GENERATED_BRANCH_FALLBACK_PREFIX,
+} from "@ocean/contracts/legacyNames";
 import type { VcsStatusRemoteResult, VcsStatusResult } from "@ocean/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -267,8 +271,14 @@ describe("isTemporaryWorktreeBranch", () => {
     expect(isTemporaryWorktreeBranch("ocean/deadbeef")).toBe(true);
     expect(isTemporaryWorktreeBranch("ocean-deadbeef")).toBe(true);
     expect(isTemporaryWorktreeBranch("ocean/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12")).toBe(true);
+    expect(isTemporaryWorktreeBranch(`${LEGACY_GENERATED_BRANCH_PREFIX}deadbeef`)).toBe(true);
+    expect(isTemporaryWorktreeBranch(`${LEGACY_GENERATED_BRANCH_FALLBACK_PREFIX}deadbeef`)).toBe(
+      true,
+    );
     expect(
-      isTemporaryWorktreeBranch(`${WORKTREE_BRANCH_PREFIX}/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12`),
+      isTemporaryWorktreeBranch(
+        `${LEGACY_GENERATED_BRANCH_PREFIX}f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12`,
+      ),
     ).toBe(false);
   });
 
@@ -277,7 +287,7 @@ describe("isTemporaryWorktreeBranch", () => {
     expect(isTemporaryWorktreeBranch("ocean/f4ae4e0e-f971-4d48-c4f2-9cf0aa54ab12")).toBe(false);
   });
 
-  it("matches the flat fallback used when a plain t3 branch exists", () => {
+  it("matches the flat fallback used when a plain legacy-named branch exists", () => {
     const flat = flattenTemporaryWorktreeBranchName(`${WORKTREE_BRANCH_PREFIX}/deadbeef`);
     expect(flat).toBe(`${WORKTREE_BRANCH_PREFIX}-deadbeef`);
     expect(isTemporaryWorktreeBranch(flat)).toBe(true);

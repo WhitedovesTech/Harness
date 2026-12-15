@@ -47,7 +47,6 @@ import { observeIntersection } from "../lib/observeIntersection";
 import { deadlineAfter, deadlineStore, type ClockStore } from "@ocean/client-runtime/clock";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { legacyProjectCwdPreferenceKey } from "../uiStateStore";
-import { isElectron } from "../env";
 import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
@@ -680,8 +679,8 @@ export function threadShortcutContext(routeThreadRef: ScopedThreadRef | null) {
       selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
       "preview",
     modelPickerOpen: isModelPickerOpen(),
-    isWeb: !isElectron,
-    isDesktop: isElectron,
+    isWeb: true,
+    isDesktop: false,
   };
 }
 

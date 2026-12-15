@@ -58,7 +58,6 @@ import {
 } from "./assets/AttachmentUpload.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { traceRelayRequest } from "./cloud/traceRelayRequest.ts";
 import {
   annotateEnvironmentRequest,
   failEnvironmentScopeRequired,
@@ -401,7 +400,7 @@ export const layerServerEnvironmentHttpApi = HttpApiBuilder.group(
       Effect.fn("environment.metadata.descriptor")(function* (args) {
         yield* annotateEnvironmentRequest(args.endpoint.name);
         return yield* serverEnvironment.getDescriptor;
-      }, traceRelayRequest),
+      }),
     );
   }),
 );
@@ -436,12 +435,14 @@ class DecodeOtlpTraceRecordsError extends Schema.TaggedError<DecodeOtlpTraceReco
 
 const SHELL_OPEN_EXTERNAL_PATH = "/api/shell/open-external";
 
+const openableProtocols = new Set(["http:", "https:"]);
+
 function openExternalCommand(
   platform: NodeJS.Platform,
   url: string,
 ): readonly [string, readonly string[]] {
   return platform === "win32"
-    ? (["rundll32", ["url.dll,FileProtocolHandler", url]] as const)
+    ? (["explorer.exe", [url]] as const)
     : platform === "darwin"
       ? (["open", [url]] as const)
       : (["xdg-open", [url]] as const);
@@ -452,49 +453,56 @@ class OpenExternalUrlError extends Schema.TaggedError<OpenExternalUrlError>()(
   { cause: Schema.Defect() },
 ) {}
 
+const isOpenableUrl = (url: string) => {
+  const parsed = URL.parse(url);
+  return parsed !== null && openableProtocols.has(parsed.protocol);
+};
+
 export const spawnExternalUrl = (
   platform: NodeJS.Platform,
   url: string,
   spawn: typeof NodeChildProcess.spawn = NodeChildProcess.spawn,
 ): Effect.Effect<void, OpenExternalUrlError> =>
-  Effect.callback<void, OpenExternalUrlError>((resume) => {
-    const [command, args] = openExternalCommand(platform, url);
-    let settled = false;
-    let child: NodeChildProcess.ChildProcess;
-    try {
-      child = spawn(command, [...args], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-    } catch (cause) {
-      resume(Effect.fail(new OpenExternalUrlError({ cause })));
-      return;
-    }
+  isOpenableUrl(url)
+    ? Effect.callback<void, OpenExternalUrlError>((resume) => {
+        const [command, args] = openExternalCommand(platform, url);
+        let settled = false;
+        let child: NodeChildProcess.ChildProcess;
+        try {
+          child = spawn(command, [...args], {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true,
+          });
+        } catch (cause) {
+          resume(Effect.fail(new OpenExternalUrlError({ cause })));
+          return;
+        }
 
-    const onSpawn = () => {
-      if (settled) return;
-      settled = true;
-      child.unref();
-      resume(Effect.void);
-    };
+        const onSpawn = () => {
+          if (settled) return;
+          settled = true;
+          child.unref();
+          resume(Effect.void);
+        };
 
-    const onError = (cause: Error) => {
-      if (settled) return;
-      settled = true;
-      child.off("spawn", onSpawn);
-      resume(Effect.fail(new OpenExternalUrlError({ cause })));
-    };
+        const onError = (cause: Error) => {
+          if (settled) return;
+          settled = true;
+          child.off("spawn", onSpawn);
+          resume(Effect.fail(new OpenExternalUrlError({ cause })));
+        };
 
-    child.once("spawn", onSpawn);
-    // Keep error attached after settlement so late child errors cannot crash the process.
-    child.on("error", onError);
+        child.once("spawn", onSpawn);
+        // Keep error attached after settlement so late child errors cannot crash the process.
+        child.on("error", onError);
 
-    return Effect.sync(() => {
-      settled = true;
-      child.off("spawn", onSpawn);
-    });
-  });
+        return Effect.sync(() => {
+          settled = true;
+          child.off("spawn", onSpawn);
+        });
+      })
+    : Effect.fail(new OpenExternalUrlError({ cause: new Error("Unsupported external URL") }));
 
 export const layerOpenExternalRoute = HttpRouter.add(
   "POST",
@@ -777,6 +785,16 @@ const SPA_FRAME_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
+const spaHtmlHeaders = (config: ServerConfig.ServerConfig["Service"], staticDir: string) => {
+  // NTREA: Restrict the managed desktop document to the local renderer's required origins.
+  if (config.tauriManagedClient && !config.devUrl && staticDir) {
+    return {
+      "Content-Security-Policy": `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data: blob:; media-src 'self' data: blob: http: https:; connect-src 'self' ws://127.0.0.1:${config.port} http://ipc.localhost https://ipc.localhost ipc: http: https: ws: wss:; worker-src 'self' blob:; frame-src 'self' blob: http: https:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    };
+  }
+  return SPA_FRAME_HEADERS;
+};
+
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
   function* (immutableBuildAssets: ReadonlySet<string>) {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -877,7 +895,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     };
     const headers: Record<string, string> = {
       "Cache-Control": cacheControl,
-      ...(isHtml ? SPA_FRAME_HEADERS : {}),
+      ...(isHtml ? spaHtmlHeaders(config, staticDir) : {}),
       ...validators(fileInfo),
     };
     const etag = headers.ETag;
@@ -914,7 +932,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       return HttpServerResponse.uint8Array(bytes, {
         headers: {
           "Cache-Control": cacheControl,
-          ...(isHtml ? SPA_FRAME_HEADERS : {}),
+          ...(isHtml ? spaHtmlHeaders(config, staticDir) : {}),
           ...validators({ ...info, size: ByteSize.bytes(bytes.byteLength) }),
         },
         contentType,

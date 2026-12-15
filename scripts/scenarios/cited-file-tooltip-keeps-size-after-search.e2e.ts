@@ -1,20 +1,20 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./ocean.ts";
 
 const FILE = "quarterly-figures.md";
 
 test(
   "The file citation tooltip shows the size even after workspace search finds the file",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", { [FILE]: "x".repeat(2048) });
-    const thread = await t3.thread({
+  async ({ ocean, app, browser, screen }) => {
+    const project = await ocean.project("demo", { [FILE]: "x".repeat(2048) });
+    const thread = await ocean.thread({
       project,
       title: "Review figures",
       messages: [`See :codex-file-citation{path="${FILE}" line_range_start="1"}`],
     });
-    await t3.open(thread);
+    await ocean.open(thread);
 
     await screen.getByRole("textbox").pressSequentially(`@${FILE}`);
     await screen.getByRole("option", FILE, { exact: false }).hover();

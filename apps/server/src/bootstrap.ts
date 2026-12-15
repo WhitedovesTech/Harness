@@ -12,6 +12,27 @@ import * as Schema from "effect/Schema";
 import { decodeJsonResult } from "@ocean/shared/schemaJson";
 import * as HostProcess from "@ocean/shared/HostProcess";
 
+export const captureTauriReadinessSecret = (env: NodeJS.ProcessEnv = process.env) => {
+  const secret = env.OCEAN_TAURI_READINESS_SECRET;
+  delete env.OCEAN_TAURI_READINESS_SECRET;
+  return secret;
+};
+export const tauriReadinessSecret = captureTauriReadinessSecret();
+
+export const captureTauriManagedClient = (env: NodeJS.ProcessEnv = process.env) => {
+  const managed = env.OCEAN_TAURI_MANAGED_CLIENT === "1";
+  delete env.OCEAN_TAURI_MANAGED_CLIENT;
+  return managed;
+};
+export const tauriManagedClient = captureTauriManagedClient();
+
+export const captureTauriShipping = (env: NodeJS.ProcessEnv = process.env) => {
+  const shipping = env.OCEAN_TAURI_SHIPPING === "1";
+  delete env.OCEAN_TAURI_SHIPPING;
+  return shipping;
+};
+export const tauriShipping = captureTauriShipping();
+
 export class BootstrapFdStatError extends Schema.TaggedError<BootstrapFdStatError>()(
   "BootstrapFdStatError",
   {

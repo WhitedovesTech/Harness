@@ -45,7 +45,7 @@ import { cn } from "../../lib/cn";
 import { deriveBottomControlInsets } from "../../lib/reserved-regions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
-import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
+import { OceanKeyboardCommands } from "../../native/OceanKeyboardCommands";
 import {
   useDelegatedUnderParent,
   useProjects,
@@ -55,7 +55,6 @@ import {
 } from "../../state/entities";
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
-import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanUseVault } from "../vault/useCanUseVault";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -167,7 +166,7 @@ function PaletteRow(props: {
               ? splitSearchText(props.item.title, props.item.titleRanges).map((part) => (
                   <Text
                     key={part.start}
-                    className={cn("text-base", part.highlighted && "font-t3-bold")}
+                    className={cn("text-base", part.highlighted && "font-app-bold")}
                   >
                     {part.text}
                   </Text>
@@ -200,7 +199,7 @@ function PaletteRow(props: {
           <Text numberOfLines={1} className={cn("text-sm", mutedForegroundClassName)}>
             {searchMatchHintLabel(props.item.matchHint.field, m)}:{" "}
             {splitSearchText(props.item.matchHint.text, props.item.matchHint.ranges).map((part) => (
-              <Text key={part.start} className={cn("text-sm", part.highlighted && "font-t3-bold")}>
+              <Text key={part.start} className={cn("text-sm", part.highlighted && "font-app-bold")}>
                 {part.text}
               </Text>
             ))}
@@ -293,7 +292,6 @@ export function CommandPalette(props: {
     useAtomValue(serverEnvironment.prepareTriage.permissionAtom(triageEnvironmentId)) &&
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
-  const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canUseVault = useCanUseVault(
     activeThread === null
       ? null
@@ -420,15 +418,6 @@ export function CommandPalette(props: {
           run: () => runCommand(command),
         })),
       );
-      if (canShareWithGuest) {
-        actions.push({
-          key: "shareWithGuest",
-          kind: "action",
-          title: gt("Share with guest"),
-          searchTerms: ["share", "guest", "invite", "link", "teammate"],
-          run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
-        });
-      }
       if (canUseVault && activeThread !== null) {
         actions.push({
           key: "openVault",
@@ -519,7 +508,6 @@ export function CommandPalette(props: {
     activeThreadRef,
     environments.length,
     canTriage,
-    canShareWithGuest,
     canUseVault,
     navigation,
     projects,
@@ -664,7 +652,7 @@ export function CommandPalette(props: {
       onDismiss={handleDismissed}
     >
       <GestureHandlerRootView className="flex-1">
-        <T3KeyboardCommands enabledCommands={PALETTE_COMMANDS} onCommand={onCommand}>
+        <OceanKeyboardCommands enabledCommands={PALETTE_COMMANDS} onCommand={onCommand}>
           <KeyboardAvoidingView
             behavior="padding"
             className="flex-1 items-center justify-center py-4"
@@ -777,7 +765,7 @@ export function CommandPalette(props: {
               />
             </GlassSurface>
           </KeyboardAvoidingView>
-        </T3KeyboardCommands>
+        </OceanKeyboardCommands>
       </GestureHandlerRootView>
     </Modal>
   );

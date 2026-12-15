@@ -1,3 +1,4 @@
+pub mod integrity;
 mod server;
 #[cfg(windows)]
 mod webview;
@@ -5,11 +6,14 @@ mod webview;
 mod window_chrome;
 
 use serde::{Deserialize, Serialize};
-use server::{is_local_app_url, stop_child, ManagedServer};
+use server::{
+    is_embedded_splash_url, is_exact_managed_origin, splash_url, stop_child, ManagedServer,
+};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use tauri::ipc::CapabilityBuilder;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -23,6 +27,7 @@ struct AppState {
     server: Mutex<Option<ManagedServer>>,
     child: Arc<Mutex<Option<Child>>>,
     startup_lock: Mutex<()>,
+    granted_port: Mutex<Option<u16>>,
     exiting: AtomicBool,
     window_ready: AtomicBool,
     update_check_in_progress: AtomicBool,
@@ -86,26 +91,66 @@ async fn update_access(state: &AppState) -> Option<UpdateAccess> {
         .ok()
 }
 
-fn update_request(access: &UpdateAccess, version: &str) -> Option<(url::Url, String)> {
-    let loopback = matches!(
-        access.address.host_str(),
-        Some("127.0.0.1" | "localhost" | "[::1]")
-    );
-    if access.address.scheme() != "https" && !(access.address.scheme() == "http" && loopback) {
-        return None;
+#[derive(Deserialize)]
+struct BrowserPairing {
+    #[serde(rename = "pairingUrl")]
+    pairing_url: String,
+}
+
+async fn browser_pairing_url(state: &AppState) -> Option<String> {
+    let (port, secret) = {
+        let server = state.server.lock().ok()?;
+        let server = server.as_ref()?;
+        (server.port, server.update_secret.clone())
+    };
+    let pairing: BrowserPairing = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?
+        .post(format!(
+            "http://127.0.0.1:{port}/api/desktop/browser-pairing"
+        ))
+        .header("x-ocean-update-secret", secret)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    pairing
+        .pairing_url
+        .starts_with(&format!("http://127.0.0.1:{port}/"))
+        .then_some(pairing.pairing_url)
+}
+
+fn update_transport_allowed(address: &url::Url, debug: bool) -> bool {
+    let loopback = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    address.scheme() == "https" || (debug && address.scheme() == "http" && loopback)
+}
+
+fn update_request(access: &UpdateAccess, version: &str) -> Result<(url::Url, String), String> {
+    // NTREA: Control update checks use HTTPS in release; debug may use local loopback servers.
+    if !update_transport_allowed(&access.address, cfg!(debug_assertions)) {
+        return Err("Control updates require HTTPS outside debug builds".into());
     }
     let target = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "windows-x86_64",
+        ("windows", "aarch64") => "windows-aarch64",
         ("macos", "aarch64") => "darwin-aarch64",
         ("macos", "x86_64") => "darwin-x86_64",
         ("linux", "x86_64") => "linux-x86_64",
-        _ => return None,
+        ("linux", "aarch64") => "linux-aarch64",
+        _ => return Err("Updates are not available for this platform yet".into()),
     };
     let endpoint = access
         .address
         .join(&format!("/v1/updates/{target}/{version}"))
-        .ok()?;
-    Some((endpoint, format!("Bearer {}", access.token)))
+        .map_err(|error| error.to_string())?;
+    Ok((endpoint, format!("Bearer {}", access.token)))
 }
 
 #[cfg(test)]
@@ -113,12 +158,29 @@ mod control_update_tests {
     use super::*;
 
     #[test]
+    fn update_transport_policy() {
+        let http_loopback = url::Url::parse("http://localhost:3000").unwrap();
+        let http_remote = url::Url::parse("http://control.example.test").unwrap();
+        assert!(!update_transport_allowed(&http_loopback, false));
+        assert!(update_transport_allowed(&http_loopback, true));
+        assert!(!update_transport_allowed(&http_remote, true));
+    }
+
+    #[test]
+    fn administrator_update_policy_disables_updates_from_either_hive() {
+        assert!(!updates_disabled(None, None));
+        assert!(updates_disabled(Some(1), None));
+        assert!(updates_disabled(None, Some(1)));
+        assert!(!updates_disabled(Some(0), Some(0)));
+    }
+
+    #[test]
     fn control_update_request_has_the_session_header() {
         let access = UpdateAccess {
             address: "https://control.example.test".parse().unwrap(),
             token: "test-session".into(),
         };
-        if let Some((endpoint, bearer)) = update_request(&access, "1.2.3") {
+        if let Ok((endpoint, bearer)) = update_request(&access, "1.2.3") {
             assert_eq!(endpoint.origin(), access.address.origin());
             assert!(endpoint.path().starts_with("/v1/updates/"));
             assert!(endpoint.path().ends_with("/1.2.3"));
@@ -128,6 +190,19 @@ mod control_update_tests {
 }
 
 fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bool) {
+    #[cfg(windows)]
+    if windows_updates_disabled() {
+        if interactive {
+            show_message_dialog_async(
+                app,
+                "Ocean Update".into(),
+                "Updates are disabled by your administrator.".into(),
+                MessageDialogKind::Info,
+            );
+        }
+        return;
+    }
+
     if state
         .update_check_in_progress
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -149,10 +224,14 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
             }
             return;
         };
-        let Some((endpoint, bearer)) =
-            update_request(&access, &app.package_info().version.to_string())
-        else {
-            return;
+        let (endpoint, bearer) = match update_request(&access, &app.package_info().version.to_string()) {
+            Ok(request) => request,
+            Err(error) => {
+                if interactive {
+                    show_message_dialog_async(app, "Ocean Update".into(), error, MessageDialogKind::Error);
+                }
+                return;
+            }
         };
         let updater = match app
             .updater_builder()
@@ -277,6 +356,27 @@ fn check_for_updates_async(app: AppHandle, state: Arc<AppState>, interactive: bo
     });
 }
 
+fn updates_disabled(hklm: Option<u32>, hkcu: Option<u32>) -> bool {
+    hklm == Some(1) || hkcu == Some(1)
+}
+
+#[cfg(windows)]
+fn windows_updates_disabled() -> bool {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+
+    let read_policy = |hive| {
+        RegKey::predef(hive)
+            .open_subkey("SOFTWARE\\Policies\\Ocean")
+            .ok()
+            .and_then(|key| key.get_value::<u32, _>("DisableUpdates").ok())
+    };
+    updates_disabled(
+        read_policy(HKEY_LOCAL_MACHINE),
+        read_policy(HKEY_CURRENT_USER),
+    )
+}
+
 #[derive(Clone, Serialize)]
 struct StartupStatePayload {
     status: String,
@@ -284,6 +384,25 @@ struct StartupStatePayload {
     error: Option<String>,
     logs: Vec<String>,
 }
+
+/// Commands the managed page may call on the main window. The page calls `show_main_window`
+/// after its first render, so it must be granted here or the window stays hidden.
+const MANAGED_MAIN_PERMISSIONS: &[&str] = &[
+    "allow-pick-folder",
+    "allow-open-external-url",
+    "allow-check-for-updates",
+    "allow-set-beast-mode-hotkey",
+    "allow-popout-open",
+    "allow-show-main-window",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:webview:deny-internal-toggle-devtools",
+];
 
 fn authorize_window(
     window: &tauri::WebviewWindow,
@@ -338,6 +457,23 @@ fn get_startup_state(
     })
 }
 
+fn verify_startup_integrity(
+    app: &AppHandle,
+    resource_dir: Option<&std::path::Path>,
+) -> Result<(), integrity::IntegrityError> {
+    let root = resource_dir.ok_or_else(|| integrity::IntegrityError::Read("server".into()))?;
+    let key = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(|key| key.as_str())
+        .filter(|key| !key.trim().is_empty())
+        .ok_or(integrity::IntegrityError::Signature)?;
+    integrity::verify(root, key, env!("CARGO_PKG_VERSION"))
+}
+
 fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
     if let Ok(mut status) = state.status.lock() {
         *status = "Starting Ocean server…".to_string();
@@ -356,21 +492,83 @@ fn spawn_server_async(app: AppHandle, state: Arc<AppState>) {
         if state.exiting.load(Ordering::SeqCst) {
             return;
         }
+        state.window_ready.store(false, Ordering::SeqCst);
+        if let Some(main) = app.get_webview_window("main") {
+            if let Ok(splash) = splash_url().parse() {
+                let _ = main.navigate(splash);
+            }
+        }
+        for (label, window) in app.webview_windows() {
+            if label.starts_with("popout-") {
+                let _ = window.close();
+            }
+        }
+        if let Ok(mut port) = state.port.lock() {
+            *port = None;
+        }
+        if let Ok(mut url) = state.url.lock() {
+            *url = None;
+        }
         if let Ok(mut guard) = state.server.lock() {
             guard.take();
         }
         stop_child(&state.child);
         let resource_dir = app.path().resource_dir().ok();
+        // NTREA: Verify every release launch, including retries, while holding the startup lock.
+        #[cfg(not(debug_assertions))]
+        if let Err(err) = verify_startup_integrity(&app, resource_dir.as_deref()) {
+            eprintln!("{err}");
+            if let Ok(mut status) = state.status.lock() {
+                *status = "Startup failed".to_string();
+            }
+            if let Ok(mut error) = state.error.lock() {
+                *error = Some("This installation was modified; please reinstall".to_string());
+            }
+            emit_startup_state(&app, "startup-error", &state);
+            return;
+        }
         match ManagedServer::start(
             resource_dir.as_deref(),
             Arc::clone(&state.child),
             &state.exiting,
+            state.granted_port.lock().ok().and_then(|port| *port),
         ) {
             Ok(managed) => {
                 if state.exiting.load(Ordering::SeqCst) {
                     return;
                 }
                 let port = managed.port;
+                if let Ok(mut granted) = state.granted_port.lock() {
+                    if granted.is_none() {
+                        *granted = Some(port);
+                    }
+                }
+                let origin = format!("http://127.0.0.1:{port}/*");
+                // NTREA: Runtime grants follow the per-launch readiness proof and bind to one origin.
+                let main = MANAGED_MAIN_PERMISSIONS.iter().fold(
+                    CapabilityBuilder::new("managed-main")
+                        .local(false)
+                        .remote(origin.clone())
+                        .window("main"),
+                    |builder, permission| builder.permission(*permission),
+                );
+                let popout = CapabilityBuilder::new("managed-popout")
+                    .local(false)
+                    .remote(origin)
+                    .window("popout-*")
+                    .permission("allow-popout-set-always-on-top")
+                    .permission("allow-popout-close");
+                if let Err(err) = app
+                    .add_capability(main)
+                    .and_then(|_| app.add_capability(popout))
+                {
+                    stop_child(&state.child);
+                    if let Ok(mut e) = state.error.lock() {
+                        *e = Some(format!("Could not grant managed server permissions: {err}"));
+                    }
+                    emit_startup_state(&app, "startup-error", &state);
+                    return;
+                }
                 let app_url = managed.app_url.clone();
                 let logs = managed.recent_logs();
 
@@ -595,7 +793,7 @@ fn authorize_popout_caller(
     }
     let url = window.url().map_err(|err| err.to_string())?;
     let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-    if window.label() == target && url.scheme() == "http" && is_local_app_url(&url, port) {
+    if window.label() == target && url.scheme() == "http" && is_exact_managed_origin(&url, port) {
         Ok(())
     } else {
         Err("Unauthorized webview origin".into())
@@ -623,15 +821,13 @@ fn popout_open(
         .parse()
         .map_err(|_| "Invalid pop-out address".to_string())?;
     let port = state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-    if url.scheme() != "http" || !is_local_app_url(&url, port) {
+    if url.scheme() != "http" || !is_exact_managed_origin(&url, port) {
         return Err("Pop-outs can only show Ocean".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.set_title(&title);
         if existing.url().map_err(|error| error.to_string())? != url {
             existing.navigate(url).map_err(|error| error.to_string())?;
-            existing
-                .set_title(&title)
-                .map_err(|error| error.to_string())?;
         }
         existing
             .set_always_on_top(floating)
@@ -654,7 +850,7 @@ fn popout_open(
         .initialization_script("window.__OCEAN_TAURI__ = true;")
         .on_navigation(move |url| {
             let port = nav_port.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-            if is_local_app_url(url, port) {
+            if is_exact_managed_origin(url, port) {
                 true
             } else {
                 let _ = open_url_in_system_browser(&nav_app, url.as_str());
@@ -663,7 +859,8 @@ fn popout_open(
         })
         .on_new_window(move |url, _features| {
             let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-            if (url.scheme() == "http" || url.scheme() == "https") && !is_local_app_url(&url, port)
+            if (url.scheme() == "http" || url.scheme() == "https")
+                && !is_exact_managed_origin(&url, port)
             {
                 let _ = open_url_in_system_browser(&new_win_app, url.as_str());
             }
@@ -795,13 +992,14 @@ fn show_main_window(
 }
 
 fn restart_server(app: &AppHandle, state: &Arc<AppState>) {
+    state.window_ready.store(false, Ordering::SeqCst);
     spawn_server_async(app.clone(), Arc::clone(state));
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(windows)]
         if let Err(error) = window_chrome::uninstall(&window) {
             eprintln!("Could not restore the startup window frame: {error}");
         }
-        if let Ok(splash) = "tauri://localhost/index.html".parse() {
+        if let Ok(splash) = splash_url().parse() {
             let _ = window.navigate(splash);
         }
     }
@@ -838,12 +1036,19 @@ fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "show" => focus_main_window(app),
             "browser" => {
-                if let Ok(guard) = state.port.lock() {
-                    if let Some(port) = *guard {
-                        let _ =
-                            open_url_in_system_browser(app, &format!("http://127.0.0.1:{port}/"));
-                    }
-                }
+                let app = app.clone();
+                let state = Arc::clone(&state);
+                tauri::async_runtime::spawn(async move {
+                    let fallback = state.port.lock().ok().and_then(|port| *port);
+                    let url = match browser_pairing_url(&state).await {
+                        Some(url) => url,
+                        None => match fallback {
+                            Some(port) => format!("http://127.0.0.1:{port}/"),
+                            None => return,
+                        },
+                    };
+                    let _ = open_url_in_system_browser(&app, &url);
+                });
             }
             "restart" => restart_server(app, &state),
             "check_updates" => {
@@ -942,7 +1147,7 @@ pub fn run() {
                 })
                 .on_navigation(move |url| {
                     let port = nav_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
-                    if is_local_app_url(url, port) {
+                    if is_embedded_splash_url(url) || is_exact_managed_origin(url, port) {
                         true
                     } else {
                         let _ = open_url_in_system_browser(&nav_app, url.as_str());
@@ -952,7 +1157,7 @@ pub fn run() {
                 .on_new_window(move |url, _features| {
                     let port = new_win_state.port.lock().ok().and_then(|p| *p).unwrap_or(0);
                     if (url.scheme() == "http" || url.scheme() == "https")
-                        && !is_local_app_url(&url, port)
+                        && !is_exact_managed_origin(&url, port)
                     {
                         let _ = open_url_in_system_browser(&new_win_app, url.as_str());
                     }
@@ -981,4 +1186,14 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod managed_main_permission_tests {
+    use super::*;
+
+    #[test]
+    fn managed_page_can_show_the_main_window_it_was_granted() {
+        assert!(MANAGED_MAIN_PERMISSIONS.contains(&"allow-show-main-window"));
+    }
 }

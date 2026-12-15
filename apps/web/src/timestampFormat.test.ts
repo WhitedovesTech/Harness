@@ -20,7 +20,6 @@ function useTimeZone(timeZone: string): Disposable {
 
 it("localizes the day period while honoring the system clock and explicit 24-hour mode", async () => {
   using _zone = useTimeZone("UTC");
-  vi.stubGlobal("window", { desktopBridge: { getSystemLocale: () => "en-US" } });
   vi.resetModules();
   try {
     const { formatShortTimestamp } = await import("./timestampFormat");

@@ -1,6 +1,3 @@
-// Preload installs desktopBridge before web code runs, so module-load detection is reliable.
-export const isElectron = typeof window !== "undefined" && window.desktopBridge !== undefined;
-
 export function isTauri(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -8,7 +5,7 @@ export function isTauri(): boolean {
   );
 }
 
-/** True when running inside any native Ocean desktop shell (Electron or Tauri). */
+/** True when running inside the native Ocean desktop shell (Tauri). */
 export function isDesktopApp(): boolean {
-  return isElectron || isTauri();
+  return isTauri();
 }

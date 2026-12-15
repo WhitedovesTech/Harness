@@ -71,10 +71,10 @@ describe("filesystem read access", () => {
 
 describe("filesystem browse model", () => {
   it("derives the browse target and navigation state", () => {
-    expect(getFilesystemBrowsePath("~/projects/t3")).toEqual({
+    expect(getFilesystemBrowsePath("~/projects/ocx")).toEqual({
       isBrowsing: true,
       directoryPath: "~/projects/",
-      filterQuery: "t3",
+      filterQuery: "ocx",
       parentPath: "~/",
       canBrowseUp: true,
     });
@@ -115,7 +115,7 @@ describe("filesystem browse model", () => {
     });
     expect(getFilesystemBrowseTabCompletion([], "x")).toBeNull();
     // The list also shows substring and fuzzy matches; Tab completes only the typed name.
-    expect(getFilesystemBrowseTabCompletion([entry("ocean"), entry("my-ocean")], "t3")).toEqual({
+    expect(getFilesystemBrowseTabCompletion([entry("ocean"), entry("my-ocean")], "ocx")).toEqual({
       name: "ocean",
       isComplete: true,
     });
@@ -193,7 +193,7 @@ describe("browse navigation", () => {
 });
 
 describe("browse entry filtering", () => {
-  const entries = ["my-ocean", "ocean", "cotton", "Ocean-old", ".t3", "docs"].map((name) => ({
+  const entries = ["my-ocean", "ocean", "cotton", "Ocean-old", ".ocx", "docs"].map((name) => ({
     name,
     fullPath: `~/code/${name}`,
   }));
@@ -223,8 +223,8 @@ describe("browse entry filtering", () => {
   });
 
   it("shows dot folders only when the query starts with a dot", () => {
-    expect(names("t3")).not.toContain(".t3");
-    expect(filterFilesystemBrowseEntries(entries, ".t3")).toEqual({
+    expect(names("ocx")).not.toContain(".ocx");
+    expect(filterFilesystemBrowseEntries(entries, ".ocx")).toEqual({
       visibleEntries: [entries[4]],
       exactEntry: entries[4],
     });

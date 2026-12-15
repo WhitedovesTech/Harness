@@ -22,7 +22,7 @@ export { shouldBundleCliDependency };
 
 const repoEnv = loadRepoEnv();
 const serverManifestPath = NodePath.join(import.meta.dirname, "package.json");
-// The desktop packager passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
+// The release build passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
 const buildVersion =
   process.env.APP_VERSION?.trim() ||
   resolveTaggedSourceVersion(NodePath.join(import.meta.dirname, "../.."), packageJson.version);
@@ -37,7 +37,7 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
 }
 
 // tsdown SEA needs one chunk (sourcemaps count) and Node >=25.7, so package separately.
-// "bundle" emits the embedded CLI. "1" builds dist-exe/t3 from the bootstrap.
+// "bundle" emits the embedded CLI. "1" builds dist-exe/ocean from the bootstrap.
 // TEMPORARY one-time Node fix. Remove when fixed: https://github.com/nodejs/node/issues/67048
 // "bootstrap" stops at bin.mjs for scripts/cli.ts to inject (linux-arm64).
 const packMode = process.env.OCEAN_PACK_EXE;
@@ -133,14 +133,15 @@ export default mergeConfig(
           ? ["src/binMain.ts"]
           : ["src/bin.ts", "src/claude-history-worker.ts", "src/process-launcher.ts"],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
-      sourcemap: !packExecutable,
+      // NTREA: Shipping bundles must not contain source maps.
+      sourcemap: !packExecutable && process.env.OCEAN_TAURI_RELEASE !== "1",
       clean: true,
       // SEA can only resolve built-ins; keep dynamic imports inside each emitted module.
       ...(packExecutable ? { outputOptions: { codeSplitting: false } } : {}),
       ...(packMode === "1"
         ? {
             exe: {
-              fileName: "t3",
+              fileName: "ocean",
               outDir: "dist-exe",
               ...(packExecutableTargets ? { targets: packExecutableTargets } : {}),
               // Node SEA useCodeCache breaks import(), which the server needs.
@@ -168,23 +169,7 @@ export default mergeConfig(
       define: {
         __OCEAN_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __OCEAN_TELEMETRY_CHANNEL__: JSON.stringify(telemetryChannel),
-        __OCEAN_BUILD_RELAY_URL__: JSON.stringify(repoEnv.OCEAN_RELAY_URL?.trim() ?? ""),
         __OCEAN_BUILD_CONTROL_URL__: JSON.stringify(repoEnv.OCEAN_CONTROL_URL?.trim() ?? ""),
-        __OCEAN_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(
-          repoEnv.OCEAN_CLERK_PUBLISHABLE_KEY?.trim() ?? "",
-        ),
-        __OCEAN_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__: JSON.stringify(
-          repoEnv.OCEAN_CLERK_CLI_OAUTH_CLIENT_ID?.trim() ?? "",
-        ),
-        __OCEAN_BUILD_RELAY_CLIENT_OTLP_TRACES_URL__: JSON.stringify(
-          repoEnv.OCEAN_RELAY_CLIENT_OTLP_TRACES_URL?.trim() ?? "",
-        ),
-        __OCEAN_BUILD_RELAY_CLIENT_OTLP_TRACES_DATASET__: JSON.stringify(
-          repoEnv.OCEAN_RELAY_CLIENT_OTLP_TRACES_DATASET?.trim() ?? "",
-        ),
-        __OCEAN_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
-          repoEnv.OCEAN_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
-        ),
       },
     },
     test: {

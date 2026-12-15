@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@ocean/contracts";
+import type { DesktopUpdateState } from "@ocean/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
 
@@ -9,8 +9,6 @@ import {
 import type { MessageResolver } from "../../i18n/messages";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { openDesktopUpdateReleaseNotes } from "../desktopUpdate.toast";
-
-type DesktopUpdateShell = Pick<DesktopBridge, "openExternal">;
 
 function keyReleaseNoteItems(items: ReadonlyArray<string>) {
   const occurrences = new Map<string, number>();
@@ -36,11 +34,9 @@ function formatReleaseAge(releasedAt: string, resolve: MessageResolver): string 
 function ReleaseLink({
   children,
   releaseUrl,
-  shell,
 }: {
   readonly children: string;
   readonly releaseUrl: string;
-  readonly shell: DesktopUpdateShell | undefined;
 }) {
   return (
     <a
@@ -48,7 +44,7 @@ function ReleaseLink({
       href={releaseUrl}
       onClick={(event) => {
         event.preventDefault();
-        void openDesktopUpdateReleaseNotes(shell, releaseUrl);
+        void openDesktopUpdateReleaseNotes(undefined, releaseUrl);
       }}
     >
       {children}
@@ -58,11 +54,9 @@ function ReleaseLink({
 }
 
 export function SidebarUpdateReleaseNotes({
-  shell,
   state,
   tooltip,
 }: {
-  readonly shell: DesktopUpdateShell | undefined;
   readonly state: DesktopUpdateState;
   readonly tooltip: string;
 }) {
@@ -155,17 +149,13 @@ export function SidebarUpdateReleaseNotes({
               {releaseNote.footer && (
                 <p className="mt-2 text-xs leading-5 font-semibold">{releaseNote.footer}</p>
               )}
-              {releaseUrl && (
-                <ReleaseLink releaseUrl={releaseUrl} shell={shell}>
-                  {linkLabel}
-                </ReleaseLink>
-              )}
+              {releaseUrl && <ReleaseLink releaseUrl={releaseUrl}>{linkLabel}</ReleaseLink>}
             </section>
           );
         })}
         {state.omittedReleaseCount > 0 ? (
           <div className="mt-3">
-            <ReleaseLink releaseUrl={getDesktopUpdateReleaseHistoryUrl()} shell={shell}>
+            <ReleaseLink releaseUrl={getDesktopUpdateReleaseHistoryUrl()}>
               {gt(
                 "{count, plural, one {{count} older release on GitHub} other {{count} older releases on GitHub}}",
                 { count: state.omittedReleaseCount },
