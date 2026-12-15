@@ -1,4 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Junctions have no Effect FileSystem call; the link is made directly.
+import * as NodeFSP from "node:fs/promises";
 import { expect, it } from "@effect/vitest";
 import type { ManagedPolicyDocument } from "@ocean/contracts";
 import * as HostProcess from "@ocean/shared/HostProcess";
@@ -22,6 +24,12 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
+
+// Windows needs admin or Developer Mode for a symlink, but a junction links a directory for any user.
+const linkDirectory = (fs: FileSystem.FileSystem, target: string, link: string) =>
+  HostProcess.Platform.defaultValue() === "win32"
+    ? Effect.promise(() => NodeFSP.symlink(target, link, "junction"))
+    : fs.symlink(target, link);
 
 interface HarnessOptions {
   readonly mode?: "web" | "desktop";
@@ -472,7 +480,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       yield* fs.writeFileString(sentinel, `${version}\n`);
       yield* fs.utimes(sentinel, 0, 0);
     }
-    if (input.symlinkedHome) yield* fs.symlink(realHome, baseDir);
+    if (input.symlinkedHome) yield* linkDirectory(fs, realHome, baseDir);
     const userHome = path.join(tempDir, "user");
     if (input.servicePlistStarts !== undefined) {
       const agentsDir = path.join(userHome, "Library", "LaunchAgents");
@@ -480,7 +488,7 @@ it.layer(NodeServices.layer)("pruning runtimes on start", (it) => {
       const programHome = input.servicePlistThroughLink
         ? path.join(tempDir, "alias-home")
         : baseDir;
-      if (input.servicePlistThroughLink) yield* fs.symlink(realHome, programHome);
+      if (input.servicePlistThroughLink) yield* linkDirectory(fs, realHome, programHome);
       const program = path.join(
         programHome,
         "runtime",
