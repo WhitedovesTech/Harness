@@ -122,6 +122,10 @@ const OCEAN_NAMESPACE_PATTERN = new RegExp(
   `^(?<server>ocean[-_]direct|ocean|${LEGACY_MCP_SERVER_LABELS.join("|")})(?:[.:/]|\\s*·\\s*)(?<tool>.+)$`,
   "i",
 );
+const OPENCODE_THREAD_SERVER_PREFIX = new RegExp(
+  `^(?:ocean|${LEGACY_MCP_SERVER_LABELS.join("|")})-`,
+  "i",
+);
 
 const OCEAN_MCP_TOOLS: Readonly<Record<string, OceanMcpToolDefinition>> = {
   link_pull_request: tool(
@@ -531,7 +535,7 @@ function parseOceanMcpToolName(value: string): string | null {
   const candidate = prefixed?.groups?.tool ?? label;
   if (Object.hasOwn(OCEAN_MCP_TOOLS, candidate)) return candidate;
   // OpenCode 2 thread prefixes can contain underscores; choose the longest known tool-name suffix.
-  if (!/^ocean-/i.test(label)) return null;
+  if (!OPENCODE_THREAD_SERVER_PREFIX.test(label)) return null;
   let longest: string | null = null;
   for (const tool of Object.keys(OCEAN_MCP_TOOLS)) {
     if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
