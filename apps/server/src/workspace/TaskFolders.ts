@@ -479,8 +479,11 @@ const make = Effect.gen(function* () {
         return yield* processes
           .run({
             operation: "TaskFolders.worktreeLayout",
-            command: onWindows ? windowsSystem32Path(hostEnvironment, "cmd.exe") : "sh",
-            args: onWindows ? ["/d", "/s", "/c", now.command.text] : ["-c", now.command.text],
+            // On Windows, Effect's spawner MSVCRT-escapes quotes in args; passing the command
+            // through `shell` lets Node invoke cmd.exe with verbatim arguments.
+            command: onWindows ? now.command.text : "sh",
+            args: onWindows ? [] : ["-c", now.command.text],
+            ...(onWindows ? { shell: windowsSystem32Path(hostEnvironment, "cmd.exe") } : {}),
             cwd: taskFolder.projectRoot,
             env: {
               ...hostEnvironment,
@@ -592,9 +595,18 @@ const make = Effect.gen(function* () {
       },
       { concurrency: 8 },
     );
-    const tracked = classified.filter(
-      (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
-    );
+    const trackedByPath = new Map<string, (typeof classified)[number]>();
+    for (const folder of classified) {
+      if (
+        folder.git &&
+        !folder.submodule &&
+        folder.path !== projectRoot &&
+        !trackedByPath.has(folder.path)
+      ) {
+        trackedByPath.set(folder.path, folder);
+      }
+    }
+    const tracked = [...trackedByPath.values()];
     // A project that lays its own thread folder out gets one even with nothing else to check out.
     // An explicit choice still goes through the checks below, so it is refused, not dropped.
     if (

@@ -36,14 +36,23 @@ describe("resolveOceanMcpToolPresentation", () => {
   it("displays tool items saved under legacy server labels and tool names", () => {
     const html = resolveOceanMcpToolPresentation("html_render");
     const read = resolveOceanMcpToolPresentation("ocean_thread_read");
+    const delegate = resolveOceanMcpToolPresentation("delegate_task");
     expect(html).not.toBeNull();
     expect(read).not.toBeNull();
+    expect(delegate).not.toBeNull();
     expect(resolveOceanMcpToolPresentation("mcp__ocean_code__html_render")).toEqual(html);
     for (const label of LEGACY_MCP_SERVER_LABELS) {
       expect(resolveOceanMcpToolPresentation(`mcp__${label}__html_render`), label).toEqual(html);
       expect(resolveOceanMcpToolPresentation(`${label}.html_render`), label).toEqual(html);
       expect(
         resolveOceanMcpToolPresentation(`mcp__${label}__${LEGACY_MCP_TOOL_PREFIX}thread_read`),
+        label,
+      ).toEqual(read);
+      expect(resolveOceanMcpToolPresentation(`${label}-thread_abc_delegate_task`), label).toEqual(
+        delegate,
+      );
+      expect(
+        resolveOceanMcpToolPresentation(`${label}-thread_abc_${LEGACY_MCP_TOOL_PREFIX}thread_read`),
         label,
       ).toEqual(read);
     }

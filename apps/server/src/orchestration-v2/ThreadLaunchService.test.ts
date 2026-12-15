@@ -3069,7 +3069,7 @@ const withLayoutProject = <A, E>(
           // Windows runs layout commands through cmd.exe, which reads %VAR% rather than $VAR.
           create:
             HostProcess.Platform.defaultValue() === "win32"
-              ? `echo create >> "${ran}" && git worktree add -q -b "%OCEAN_WORKTREE_BRANCH%" "%OCEAN_WORKTREE_PROJECT_PATH%"`
+              ? `(echo create)>>"${ran}" && git worktree add -q -b "%OCEAN_WORKTREE_BRANCH%" "%OCEAN_WORKTREE_PROJECT_PATH%"`
               : `echo create >> "${ran}" && git worktree add -q -b "$OCEAN_WORKTREE_BRANCH" "$OCEAN_WORKTREE_PROJECT_PATH"`,
         },
       }),
@@ -3083,7 +3083,10 @@ const withLayoutProject = <A, E>(
         taskFolders: Layer.succeed(TaskFolders.TaskFolders, yield* TaskFolders.TaskFolders),
       });
       return yield* test({
-        ran: fileSystem.readFileString(ran).pipe(Effect.orElseSucceed(() => "")),
+        ran: fileSystem.readFileString(ran).pipe(
+          Effect.map((content) => content.replaceAll("\r\n", "\n")),
+          Effect.orElseSucceed(() => ""),
+        ),
         harness,
       }).pipe(Effect.provide(harness.layer));
     }).pipe(Effect.provide(layerTaskFolders));

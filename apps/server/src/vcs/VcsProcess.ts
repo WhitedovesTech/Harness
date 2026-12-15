@@ -43,6 +43,7 @@ export interface VcsProcessInput {
   readonly classifyFailure?: SourceControlProcessInput["classifyFailure"];
   readonly notFoundDetail?: string;
   readonly concurrency?: SourceControlProcessInput["concurrency"];
+  readonly shell?: ProcessRunner.ProcessRunInput["shell"];
 }
 
 export interface VcsProcessOutput {
@@ -256,6 +257,7 @@ export const make = Effect.gen(function* () {
         ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
         ...(input.onStdoutChunk !== undefined ? { onStdoutChunk: input.onStdoutChunk } : {}),
         ...(input.onSpawn !== undefined ? { onSpawn: input.onSpawn } : {}),
+        ...(input.shell !== undefined ? { shell: input.shell } : {}),
         env: {
           ...(input.command === "git"
             ? unsetInheritedRepositoryEnv(process.env, hostPlatform)
