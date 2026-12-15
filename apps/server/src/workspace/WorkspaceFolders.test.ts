@@ -1,3 +1,4 @@
+import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, type ProjectTrackedFolder } from "@ocean/contracts";
@@ -558,4 +559,11 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
       }).pipe(Effect.provide(layerFor({ workspaceRoot: project, trackedFolders: [] })));
     }),
   );
+  it("deduplicates discovered and added folders whose paths differ only by separators", () => {
+    const discovered = [
+      { name: "api", path: NodePath.resolve("repo", "dist", "api"), discovered: true },
+    ];
+    const tracked = [{ name: "api", path: `${NodePath.resolve("repo")}/dist/api` }];
+    assert.deepEqual(WorkspaceFolders.mergeProjectFolders(discovered, tracked), discovered);
+  });
 });

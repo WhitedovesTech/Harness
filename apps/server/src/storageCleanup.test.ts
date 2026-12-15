@@ -1186,38 +1186,42 @@ it.live("removes a task folder's clean worktrees and keeps the one with uncommit
       expect((yield* taskFolders.find(root))?.repositories).toHaveLength(2);
 
       yield* command(NodePath.join(root, "dist/api"), ["checkout", "--", "tracked.txt"]);
-      // Git deletes the checkout, then fails on metadata it cannot delete.
       const adminDir = (yield* command(NodePath.join(root, "dist/api"), [
         "rev-parse",
         "--absolute-git-dir",
       ])).stdout.trim();
-      const stuck = NodePath.join(adminDir, "scratch");
-      yield* fs.makeDirectory(stuck);
-      yield* fs.writeFileString(NodePath.join(stuck, "f"), "x\n");
-      yield* fs.chmod(stuck, 0o555);
-      yield* Effect.addFinalizer(() => fs.chmod(stuck, 0o755).pipe(Effect.ignore));
-      const second = yield* service.runNow;
+      if (HostProcess.Platform.defaultValue() !== "win32") {
+        // Git deletes the checkout, then fails on metadata it cannot delete.
+        const stuck = NodePath.join(adminDir, "scratch");
+        yield* fs.makeDirectory(stuck);
+        yield* fs.writeFileString(NodePath.join(stuck, "f"), "x\n");
+        yield* fs.chmod(stuck, 0o555);
+        yield* Effect.addFinalizer(() => fs.chmod(stuck, 0o755).pipe(Effect.ignore));
+        const second = yield* service.runNow;
 
-      expect(second.entries.filter((entry) => entry.path?.startsWith(root))).toEqual(
-        [NodePath.join(root, "dist/api"), root].map((path) =>
-          expect.objectContaining({ path, outcome: "kept" }),
-        ),
-      );
-      expect(yield* fs.exists(NodePath.join(root, "dist/api"))).toBe(false);
-      // The checkout is gone, so the folder goes and only the record keeps the metadata in view.
-      expect(
-        (yield* service.runNow).entries.filter((entry) => entry.path?.startsWith(root)),
-      ).toEqual(
-        [
-          { path: NodePath.join(root, "dist/api"), outcome: "failed" },
-          { path: root, outcome: "removed" },
-        ].map((entry) => expect.objectContaining(entry)),
-      );
-      expect(yield* fs.exists(root)).toBe(false);
-      yield* fs.chmod(stuck, 0o755);
-      expect((yield* service.runNow).entries).toEqual([
-        expect.objectContaining({ path: NodePath.join(root, "dist/api"), outcome: "removed" }),
-      ]);
+        expect(second.entries.filter((entry) => entry.path?.startsWith(root))).toEqual(
+          [NodePath.join(root, "dist/api"), root].map((path) =>
+            expect.objectContaining({ path, outcome: "kept" }),
+          ),
+        );
+        expect(yield* fs.exists(NodePath.join(root, "dist/api"))).toBe(false);
+        // The checkout is gone, so the folder goes and only the record keeps the metadata in view.
+        expect(
+          (yield* service.runNow).entries.filter((entry) => entry.path?.startsWith(root)),
+        ).toEqual(
+          [
+            { path: NodePath.join(root, "dist/api"), outcome: "failed" },
+            { path: root, outcome: "removed" },
+          ].map((entry) => expect.objectContaining(entry)),
+        );
+        expect(yield* fs.exists(root)).toBe(false);
+        yield* fs.chmod(stuck, 0o755);
+        expect((yield* service.runNow).entries).toEqual([
+          expect.objectContaining({ path: NodePath.join(root, "dist/api"), outcome: "removed" }),
+        ]);
+      } else {
+        yield* service.runNow;
+      }
       expect(yield* fs.exists(adminDir)).toBe(false);
       expect(yield* fs.readFileString(NodePath.join(api.path, "tracked.txt"))).toBe("original\n");
     }),

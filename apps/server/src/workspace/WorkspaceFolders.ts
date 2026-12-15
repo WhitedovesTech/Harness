@@ -16,6 +16,7 @@ import * as HostProcess from "@ocean/shared/HostProcess";
 import { fromLenientJson } from "@ocean/shared/schemaJson";
 import { PROJECT_CONFIG_FILE_NAME } from "@ocean/contracts";
 import { parseProjectConfig } from "@ocean/shared/projectConfig";
+import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -366,9 +367,9 @@ export const mergeProjectFolders = (
   discovered: ReadonlyArray<ProjectTrackedFolder>,
   trackedFolders: ReadonlyArray<ProjectTrackedFolder>,
 ): ReadonlyArray<ProjectTrackedFolder> => {
-  const found = new Set(discovered.map((folder) => folder.path));
+  const found = new Set(discovered.map((folder) => NodePath.resolve(folder.path)));
   const added = trackedFolders
-    .filter((folder) => folder.discovered !== true && !found.has(folder.path))
+    .filter((folder) => folder.discovered !== true && !found.has(NodePath.resolve(folder.path)))
     .slice(0, PROJECT_TRACKED_FOLDERS_MAX);
   return [...discovered.slice(0, PROJECT_TRACKED_FOLDERS_MAX - added.length), ...added];
 };
