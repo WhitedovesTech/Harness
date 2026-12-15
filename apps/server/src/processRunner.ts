@@ -31,6 +31,7 @@ export interface ProcessRunInput {
   readonly maxOutputBytes?: number | undefined;
   readonly outputMode?: "error" | "truncate" | undefined;
   readonly truncatedMarker?: string | undefined;
+  readonly shell?: boolean | string | undefined;
   /** Timed-out results discard partial stdout/stderr. */
   readonly timeoutBehavior?: "error" | "timedOutResult" | undefined;
 }
@@ -274,11 +275,14 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
   const outputMode = input.outputMode ?? "error";
   const truncatedMarker = input.truncatedMarker ?? "";
   const extendEnv = input.env !== undefined;
-  const spawnCommand = yield* resolveSpawnCommand(
-    input.command,
-    input.args,
-    input.env === undefined ? {} : { env: input.env, extendEnv },
-  );
+  const spawnCommand =
+    input.shell !== undefined && input.shell !== false
+      ? { command: input.command, args: [...input.args], shell: input.shell }
+      : yield* resolveSpawnCommand(
+          input.command,
+          input.args,
+          input.env === undefined ? {} : { env: input.env, extendEnv },
+        );
 
   const toSpawnError = (cause: unknown) =>
     new ProcessSpawnError({
@@ -288,7 +292,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
       spawnCwd: input.spawnCwd,
       resolvedCommand: spawnCommand.command,
       resolvedArgumentCount: spawnCommand.args.length,
-      shell: spawnCommand.shell,
+      shell: Boolean(spawnCommand.shell),
       cause,
     });
 

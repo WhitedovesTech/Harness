@@ -479,8 +479,11 @@ const make = Effect.gen(function* () {
         return yield* processes
           .run({
             operation: "TaskFolders.worktreeLayout",
-            command: onWindows ? windowsSystem32Path(hostEnvironment, "cmd.exe") : "sh",
-            args: onWindows ? ["/d", "/s", "/c", now.command.text] : ["-c", now.command.text],
+            // On Windows, Effect's spawner MSVCRT-escapes quotes in args; passing the command
+            // through `shell` lets Node invoke cmd.exe with verbatim arguments.
+            command: onWindows ? now.command.text : "sh",
+            args: onWindows ? [] : ["-c", now.command.text],
+            ...(onWindows ? { shell: windowsSystem32Path(hostEnvironment, "cmd.exe") } : {}),
             cwd: taskFolder.projectRoot,
             env: {
               ...hostEnvironment,
