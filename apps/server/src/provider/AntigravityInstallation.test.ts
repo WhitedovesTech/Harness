@@ -1022,6 +1022,23 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
       }),
   );
 
+  it.effect("ignores trailing dots and spaces in a Windows custom path", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs
+        .makeTempDirectoryScoped({ prefix: "ocean-agy-trailing-dot-" })
+        .pipe(Effect.flatMap((directory) => fs.realPath(directory)));
+      const cli = path.join(baseDir, "agy.exe");
+      yield* fs.writeFileString(cli, "cli");
+      const { installation } = yield* makeHarness({ baseDir, platform: "win32" });
+
+      const selected = yield* installation.resolve(`${cli}. `);
+      expect(selected.source).toBe("override");
+      expect((yield* fs.realPath(selected.executablePath)).toLowerCase()).toBe(cli.toLowerCase());
+    }),
+  );
+
   // The mocked Linux PATH walk needs POSIX paths; Windows temp paths contain colons.
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "honors explicit paths and reports invalid overrides without falling back",

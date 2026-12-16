@@ -604,6 +604,12 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     return null;
   });
 
+  // Windows drops trailing dots and spaces from file names, so a pasted "agy.exe." is still agy.exe.
+  const overridePath = (binaryPath?: string) => {
+    const trimmed = binaryPath?.trim() ?? "";
+    return platform === "win32" ? trimmed.replace(/[. ]+$/u, "") : trimmed;
+  };
+
   const commandPath = (command: string, env: NodeJS.ProcessEnv) =>
     resolveCommandPath(command, { env }).pipe(
       Effect.map((resolved) => (resolved === null ? null : path.resolve(resolved))),
@@ -646,7 +652,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     binaryPath?: string,
     processEnvironment?: NodeJS.ProcessEnv,
   ) {
-    const override = expandHomePath(binaryPath?.trim() ?? "", yield* HostProcess.HomeDirectory);
+    const override = expandHomePath(overridePath(binaryPath), yield* HostProcess.HomeDirectory);
     if (override) {
       for (const candidate of yield* commandCandidates(override, processEnvironment)) {
         const selected = yield* fromExternal(candidate, "override");
@@ -684,7 +690,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     "AntigravityInstallation.resolve",
   )(
     function* (binaryPath?: string, processEnvironment?: NodeJS.ProcessEnv) {
-      const override = expandHomePath(binaryPath?.trim() ?? "", yield* HostProcess.HomeDirectory);
+      const override = expandHomePath(overridePath(binaryPath), yield* HostProcess.HomeDirectory);
       if (override) {
         const external = yield* findVerifiedExternal(
           yield* commandCandidates(override, processEnvironment),
